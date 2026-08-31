@@ -1,0 +1,117 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { ArrowRight, ChevronDown, Heart, Menu, Search, ShoppingBag, UserRound, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+
+import { useCart } from "@/components/store/cart-context";
+
+const categoryLinks = [
+  ["Tất cả sản phẩm", "/san-pham", "Toàn bộ 12 mẫu giày"],
+  ["Giày chạy bộ", "/san-pham?danh-muc=chay-bo", "Nhẹ, êm và linh hoạt"],
+  ["Giày thể thao", "/san-pham?danh-muc=the-thao", "Phom chắc cho chuyển động"],
+  ["Giày thời trang", "/san-pham?danh-muc=thoi-trang", "Tối giản, dễ phối hằng ngày"],
+] as const;
+
+const filterLinks = [
+  ["Nam", "/san-pham?gioi-tinh=nam", "gioi-tinh", "nam"],
+  ["Nữ", "/san-pham?gioi-tinh=nu", "gioi-tinh", "nu"],
+  ["Sản phẩm mới", "/san-pham?sap-xep=moi", "sap-xep", "moi"],
+] as const;
+
+export function Header() {
+  const { count } = useCart();
+  const { pathname, search } = useLocation();
+  const [isProductsOpen, setIsProductsOpen] = useState(false);
+  const productsTriggerRef = useRef<HTMLButtonElement>(null);
+  const searchParams = new URLSearchParams(search);
+  const hasTopLevelFilter = searchParams.has("gioi-tinh") || searchParams.has("sap-xep");
+  const isProductsActive = pathname.startsWith("/san-pham") && !hasTopLevelFilter;
+
+  const closeProductsMenu = () => setIsProductsOpen(false);
+  const handleProductsKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape") return;
+    closeProductsMenu();
+    productsTriggerRef.current?.focus();
+  };
+
+  return (
+    <header className="site-header">
+      <div className="shell header-inner">
+        <Dialog.Root>
+          <Dialog.Trigger asChild>
+            <button className="icon-button mobile-menu-trigger" aria-label="Mở menu"><Menu size={22} aria-hidden="true" /></button>
+          </Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Overlay className="mobile-drawer-overlay" />
+            <Dialog.Content className="mobile-drawer" aria-describedby={undefined}>
+              <div className="flex items-center justify-between">
+                <Dialog.Title className="brand">SOLEVA</Dialog.Title>
+                <Dialog.Close asChild><button className="icon-button" aria-label="Đóng menu"><X size={22} aria-hidden="true" /></button></Dialog.Close>
+              </div>
+              <nav className="drawer-nav" aria-label="Menu di động">
+                <Dialog.Close asChild><Link to="/">Trang chủ</Link></Dialog.Close>
+                <span className="drawer-nav-label">Danh mục sản phẩm</span>
+                {categoryLinks.map(([label, href]) => <Dialog.Close asChild key={label}><Link className="drawer-category-link" to={href}>{label}</Link></Dialog.Close>)}
+                {filterLinks.map(([label, href]) => <Dialog.Close asChild key={label}><Link to={href}>{label}</Link></Dialog.Close>)}
+                <Dialog.Close asChild><Link to="/tai-khoan">Tài khoản</Link></Dialog.Close>
+              </nav>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+
+        <Link to="/" className="brand" aria-label="SOLEVA, trang chủ">SOLEVA</Link>
+
+        <nav className="desktop-nav" aria-label="Điều hướng chính">
+          <Link className="desktop-nav-link" data-active={pathname === "/"} aria-current={pathname === "/" ? "page" : undefined} to="/">Trang chủ</Link>
+
+          <div
+            className="nav-dropdown"
+            data-open={isProductsOpen}
+            onMouseEnter={() => setIsProductsOpen(true)}
+            onMouseLeave={closeProductsMenu}
+            onFocus={() => setIsProductsOpen(true)}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeProductsMenu(); }}
+            onKeyDown={handleProductsKeyDown}
+          >
+            <button
+              ref={productsTriggerRef}
+              type="button"
+              className="desktop-nav-link nav-menu-trigger"
+              data-active={isProductsActive}
+              aria-expanded={isProductsOpen}
+              aria-controls="products-submenu"
+              aria-haspopup="true"
+              onClick={() => setIsProductsOpen((value) => !value)}
+            >
+              Sản phẩm <ChevronDown size={15} aria-hidden="true" />
+            </button>
+            <div id="products-submenu" className="nav-submenu" aria-label="Danh mục sản phẩm">
+              <div className="nav-submenu-head"><strong>Chọn danh mục</strong><span>Khám phá theo chuyển động</span></div>
+              {categoryLinks.map(([label, href, description]) => (
+                <Link to={href} onClick={closeProductsMenu} key={label}>
+                  <span><strong>{label}</strong><small>{description}</small></span>
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          {filterLinks.map(([label, href, parameter, value]) => {
+            const isActive = pathname === "/san-pham" && searchParams.get(parameter) === value;
+            return <Link className="desktop-nav-link nav-optional" data-active={isActive} aria-current={isActive ? "page" : undefined} to={href} key={label}>{label}</Link>;
+          })}
+        </nav>
+
+        <div className="header-actions">
+          <Link to="/san-pham" className="icon-button" aria-label="Tìm kiếm sản phẩm"><Search size={21} aria-hidden="true" /></Link>
+          <Link to="/tai-khoan" className="icon-button wish-link" aria-label="Sản phẩm yêu thích"><Heart size={21} aria-hidden="true" /></Link>
+          <Link to="/tai-khoan" className="icon-button account-link" aria-label="Tài khoản"><UserRound size={21} aria-hidden="true" /></Link>
+          <Link to="/gio-hang" className="icon-button cart-link" aria-label={`Giỏ hàng có ${count} sản phẩm`}>
+            <ShoppingBag size={21} aria-hidden="true" />
+            {count > 0 && <span className="cart-count" aria-hidden="true">{count}</span>}
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}

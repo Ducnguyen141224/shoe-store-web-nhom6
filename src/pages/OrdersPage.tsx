@@ -1,0 +1,5 @@
+import { AccountNav } from "@/components/store/account-nav";
+import { formatPrice, orders } from "@/data/products";
+
+const statusClass = { "Chờ xác nhận": "status-pending", "Đã xác nhận": "status-confirmed", "Đang giao hàng": "status-shipping", "Hoàn thành": "status-complete", "Đã hủy": "status-cancelled" };
+export default function OrdersPage() { return <div className="shell account-page"><AccountNav /><section className="account-content"><header><h1>Đơn hàng của bạn</h1><p>Theo dõi tiến độ và xem lại các đơn đã đặt.</p></header><div className="order-list">{orders.slice(0, 3).map((order) => <article className="order-row" key={order.code}><div><span>Mã đơn</span><strong>{order.code}</strong></div><div><span>Ngày đặt</span><strong>{order.date}</strong></div><div><span>Tổng tiền</span><strong className="price">{formatPrice(order.total)}</strong></div><div><span>Trạng thái</span><strong className={`status-badge ${statusClass[order.status]}`}>{order.status}</strong></div><button>Xem chi tiết</button></article>)}</div></section></div>; }
