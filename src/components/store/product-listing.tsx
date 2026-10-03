@@ -42,7 +42,8 @@ export function ProductListing() {
 
   return (
     <div className="listing-layout">
-      <section aria-live="polite">
+      <aside className="desktop-filters" aria-label="Bộ lọc sản phẩm"><FilterPanel filters={filters} setFilters={setFilters} /></aside>
+      <section className="listing-results" aria-live="polite">
         <div className="listing-toolbar">
           <label className="search-field"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm sản phẩm</span><input type="search" placeholder="Tìm theo tên sản phẩm" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           <Dialog.Root>
@@ -54,7 +55,6 @@ export function ProductListing() {
         <p className="product-count">{filtered.length} sản phẩm</p>
         {filtered.length > 0 ? <div className="listing-grid">{filtered.map((product) => <ProductCard product={product} key={product.id} />)}</div> : <div className="empty-state"><Search size={42} aria-hidden="true" /><h2>Không tìm thấy sản phẩm</h2><p>Hãy thử từ khóa khác hoặc xóa một vài bộ lọc đang chọn.</p><Button variant="outline" onClick={() => { setFilters(initialFilters); setQuery(""); }}>Xóa bộ lọc</Button></div>}
       </section>
-      <aside className="desktop-filters" aria-label="Bộ lọc sản phẩm"><FilterPanel filters={filters} setFilters={setFilters} /></aside>
     </div>
   );
 }
