@@ -450,7 +450,7 @@ html { scrollbar-color: var(--graphite) var(--surface); scrollbar-width: thin; }
 .admin-product-cell small { color: #8b919b; font-size: 9px; }
 .stock-low { color: var(--danger); font-weight: 800; }
 .row-actions { display: flex; align-items: center; gap: 4px; }
-.row-actions button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: #676d76; cursor: pointer; }
+.row-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; height: 32px; padding: 0 10px; width: auto; border: 0; border-radius: 6px; background: transparent; color: #676d76; cursor: pointer; white-space: nowrap; }
 .row-actions button:hover { background: #eef2ff; color: var(--cobalt); }
 .row-actions button.danger-action:hover { background: #fae8ea; color: var(--danger); }
 .admin-toolbar { display: flex; flex-wrap: wrap; gap: 9px; padding: 14px; border-bottom: 1px solid #e6e9ed; }

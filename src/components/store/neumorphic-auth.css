@@ -1,0 +1,294 @@
+:root {
+  --neu-bg: var(--surface); /* #f4f5f7 */
+  --neu-shadow-dark: #d5d9e0; /* Darker shade of --surface for shadow */
+  --neu-shadow-light: #ffffff;
+  --neu-text: var(--carbon);
+  --neu-text-muted: var(--muted);
+  --neu-navy: var(--carbon); /* Using the project's primary dark color */
+  --neu-transition: 1.25s;
+}
+
+.neumorphic-body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100vh - 68px); /* 68px is var(--header-height) */
+  background-color: var(--neu-bg);
+  padding: 40px 20px;
+  font-family: "Montserrat", sans-serif;
+}
+
+.neumorphic-main {
+  position: relative;
+  width: 1000px;
+  min-height: 600px;
+  background-color: var(--neu-bg);
+  box-shadow: 12px 12px 24px var(--neu-shadow-dark), -12px -12px 24px var(--neu-shadow-light);
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.neu-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: absolute;
+  top: 0;
+  width: 600px;
+  height: 100%;
+  background-color: var(--neu-bg);
+  transition: var(--neu-transition);
+}
+
+.neu-form {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0 50px;
+}
+
+.neu-form_icons {
+  display: flex;
+  margin: 15px 0;
+  gap: 15px;
+}
+
+.neu-form_icon-btn {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--neu-text);
+  background-color: var(--neu-bg);
+  box-shadow: 4px 4px 8px var(--neu-shadow-dark), -4px -4px 8px var(--neu-shadow-light);
+  cursor: pointer;
+  transition: 0.2s;
+}
+.neu-form_icon-btn:hover {
+  box-shadow: inset 4px 4px 8px var(--neu-shadow-dark), inset -4px -4px 8px var(--neu-shadow-light);
+}
+
+.neu-title {
+  font-size: 34px;
+  font-weight: 700;
+  color: var(--neu-text);
+}
+
+.neu-form_span {
+  font-size: 12px;
+  color: var(--neu-text-muted);
+  margin-bottom: 20px;
+}
+
+.neu-form_input {
+  width: 350px;
+  height: 50px;
+  margin: 8px 0;
+  padding-left: 25px;
+  font-size: 14px;
+  letter-spacing: 0.15px;
+  border: none;
+  outline: none;
+  background-color: var(--neu-bg);
+  border-radius: 8px;
+  box-shadow: inset 4px 4px 8px var(--neu-shadow-dark), inset -4px -4px 8px var(--neu-shadow-light);
+  color: var(--neu-text);
+}
+.neu-form_input:focus {
+  box-shadow: inset 6px 6px 10px var(--neu-shadow-dark), inset -6px -6px 10px var(--neu-shadow-light);
+}
+
+.neu-error {
+  color: #c7353a;
+  font-size: 11px;
+  margin-top: -4px;
+  margin-bottom: 6px;
+  width: 350px;
+  text-align: left;
+}
+
+.neu-form_link {
+  color: var(--neu-text-muted);
+  font-size: 13px;
+  margin-top: 15px;
+  margin-bottom: 15px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.neu-form_link:hover {
+  color: var(--neu-text);
+}
+
+.neu-button {
+  width: 180px;
+  height: 50px;
+  border-radius: 25px;
+  margin-top: 20px;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 1.15px;
+  background-color: var(--neu-navy);
+  color: var(--lab-white);
+  box-shadow: 8px 8px 16px var(--neu-shadow-dark), -8px -8px 16px var(--neu-shadow-light);
+  border: none;
+  outline: none;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.neu-button:hover {
+  box-shadow: 4px 4px 8px var(--neu-shadow-dark), -4px -4px 8px var(--neu-shadow-light);
+}
+.neu-button:active {
+  box-shadow: inset 4px 4px 8px var(--neu-shadow-dark), inset -4px -4px 8px var(--neu-shadow-light);
+}
+.neu-button:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* The Switch container */
+.neu-switch {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: absolute;
+  top: 0;
+  width: 400px;
+  height: 100%;
+  background-color: var(--neu-bg);
+  z-index: 200;
+  box-shadow: 4px 4px 10px var(--neu-shadow-dark), -4px -4px 10px var(--neu-shadow-light);
+  overflow: hidden;
+  left: 0;
+  transform: translateX(600px);
+  transition: transform 1.25s ease-in-out;
+}
+
+/* Decorative circles */
+.neu-switch_circle {
+  position: absolute;
+  width: 500px;
+  height: 500px;
+  border-radius: 50%;
+  background-color: var(--neu-bg);
+  box-shadow: inset 8px 8px 12px var(--neu-shadow-dark), inset -8px -8px 12px var(--neu-shadow-light);
+  bottom: -250px;
+  left: -250px;
+  transition: transform 1.25s ease-in-out;
+}
+.neu-switch_circle_t {
+  top: -150px;
+  left: 150px;
+  width: 300px;
+  height: 300px;
+}
+
+.neu-switch_container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  position: absolute;
+  width: 400px;
+  padding: 0 50px;
+  text-align: center;
+  transition: transform 1.25s ease-in-out, opacity 1s ease-in-out;
+}
+
+.neu-description {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--neu-text-muted);
+  margin-top: 15px;
+  margin-bottom: 30px;
+}
+
+/* Animations for Sliding */
+/* Default state is LOGIN mode */
+.neu-container {
+  transition: transform 1.25s ease-in-out, opacity 1s ease-in-out;
+}
+
+.neu-a-container { 
+  opacity: 0; 
+  transform: translateX(0);
+  pointer-events: none;
+  z-index: 100;
+}
+.neu-b-container { 
+  opacity: 1; 
+  transform: translateX(0);
+  pointer-events: auto;
+  z-index: 0;
+}
+
+.neu-switch_container {
+  transition: transform 1.25s ease-in-out, opacity 1s ease-in-out;
+}
+
+#switch-c1 { 
+  opacity: 0; 
+  transform: translateX(-400px);
+  pointer-events: none;
+} 
+#switch-c2 { 
+  opacity: 1; 
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+/* When in SIGN-UP mode (.sign-up-mode) */
+.sign-up-mode .neu-switch {
+  transform: translateX(0);
+}
+.sign-up-mode .neu-a-container {
+  opacity: 1;
+  transform: translateX(400px);
+  pointer-events: auto;
+}
+.sign-up-mode .neu-b-container {
+  opacity: 0;
+  transform: translateX(400px);
+  pointer-events: none;
+}
+.sign-up-mode #switch-c1 {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+.sign-up-mode #switch-c2 {
+  opacity: 0;
+  transform: translateX(400px);
+  pointer-events: none;
+}
+
+/* Fix Circle positions when moved */
+.neu-switch_circle {
+  transition: transform 1.25s ease-in-out;
+}
+.sign-up-mode .neu-switch_circle {
+  transform: translateX(-50px);
+}
+.sign-up-mode .neu-switch_circle_t {
+  transform: translateX(-150px);
+}
+
+
+/* Responsive Scaling */
+@media(max-width: 1200px) {
+  .neumorphic-main { transform: scale(0.85); }
+}
+@media(max-width: 1000px) {
+  .neumorphic-main { transform: scale(0.7); }
+}
+@media(max-width: 800px) {
+  .neumorphic-main { transform: scale(0.5); }
+}
+@media(max-width: 600px) {
+  .neumorphic-main { transform: scale(0.4); }
+}
