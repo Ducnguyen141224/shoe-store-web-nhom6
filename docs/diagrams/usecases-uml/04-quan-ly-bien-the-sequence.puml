@@ -1,0 +1,113 @@
+@startuml
+title BIỂU ĐỒ TUẦN TỰ - QUẢN LÝ BIẾN THỂ SẢN PHẨM
+skinparam backgroundColor white
+skinparam defaultFontName "Times New Roman"
+skinparam sequence {
+  ArrowColor #1F2937
+  LifeLineBorderColor #374151
+  LifeLineBackgroundColor white
+  ParticipantBorderColor #1F2937
+  ParticipantBackgroundColor #72C7E8
+  ActorBorderColor #1F2937
+}
+hide footbox
+
+actor Admin
+boundary "GD_QLyBienThe" as GD
+control "Ctrl_QLyBienThe" as CTRL
+entity "SanPham" as SP
+entity "BienTheSanPham" as BT
+entity "ChiTietDonHang" as CTDH
+database "SQL Server" as DB
+
+Admin -> GD: 1. Chọn sản phẩm cần quản lý biến thể
+activate GD
+GD -> CTRL: 2. Yêu cầu thông tin sản phẩm và biến thể
+activate CTRL
+CTRL -> SP: findById(productId)
+SP -> DB: SELECT sản phẩm
+DB --> SP: Sản phẩm / không tìm thấy
+SP --> CTRL: Kết quả
+alt Sản phẩm không còn tồn tại
+  CTRL --> GD: 2.1. Thông báo không tìm thấy sản phẩm
+  GD --> Admin: Quay về danh sách sản phẩm
+else Sản phẩm tồn tại
+  CTRL -> BT: getByProductId(productId)
+  BT -> DB: SELECT biến thể
+  DB --> BT: Danh sách biến thể
+  BT --> CTRL: Danh sách hoặc rỗng
+  CTRL --> GD: 2 / 2.2. Hiển thị thông tin và danh sách
+end
+
+alt Thêm biến thể
+  Admin -> GD: 3. Chọn "Thêm biến thể"
+  GD --> Admin: 4. Hiển thị form thêm
+  Admin -> GD: 5. Nhập size, màu, tồn kho và lưu
+  GD -> CTRL: themBienThe(thongTin)
+  CTRL -> CTRL: 6. Kiểm tra trường bắt buộc
+  CTRL -> BT: kiemTraTrung(productId, size, mau)
+  BT -> DB: SELECT tổ hợp biến thể
+  DB --> BT: Kết quả kiểm tra
+  BT --> CTRL: Trùng / không trùng
+  CTRL -> CTRL: 7. Kiểm tra tồn kho nguyên không âm
+  alt Không hợp lệ hoặc trùng biến thể
+    CTRL --> GD: 6.1 / 6.2 / 7.1. Trả lỗi
+    GD --> Admin: Hiển thị lỗi và yêu cầu nhập lại
+  else Dữ liệu hợp lệ
+    CTRL -> BT: 8. luuBienThe(thongTin)
+    BT -> DB: INSERT biến thể
+    DB --> BT: Kết quả lưu
+    BT --> CTRL: Thành công
+    CTRL --> GD: Thông báo thêm thành công
+  end
+else Cập nhật biến thể
+  Admin -> GD: 9. Chọn "Sửa"
+  GD -> CTRL: layChiTietBienThe(id)
+  CTRL -> BT: findById(id)
+  BT -> DB: SELECT biến thể
+  DB --> BT: Dữ liệu hiện tại
+  BT --> CTRL: Biến thể
+  CTRL --> GD: 10. Hiển thị form cập nhật
+  Admin -> GD: 11. Chỉnh sửa và lưu thay đổi
+  GD -> CTRL: capNhatBienThe(thongTin)
+  CTRL -> BT: 12. kiemTraTrungNgoaiTruId(...)
+  BT -> DB: SELECT tổ hợp biến thể khác
+  DB --> BT: Kết quả kiểm tra
+  alt Trùng tổ hợp size - màu
+    BT --> CTRL: Trùng biến thể
+    CTRL --> GD: 12.1. Từ chối cập nhật
+  else Không trùng
+    CTRL -> BT: 13. update(thongTin)
+    BT -> DB: UPDATE biến thể
+    DB --> BT: Kết quả cập nhật
+    BT --> CTRL: Thành công
+    CTRL --> GD: Thông báo cập nhật thành công
+  end
+else Xóa biến thể
+  Admin -> GD: 14. Chọn "Xóa"
+  GD --> Admin: 15. Hiển thị hộp thoại xác nhận
+  alt Admin hủy xóa
+    Admin -> GD: 15.1. Chọn "Hủy"
+    GD --> Admin: 15.1.1. Đóng hộp thoại
+  else Admin xác nhận xóa
+    Admin -> GD: 16. Xác nhận xóa
+    GD -> CTRL: xoaBienThe(id)
+    CTRL -> CTDH: 17. kiemTraThamChieu(id)
+    CTDH -> DB: SELECT COUNT chi tiết đơn hàng
+    DB --> CTDH: Số tham chiếu
+    CTDH --> CTRL: Kết quả kiểm tra
+    alt Đã được đơn hàng tham chiếu
+      CTRL --> GD: 17.1. Không xóa vật lý
+      GD --> Admin: Hiển thị thông báo phù hợp
+    else Có thể xóa
+      CTRL -> BT: 18. deleteById(id)
+      BT -> DB: DELETE biến thể
+      DB --> BT: Kết quả xóa
+      BT --> CTRL: Thành công
+      CTRL --> GD: Thông báo thành công và làm mới danh sách
+    end
+  end
+end
+deactivate CTRL
+deactivate GD
+@enduml

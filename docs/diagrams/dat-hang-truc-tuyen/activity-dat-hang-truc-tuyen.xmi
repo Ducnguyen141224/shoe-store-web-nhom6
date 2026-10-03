@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmi:version="2.1"
+  xmlns:xmi="http://schema.omg.org/spec/XMI/2.1"
+  xmlns:uml="http://schema.omg.org/spec/UML/2.1">
+  <uml:Model xmi:id="model_dat_hang_activity" name="Dat hang truc tuyen - Activity">
+    <packagedElement xmi:type="uml:Activity" xmi:id="activity_dat_hang" name="Đặt hàng trực tuyến">
+      <ownedComment xmi:id="activity_note">
+        <body>Tiền điều kiện: khách hàng có tài khoản. Giỏ hàng được lưu trong HttpSession. Đơn hàng và chi tiết đơn hàng được lưu trong cùng một giao dịch.</body>
+      </ownedComment>
+
+      <group xmi:type="uml:ActivityPartition" xmi:id="partition_customer" name="Khách hàng"
+        node="n_start n_open_checkout n_login n_login_end n_back_products n_empty_end n_enter_info n_submit n_edit_info n_update_cart n_cart_invalid_end n_retry n_failure_end n_view_result n_success_end"/>
+      <group xmi:type="uml:ActivityPartition" xmi:id="partition_system" name="Hệ thống"
+        node="n_check_auth n_auth_decision n_login_notice n_read_cart n_cart_decision n_empty_notice n_show_checkout n_validate_info n_info_decision n_field_error n_check_cart_data n_cart_data_decision n_invalid_cart_notice n_begin_tx n_create_order n_save_decision n_rollback n_keep_cart n_failure_notice n_commit n_clear_cart n_send_email n_success_notice"/>
+
+      <node xmi:type="uml:InitialNode" xmi:id="n_start" name="Bắt đầu"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_open_checkout" name="Truy cập trang thanh toán"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_check_auth" name="Kiểm tra trạng thái đăng nhập"/>
+      <node xmi:type="uml:DecisionNode" xmi:id="n_auth_decision" name="Đã đăng nhập?"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_login_notice" name="Thông báo yêu cầu đăng nhập"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_login" name="Đăng nhập để tiếp tục"/>
+      <node xmi:type="uml:ActivityFinalNode" xmi:id="n_login_end" name="Kết thúc - yêu cầu đăng nhập"/>
+
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_read_cart" name="Đọc giỏ hàng từ Session"/>
+      <node xmi:type="uml:DecisionNode" xmi:id="n_cart_decision" name="Giỏ hàng có sản phẩm?"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_empty_notice" name="Thông báo giỏ hàng trống"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_back_products" name="Quay lại trang sản phẩm"/>
+      <node xmi:type="uml:ActivityFinalNode" xmi:id="n_empty_end" name="Kết thúc - giỏ hàng trống"/>
+
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_show_checkout" name="Hiển thị tóm tắt đơn hàng và biểu mẫu nhận hàng"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_enter_info" name="Nhập hoặc xác nhận thông tin nhận hàng"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_submit" name="Nhấn Đặt hàng"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_validate_info" name="Kiểm tra thông tin nhận hàng"/>
+      <node xmi:type="uml:DecisionNode" xmi:id="n_info_decision" name="Thông tin hợp lệ?"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_field_error" name="Hiển thị lỗi tại trường tương ứng"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_edit_info" name="Chỉnh sửa thông tin nhận hàng"/>
+
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_check_cart_data" name="Kiểm tra sản phẩm, biến thể và số lượng trong giỏ hàng"/>
+      <node xmi:type="uml:DecisionNode" xmi:id="n_cart_data_decision" name="Dữ liệu giỏ hàng hợp lệ?"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_invalid_cart_notice" name="Thông báo sản phẩm hoặc biến thể không còn hợp lệ"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_update_cart" name="Quay lại giỏ hàng để cập nhật"/>
+      <node xmi:type="uml:ActivityFinalNode" xmi:id="n_cart_invalid_end" name="Kết thúc - cập nhật giỏ hàng"/>
+
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_begin_tx" name="Bắt đầu giao dịch"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_create_order" name="Tạo đơn hàng và các dòng chi tiết đơn hàng"/>
+      <node xmi:type="uml:DecisionNode" xmi:id="n_save_decision" name="Lưu đơn hàng thành công?"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_rollback" name="Rollback giao dịch"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_keep_cart" name="Giữ nguyên giỏ hàng trong Session"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_failure_notice" name="Thông báo không thể tạo đơn hàng"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_retry" name="Thử lại hoặc liên hệ hỗ trợ"/>
+      <node xmi:type="uml:ActivityFinalNode" xmi:id="n_failure_end" name="Kết thúc - tạo đơn thất bại"/>
+
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_commit" name="Commit giao dịch"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_clear_cart" name="Xóa giỏ hàng khỏi Session"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_send_email" name="Gửi yêu cầu email xác nhận"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_success_notice" name="Hiển thị đặt hàng thành công kèm mã đơn hàng"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="n_view_result" name="Xem kết quả đặt hàng"/>
+      <node xmi:type="uml:ActivityFinalNode" xmi:id="n_success_end" name="Kết thúc - đặt hàng thành công"/>
+
+      <edge xmi:type="uml:ControlFlow" xmi:id="e01" source="n_start" target="n_open_checkout"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e02" source="n_open_checkout" target="n_check_auth"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e03" source="n_check_auth" target="n_auth_decision"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e04" name="Không" source="n_auth_decision" target="n_login_notice">
+        <guard xmi:type="uml:LiteralString" xmi:id="g04" value="Không"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e05" source="n_login_notice" target="n_login"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e06" source="n_login" target="n_login_end"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e07" name="Có" source="n_auth_decision" target="n_read_cart">
+        <guard xmi:type="uml:LiteralString" xmi:id="g07" value="Có"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e08" source="n_read_cart" target="n_cart_decision"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e09" name="Không" source="n_cart_decision" target="n_empty_notice">
+        <guard xmi:type="uml:LiteralString" xmi:id="g09" value="Không"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e10" source="n_empty_notice" target="n_back_products"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e11" source="n_back_products" target="n_empty_end"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e12" name="Có" source="n_cart_decision" target="n_show_checkout">
+        <guard xmi:type="uml:LiteralString" xmi:id="g12" value="Có"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e13" source="n_show_checkout" target="n_enter_info"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e14" source="n_enter_info" target="n_submit"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e15" source="n_submit" target="n_validate_info"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e16" source="n_validate_info" target="n_info_decision"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e17" name="Không" source="n_info_decision" target="n_field_error">
+        <guard xmi:type="uml:LiteralString" xmi:id="g17" value="Không"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e18" source="n_field_error" target="n_edit_info"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e19" source="n_edit_info" target="n_submit"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e20" name="Có" source="n_info_decision" target="n_check_cart_data">
+        <guard xmi:type="uml:LiteralString" xmi:id="g20" value="Có"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e21" source="n_check_cart_data" target="n_cart_data_decision"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e22" name="Không" source="n_cart_data_decision" target="n_invalid_cart_notice">
+        <guard xmi:type="uml:LiteralString" xmi:id="g22" value="Không"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e23" source="n_invalid_cart_notice" target="n_update_cart"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e24" source="n_update_cart" target="n_cart_invalid_end"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e25" name="Có" source="n_cart_data_decision" target="n_begin_tx">
+        <guard xmi:type="uml:LiteralString" xmi:id="g25" value="Có"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e26" source="n_begin_tx" target="n_create_order"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e27" source="n_create_order" target="n_save_decision"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e28" name="Không" source="n_save_decision" target="n_rollback">
+        <guard xmi:type="uml:LiteralString" xmi:id="g28" value="Không"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e29" source="n_rollback" target="n_keep_cart"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e30" source="n_keep_cart" target="n_failure_notice"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e31" source="n_failure_notice" target="n_retry"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e32" source="n_retry" target="n_failure_end"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e33" name="Có" source="n_save_decision" target="n_commit">
+        <guard xmi:type="uml:LiteralString" xmi:id="g33" value="Có"/>
+      </edge>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e34" source="n_commit" target="n_clear_cart"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e35" source="n_clear_cart" target="n_send_email"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e36" source="n_send_email" target="n_success_notice"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e37" source="n_success_notice" target="n_view_result"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="e38" source="n_view_result" target="n_success_end"/>
+    </packagedElement>
+  </uml:Model>
+</xmi:XMI>

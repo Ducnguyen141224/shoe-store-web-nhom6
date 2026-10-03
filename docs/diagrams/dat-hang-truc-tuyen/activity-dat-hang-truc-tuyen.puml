@@ -1,0 +1,118 @@
+@startuml
+!pragma layout smetana
+
+title BIỂU ĐỒ HOẠT ĐỘNG - ĐẶT HÀNG TRỰC TUYẾN
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam roundcorner 18
+skinparam ArrowColor #111827
+skinparam ArrowThickness 1.4
+skinparam activity {
+  BackgroundColor #8FD3F4
+  BorderColor #111827
+  FontColor #111827
+  StartColor #111827
+  EndColor #111827
+  DiamondBackgroundColor #8FD3F4
+  DiamondBorderColor #111827
+  DiamondFontColor #111827
+}
+skinparam partition {
+  BackgroundColor #FFFFFF
+  BorderColor #111827
+  FontColor #111827
+}
+skinparam note {
+  BackgroundColor #FFF7D6
+  BorderColor #B7791F
+  FontColor #3F3F46
+}
+
+|Khách hàng|
+start
+:1. Truy cập chức năng
+"Đặt hàng";
+
+|Hệ thống|
+:2. Kiểm tra trạng thái đăng nhập
+và giỏ hàng;
+while (Khách hàng đã đăng nhập?) is (Không)
+  :2.1.1. Thông báo yêu cầu đăng nhập
+và chuyển đến trang đăng nhập;
+  |Khách hàng|
+  :2.2. Đăng nhập thành công;
+  |Hệ thống|
+  :2.2.1. Quay lại bước 2;
+  :Kiểm tra lại trạng thái đăng nhập;
+endwhile (Có)
+
+if (Giỏ hàng có ít nhất một sản phẩm?) then (Có)
+  :3. Hiển thị sản phẩm trong giỏ,
+size, màu sắc, số lượng, đơn giá,
+thành tiền và tổng giá trị đơn hàng;
+else (Không)
+  :2.3.1. Thông báo giỏ hàng trống
+và không cho phép tiếp tục đặt hàng;
+  stop
+endif
+
+|Khách hàng|
+:4. Kiểm tra lại các sản phẩm muốn đặt;
+:5. Nhập hoặc xác nhận họ tên người nhận,
+số điện thoại, địa chỉ giao hàng
+và ghi chú nếu có;
+:6. Nhấn "Xác nhận đặt hàng";
+
+|Hệ thống|
+:7. Kiểm tra tính hợp lệ
+của thông tin nhận hàng;
+while (Thông tin nhận hàng hợp lệ?) is (Không)
+  :7.1.1. Hiển thị lỗi tại
+trường tương ứng;
+  |Khách hàng|
+  :7.2. Nhập lại thông tin hợp lệ;
+  |Hệ thống|
+  :7.2.1. Quay lại bước 7;
+  :Kiểm tra lại thông tin nhận hàng;
+endwhile (Có)
+
+:8. Kiểm tra lại sản phẩm,
+biến thể và số lượng trong giỏ hàng;
+if (Số lượng còn trong tồn kho?) then (Có)
+  :9. Tính tổng giá trị đơn hàng;
+else (Không)
+  :8.1. Thông báo số lượng sản phẩm
+vượt quá lượng tồn kho khả dụng;
+  |Khách hàng|
+  :Điều chỉnh lại giỏ hàng;
+  stop
+endif
+
+|Hệ thống|
+:10. Tạo và lưu đơn hàng
+vào cơ sở dữ liệu;
+:11. Lưu chi tiết đơn hàng gồm sản phẩm,
+biến thể, số lượng và đơn giá;
+
+if (Lưu đơn hàng thành công?) then (Có)
+  :12. Thông báo đặt hàng thành công;
+  :13. Gửi email xác nhận đơn hàng
+cho khách hàng;
+  :14. Xóa giỏ hàng khỏi Session;
+  :15. Hiển thị thông tin xác nhận đơn hàng;
+  |Khách hàng|
+  :Xem thông tin xác nhận;
+  stop
+else (Không)
+  :Rollback giao dịch;
+  :Giữ nguyên giỏ hàng trong Session;
+  :Thông báo đặt hàng không thành công;
+  |Khách hàng|
+  :Thử đặt hàng lại;
+  stop
+endif
+
+@enduml

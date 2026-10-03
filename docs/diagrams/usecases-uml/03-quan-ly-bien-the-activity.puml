@@ -1,0 +1,110 @@
+@startuml
+!pragma layout smetana
+title BIỂU ĐỒ HOẠT ĐỘNG - QUẢN LÝ BIẾN THỂ SẢN PHẨM
+skinparam backgroundColor white
+skinparam activity {
+  BackgroundColor #72C7E8
+  BorderColor #1F2937
+  FontColor #111827
+  DiamondBackgroundColor #72C7E8
+  DiamondBorderColor #1F2937
+}
+skinparam ArrowColor #374151
+skinparam defaultFontName "Times New Roman"
+
+|Admin|
+start
+:1. Truy cập "Quản lý sản phẩm"
+và chọn sản phẩm;
+|Hệ thống|
+if (Sản phẩm còn tồn tại?) then (Có)
+  :2. Hiển thị thông tin sản phẩm
+và danh sách biến thể;
+  if (Đã có biến thể?) then (Có)
+  else (Không)
+    :2.2. Hiển thị danh sách rỗng
+và nút "Thêm biến thể";
+  endif
+else (Không)
+  :2.1. Thông báo không tìm thấy sản phẩm
+và quay về danh sách;
+  stop
+endif
+
+|Admin|
+:3. Chọn "Thêm biến thể";
+|Hệ thống|
+:4. Hiển thị form thêm biến thể;
+|Admin|
+:5. Nhập size, màu sắc, số lượng tồn
+và chọn "Lưu";
+|Hệ thống|
+:6. Kiểm tra trường bắt buộc, sản phẩm
+và tổ hợp sản phẩm - size - màu;
+:7. Kiểm tra tồn kho là số nguyên không âm;
+while (Dữ liệu hợp lệ và không trùng?) is (Không)
+  :6.1 / 6.2 / 7.1. Hiển thị lỗi tương ứng;
+  |Admin|
+  :Bổ sung hoặc chỉnh sửa dữ liệu;
+  |Hệ thống|
+  :Quay lại kiểm tra;
+endwhile (Có)
+:8. Lưu biến thể mới;
+if (Lưu thành công?) then (Có)
+  :Thông báo thêm thành công;
+else (Không)
+  :8.1. Không ghi nhận dữ liệu dở dang
+và thông báo thất bại;
+endif
+
+|Admin|
+:9. Chọn "Sửa" tại biến thể;
+|Hệ thống|
+:10. Hiển thị dữ liệu hiện tại;
+|Admin|
+:11. Chỉnh sửa và chọn "Lưu thay đổi";
+|Hệ thống|
+:12. Kiểm tra tổ hợp mới không trùng;
+if (Tổ hợp mới hợp lệ?) then (Có)
+  :13. Cập nhật biến thể;
+  if (Cập nhật thành công?) then (Có)
+    :Thông báo cập nhật thành công;
+  else (Không)
+    :13.1. Không ghi nhận dữ liệu dở dang
+và thông báo thất bại;
+  endif
+else (Không)
+  :12.1. Từ chối cập nhật
+và thông báo trùng biến thể;
+endif
+
+|Admin|
+:14. Chọn "Xóa" tại biến thể;
+|Hệ thống|
+:15. Hiển thị yêu cầu xác nhận xóa;
+|Admin|
+if (Xác nhận xóa?) then (Có)
+  :16. Xác nhận xóa;
+  |Hệ thống|
+  :17. Kiểm tra dữ liệu nghiệp vụ tham chiếu;
+  if (Đã được đơn hàng tham chiếu?) then (Có)
+    :17.1. Không xóa vật lý
+và hiển thị thông báo phù hợp;
+  else (Không)
+    :18. Xóa biến thể;
+    if (Xóa thành công?) then (Có)
+      :Thông báo xóa thành công
+và làm mới danh sách;
+    else (Không)
+      :18.1. Không ghi nhận dữ liệu dở dang
+và thông báo thất bại;
+    endif
+  endif
+else (Không)
+  :15.1. Chọn "Hủy";
+  |Hệ thống|
+  :15.1.1. Đóng hộp thoại,
+không thay đổi dữ liệu;
+endif
+stop
+@enduml

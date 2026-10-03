@@ -1,0 +1,96 @@
+@startuml
+title BIỂU ĐỒ TUẦN TỰ - ĐẶT HÀNG TRỰC TUYẾN
+skinparam backgroundColor white
+skinparam defaultFontName "Times New Roman"
+skinparam sequence {
+  ArrowColor #1F2937
+  LifeLineBorderColor #374151
+  LifeLineBackgroundColor white
+  ParticipantBorderColor #1F2937
+  ParticipantBackgroundColor #72C7E8
+  ActorBorderColor #1F2937
+}
+hide footbox
+
+actor "Khách hàng" as KH
+boundary "GD_DatHang" as GD
+control "Ctrl_DatHang" as CTRL
+entity "GioHangSession" as GH
+entity "SanPham_BienThe" as SPBT
+entity "DonHang" as DH
+database "SQL Server" as DB
+control "EmailService" as EMAIL
+
+KH -> GD: 1. Truy cập chức năng "Đặt hàng"
+activate GD
+GD -> CTRL: 2. Yêu cầu kiểm tra đăng nhập và giỏ hàng
+activate CTRL
+CTRL -> CTRL: Kiểm tra trạng thái đăng nhập
+alt Khách hàng chưa đăng nhập
+  CTRL --> GD: 2.1.1. Yêu cầu đăng nhập
+  GD --> KH: Chuyển đến trang đăng nhập
+  KH -> GD: 2.2. Đăng nhập thành công
+  GD -> CTRL: 2.2.1. Gửi lại yêu cầu bước 2
+end
+CTRL -> GH: Đọc giỏ hàng trong Session
+GH --> CTRL: Giỏ hàng hiện tại
+alt Giỏ hàng trống
+  CTRL --> GD: 2.3.1. Không cho phép tiếp tục
+  GD --> KH: Thông báo giỏ hàng trống
+else Giỏ hàng có sản phẩm
+  CTRL --> GD: 3. Danh sách sản phẩm và tổng giá trị
+  GD --> KH: 4. Hiển thị để kiểm tra lại
+end
+
+KH -> GD: 5. Nhập / xác nhận thông tin nhận hàng
+KH -> GD: 6. Chọn "Xác nhận đặt hàng"
+GD -> CTRL: datHang(thongTinNhanHang)
+loop Đến khi thông tin nhận hàng hợp lệ
+  CTRL -> CTRL: 7. Kiểm tra thông tin nhận hàng
+  alt Thông tin không hợp lệ
+    CTRL --> GD: 7.1.1. Trả lỗi tại trường tương ứng
+    GD --> KH: Hiển thị lỗi nhập liệu
+    KH -> GD: 7.2. Nhập lại thông tin hợp lệ
+    GD -> CTRL: 7.2.1. Gửi lại dữ liệu bước 7
+  end
+end
+
+CTRL -> GH: Đọc lại giỏ hàng
+GH --> CTRL: Sản phẩm, biến thể, số lượng
+CTRL -> SPBT: 8. Kiểm tra sản phẩm và tồn kho
+SPBT -> DB: SELECT sản phẩm, biến thể, tồn kho
+DB --> SPBT: Trạng thái và số lượng khả dụng
+SPBT --> CTRL: Kết quả kiểm tra
+alt Không đủ tồn kho
+  CTRL --> GD: 8.1.1. Yêu cầu điều chỉnh giỏ hàng
+  GD --> KH: Thông báo sản phẩm không đủ
+  KH -> GD: 8.2. Điều chỉnh số lượng
+  GD -> CTRL: 8.2.1. Tiếp tục lại quá trình đặt hàng
+else Sản phẩm và số lượng hợp lệ
+  CTRL -> CTRL: 9. Tính tổng giá trị đơn hàng
+  CTRL -> DH: 10. Tạo đơn hàng
+  DH -> DB: BEGIN TRANSACTION / INSERT đơn hàng
+  DB --> DH: Mã đơn hàng
+  CTRL -> DH: 11. Lưu chi tiết đơn hàng
+  DH -> DB: INSERT các chi tiết đơn hàng
+  alt Lỗi lưu đơn hàng hoặc chi tiết
+    DB --> DH: Lỗi dữ liệu
+    DH --> CTRL: Thất bại
+    CTRL -> DB: ROLLBACK
+    CTRL --> GD: 10.1.1. Đặt hàng chưa thành công
+    GD --> KH: Giữ nguyên giỏ hàng và thông báo lỗi
+  else Lưu thành công
+    DB --> DH: COMMIT thành công
+    DH --> CTRL: Mã đơn hàng
+    CTRL --> GD: 12. Thông báo đặt hàng thành công
+    CTRL -> EMAIL: 13. Gửi email xác nhận
+    EMAIL --> CTRL: Đã tiếp nhận yêu cầu gửi
+    CTRL -> GH: 14. Xóa giỏ hàng khỏi Session
+    GH --> CTRL: Đã xóa giỏ hàng
+    CTRL --> GD: 15. Trả thông tin xác nhận đơn hàng
+    GD --> KH: Hiển thị thông tin xác nhận
+  end
+end
+deactivate CTRL
+deactivate GD
+@enduml

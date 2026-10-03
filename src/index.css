@@ -680,3 +680,47 @@ html { scrollbar-color: var(--graphite) var(--surface); scrollbar-width: thin; }
   .category-band::after, .best-band::after { animation: none !important; transform: translateX(-50%) scaleX(.7); }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* --- Stitch Motion & Real Footwear Styles --- */
+@keyframes floatSneaker {
+  0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); }
+  50% { transform: translateY(-14px) rotate(-1deg) scale(1.01); }
+}
+
+@keyframes shimmerLight {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+@keyframes marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-floatSneaker {
+  animation: floatSneaker 5.5s ease-in-out infinite;
+}
+
+.animate-shimmer {
+  animation: shimmerLight 3.5s infinite linear;
+}
+
+.animate-marquee {
+  animation: marquee 24s linear infinite;
+}
+
+.hero-spotlight {
+  pointer-events: none;
+  background: radial-gradient(650px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(37, 99, 235, 0.09), transparent 75%);
+}
+
+.bg-grid-ruler {
+  background-image: linear-gradient(to right, rgba(0, 0, 0, 0.04) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.vertical-ruler {
+  background-image: repeating-linear-gradient(to bottom, #9ca3af 0, #9ca3af 1px, transparent 1px, transparent 10px);
+}
+

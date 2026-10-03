@@ -1,0 +1,72 @@
+@startuml
+!pragma layout smetana
+title BIỂU ĐỒ HOẠT ĐỘNG - ĐẶT HÀNG TRỰC TUYẾN
+skinparam backgroundColor white
+skinparam activity {
+  BackgroundColor #72C7E8
+  BorderColor #1F2937
+  FontColor #111827
+  DiamondBackgroundColor #72C7E8
+  DiamondBorderColor #1F2937
+}
+skinparam ArrowColor #374151
+skinparam defaultFontName "Times New Roman"
+
+|Khách hàng|
+start
+:1. Truy cập chức năng "Đặt hàng";
+|Hệ thống|
+:2. Kiểm tra trạng thái đăng nhập và giỏ hàng;
+while (Đã đăng nhập?) is (Không)
+  :2.1 / 2.1.1. Yêu cầu đăng nhập
+và chuyển đến trang đăng nhập;
+  |Khách hàng|
+  :2.2. Đăng nhập thành công;
+  |Hệ thống|
+  :2.2.1. Quay lại bước 2;
+endwhile (Có)
+if (Giỏ hàng có sản phẩm?) then (Có)
+  :3. Hiển thị sản phẩm, size, màu,
+số lượng, đơn giá, thành tiền và tổng giá trị;
+else (Không)
+  :2.3 / 2.3.1. Thông báo giỏ hàng trống
+và không cho phép tiếp tục;
+  stop
+endif
+|Khách hàng|
+:4. Kiểm tra sản phẩm muốn đặt;
+:5. Nhập hoặc xác nhận thông tin nhận hàng;
+:6. Chọn "Xác nhận đặt hàng";
+|Hệ thống|
+:7. Kiểm tra thông tin nhận hàng;
+while (Thông tin hợp lệ?) is (Không)
+  :7.1 / 7.1.1. Hiển thị lỗi tại trường tương ứng;
+  |Khách hàng|
+  :7.2. Nhập lại thông tin hợp lệ;
+  |Hệ thống|
+  :7.2.1. Quay lại bước 7;
+endwhile (Có)
+:8. Kiểm tra sản phẩm, biến thể và số lượng;
+while (Đủ số lượng tồn kho?) is (Không)
+  :8.1 / 8.1.1. Thông báo sản phẩm không đủ
+và yêu cầu điều chỉnh giỏ hàng;
+  |Khách hàng|
+  :8.2. Điều chỉnh lại số lượng;
+  |Hệ thống|
+  :8.2.1. Quay lại quá trình đặt hàng;
+  :Kiểm tra lại sản phẩm và tồn kho;
+endwhile (Có)
+:9. Tính tổng giá trị đơn hàng;
+:10. Tạo và lưu đơn hàng;
+:11. Lưu chi tiết đơn hàng;
+if (Lưu đơn hàng và chi tiết thành công?) then (Có)
+  :12. Thông báo đặt hàng thành công;
+  :13. Gửi email xác nhận;
+  :14. Xóa giỏ hàng khỏi Session;
+  :15. Hiển thị thông tin xác nhận đơn hàng;
+else (Không)
+  :10.1 / 10.1.1. Rollback, giữ nguyên giỏ hàng
+và thông báo đặt hàng chưa thành công;
+endif
+stop
+@enduml

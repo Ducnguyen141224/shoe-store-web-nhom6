@@ -10,6 +10,7 @@ export type Product = {
   oldPrice?: number;
   status: ProductStatus;
   imageIndex: 0 | 1 | 2 | 3;
+  imageUrl?: string;
   colors: { name: string; value: string }[];
   sizes: number[];
   unavailableSizes: number[];

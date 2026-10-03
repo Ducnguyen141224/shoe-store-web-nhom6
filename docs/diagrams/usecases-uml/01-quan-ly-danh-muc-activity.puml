@@ -1,0 +1,99 @@
+@startuml
+!pragma layout smetana
+title BIỂU ĐỒ HOẠT ĐỘNG - QUẢN LÝ DANH MỤC SẢN PHẨM
+skinparam backgroundColor white
+skinparam activity {
+  BackgroundColor #72C7E8
+  BorderColor #1F2937
+  FontColor #111827
+  DiamondBackgroundColor #72C7E8
+  DiamondBorderColor #1F2937
+}
+skinparam ArrowColor #374151
+skinparam defaultFontName "Times New Roman"
+
+|Admin|
+start
+:1. Truy cập chức năng
+"Quản lý danh mục sản phẩm";
+|Hệ thống|
+:2. Hiển thị danh sách danh mục hiện có;
+
+|Admin|
+:3. Chọn "Thêm danh mục";
+|Hệ thống|
+:4. Hiển thị form thêm danh mục;
+|Admin|
+:5. Nhập mã, tên, mô tả, trạng thái
+và chọn "Lưu";
+|Hệ thống|
+:6. Kiểm tra dữ liệu bắt buộc,
+tính hợp lệ và mã danh mục;
+while (Dữ liệu hợp lệ và mã chưa tồn tại?) is (Không)
+  :6.1 / 6.2. Hiển thị lỗi validation
+hoặc thông báo mã đã tồn tại;
+  |Admin|
+  :Bổ sung hoặc chỉnh sửa dữ liệu;
+  |Hệ thống|
+  :Quay lại kiểm tra bước 6;
+endwhile (Có)
+:7. Lưu danh mục mới;
+if (Lưu thành công?) then (Có)
+  :Thông báo thêm thành công;
+else (Không)
+  :7.1. Không ghi nhận dữ liệu dở dang
+và thông báo thao tác thất bại;
+endif
+
+|Admin|
+:8. Chọn "Sửa" tại danh mục;
+|Hệ thống|
+if (Danh mục còn tồn tại?) then (Có)
+  :9. Hiển thị thông tin hiện tại
+trên form cập nhật;
+  |Admin|
+  :10. Chỉnh sửa và chọn
+"Lưu thay đổi";
+  |Hệ thống|
+  :11. Kiểm tra và cập nhật danh mục;
+  if (Cập nhật thành công?) then (Có)
+    :Thông báo cập nhật thành công;
+  else (Không)
+    :11.1. Không ghi nhận dữ liệu dở dang
+và thông báo thao tác thất bại;
+  endif
+else (Không)
+  :9.1. Thông báo không tìm thấy danh mục
+và quay về danh sách;
+endif
+
+|Admin|
+:12. Chọn "Xóa" tại danh mục;
+|Hệ thống|
+:13. Hiển thị yêu cầu xác nhận xóa;
+|Admin|
+if (Xác nhận xóa?) then (Có)
+  :14. Xác nhận xóa;
+  |Hệ thống|
+  :15. Kiểm tra sản phẩm đang tham chiếu;
+  if (Có sản phẩm tham chiếu?) then (Có)
+    :15.1 / 15.1.1. Không xóa và thông báo
+danh mục vẫn còn sản phẩm;
+  else (Không)
+    :16. Xóa danh mục;
+    if (Xóa thành công?) then (Có)
+      :Thông báo xóa thành công
+và làm mới danh sách;
+    else (Không)
+      :16.1. Không ghi nhận dữ liệu dở dang
+và thông báo thao tác thất bại;
+    endif
+  endif
+else (Không)
+  :13.1. Chọn "Hủy";
+  |Hệ thống|
+  :13.1.1. Đóng hộp thoại,
+không thay đổi dữ liệu;
+endif
+stop
+@enduml

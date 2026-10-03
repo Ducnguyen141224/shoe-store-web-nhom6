@@ -1,0 +1,145 @@
+@startuml
+
+title BIỂU ĐỒ TUẦN TỰ - ĐẶT HÀNG TRỰC TUYẾN
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #111827
+skinparam ArrowThickness 1.3
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam ParticipantBackgroundColor #8FD3F4
+skinparam ParticipantBorderColor #111827
+skinparam ParticipantFontColor #111827
+skinparam ActorBackgroundColor #8FD3F4
+skinparam ActorBorderColor #111827
+skinparam ActorFontColor #111827
+skinparam LifeLineBorderColor #64748B
+skinparam LifeLineBackgroundColor #E8F6FD
+skinparam ActivationBackgroundColor #8FD3F4
+skinparam ActivationBorderColor #111827
+skinparam DatabaseBackgroundColor #8FD3F4
+skinparam DatabaseBorderColor #111827
+skinparam BoxPadding 12
+skinparam note {
+  BackgroundColor #FFF7D6
+  BorderColor #B7791F
+  FontColor #3F3F46
+}
+
+hide footbox
+
+actor "Khách hàng" as KH
+boundary "React UI" as UI
+control "OrderController" as OC
+control "OrderService" as OS
+collections "HttpSession\n(Giỏ hàng)" as SS
+entity "ProductRepository" as PR
+database "OrderRepository\n(SQL Server)" as OR
+control "EmailService" as ES
+
+note over KH,SS
+  Tiền điều kiện: khách hàng đã đăng nhập
+  và giỏ hàng có ít nhất một sản phẩm.
+end note
+
+KH -> UI: 1. Truy cập chức năng "Đặt hàng"
+activate UI
+UI -> OC: 2. Yêu cầu kiểm tra đăng nhập và giỏ hàng
+activate OC
+OC -> OC: Kiểm tra trạng thái đăng nhập
+
+alt 2.1. Khách hàng chưa đăng nhập
+  OC --> UI: 2.1.1. Yêu cầu đăng nhập và chuyển trang
+  UI --> KH: Hiển thị trang đăng nhập
+  KH -> UI: 2.2. Đăng nhập thành công
+  UI -> OC: 2.2.1. Gửi lại yêu cầu bước 2
+  OC -> OC: Kiểm tra lại trạng thái đăng nhập
+else Khách hàng đã đăng nhập
+end
+
+OC -> SS: Đọc giỏ hàng trong Session
+activate SS
+SS --> OC: Giỏ hàng hiện tại
+deactivate SS
+
+alt 2.3. Giỏ hàng trống
+  OC --> UI: 2.3.1. Không cho phép tiếp tục đặt hàng
+  UI --> KH: Thông báo giỏ hàng trống
+  break Kết thúc use case
+else Giỏ hàng có sản phẩm
+  OC --> UI: 3. Danh sách sản phẩm, size, màu sắc,\nsố lượng, đơn giá, thành tiền và tổng giá trị
+  UI --> KH: 4. Hiển thị để khách hàng kiểm tra lại
+end
+
+KH -> UI: 5. Nhập hoặc xác nhận thông tin nhận hàng
+KH -> UI: 6. Nhấn "Xác nhận đặt hàng"
+UI -> OC: Gửi thông tin nhận hàng và yêu cầu đặt hàng
+OC -> SS: Đọc lại giỏ hàng trong Session
+activate SS
+SS --> OC: Giỏ hàng hiện tại
+deactivate SS
+OC -> OS: Gửi yêu cầu tạo đơn(userId, receiverInfo, cart)
+activate OS
+
+loop 7. Kiểm tra thông tin đến khi hợp lệ
+  OS -> OS: 7. Kiểm tra tính hợp lệ của thông tin nhận hàng
+  alt 7.1. Thông tin nhận hàng không hợp lệ
+    OS --> OC: ValidationException + fieldErrors
+    OC --> UI: 7.1.1. Thông báo lỗi tại trường tương ứng
+    UI --> KH: Hiển thị lỗi nhập liệu
+    KH -> UI: 7.2. Nhập lại thông tin hợp lệ
+    UI -> OC: 7.2.1. Gửi lại yêu cầu kiểm tra bước 7
+  else Thông tin nhận hàng hợp lệ
+  end
+end
+
+OS -> PR: 8. Kiểm tra sản phẩm, biến thể và số lượng
+activate PR
+PR --> OS: Trạng thái sản phẩm và tồn kho
+deactivate PR
+
+alt 8.1. Số lượng vượt quá tồn kho khả dụng
+  OS --> OC: Thông tin số lượng không hợp lệ
+  OC --> UI: Thông báo cần điều chỉnh giỏ hàng
+  UI --> KH: Yêu cầu cập nhật số lượng sản phẩm
+else Sản phẩm và số lượng hợp lệ
+  OS -> OS: 9. Tính tổng giá trị đơn hàng
+
+  group Lưu đơn hàng
+    OS -> OR: 10. Tạo và lưu đơn hàng
+    activate OR
+    OS -> OR: 11. Lưu chi tiết đơn hàng\n(sản phẩm, biến thể, số lượng, đơn giá)
+    alt Lưu đơn hàng thất bại
+      OR --> OS: Lỗi lưu dữ liệu
+      OS -> OS: Rollback giao dịch
+      OS --> OC: Đặt hàng không thành công
+      OC --> UI: Thông báo lỗi
+      UI --> KH: Giỏ hàng được giữ nguyên
+    else Lưu thành công
+      OR --> OS: orderCode
+      deactivate OR
+      OS -> OS: 12. Xác nhận đặt hàng thành công
+      OS -> ES: 13. Gửi email xác nhận đơn hàng
+      activate ES
+      ES --> OS: Email đã được tiếp nhận
+      deactivate ES
+      OS --> OC: orderCode
+      deactivate OS
+      OC -> SS: 14. Xóa giỏ hàng khỏi Session
+      activate SS
+      SS --> OC: Đã xóa giỏ hàng
+      deactivate SS
+      OC --> UI: 15. Trả thông tin xác nhận đơn hàng
+      deactivate OC
+      UI --> KH: Hiển thị thông tin xác nhận
+    end
+  end
+end
+
+deactivate UI
+
+@enduml

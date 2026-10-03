@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmi:version="2.1"
+  xmlns:xmi="http://schema.omg.org/spec/XMI/2.1"
+  xmlns:uml="http://schema.omg.org/spec/UML/2.1">
+  <uml:Model xmi:id="model_dat_hang_sequence" name="Dat hang truc tuyen - Sequence">
+    <packagedElement xmi:type="uml:Interaction" xmi:id="interaction_dat_hang" name="Đặt hàng trực tuyến">
+      <ownedComment xmi:id="sequence_note">
+        <body>Tiền điều kiện: khách hàng đã đăng nhập và giỏ hàng có ít nhất một sản phẩm.</body>
+      </ownedComment>
+
+      <lifeline xmi:id="ll_customer" name="Khách hàng"/>
+      <lifeline xmi:id="ll_ui" name="React UI"/>
+      <lifeline xmi:id="ll_controller" name="OrderController"/>
+      <lifeline xmi:id="ll_service" name="OrderService"/>
+      <lifeline xmi:id="ll_session" name="HttpSession (Giỏ hàng)"/>
+      <lifeline xmi:id="ll_repository" name="OrderRepository (SQL Server)"/>
+      <lifeline xmi:id="ll_email" name="EmailService"/>
+
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o01s" covered="ll_customer" message="m01"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o01r" covered="ll_ui" message="m01"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o02s" covered="ll_ui" message="m02"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o02r" covered="ll_controller" message="m02"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o03s" covered="ll_controller" message="m03"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o03r" covered="ll_session" message="m03"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o04s" covered="ll_session" message="m04"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o04r" covered="ll_controller" message="m04"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o05s" covered="ll_controller" message="m05"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o05r" covered="ll_ui" message="m05"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o06s" covered="ll_ui" message="m06"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o06r" covered="ll_customer" message="m06"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o07s" covered="ll_customer" message="m07"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o07r" covered="ll_ui" message="m07"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o08s" covered="ll_ui" message="m08"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o08r" covered="ll_controller" message="m08"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o09s" covered="ll_controller" message="m09"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o09r" covered="ll_session" message="m09"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o10s" covered="ll_session" message="m10"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o10r" covered="ll_controller" message="m10"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o11s" covered="ll_controller" message="m11"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o11r" covered="ll_service" message="m11"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o12s" covered="ll_service" message="m12"/>
+      <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o12r" covered="ll_service" message="m12"/>
+
+      <fragment xmi:type="uml:CombinedFragment" xmi:id="cf_validation" interactionOperator="alt" covered="ll_customer ll_ui ll_controller ll_service ll_session ll_repository ll_email">
+        <operand xmi:id="op_invalid">
+          <guard xmi:id="guard_invalid">
+            <specification xmi:type="uml:LiteralString" xmi:id="guard_invalid_value" value="Dữ liệu không hợp lệ"/>
+          </guard>
+          <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o13s" covered="ll_service" message="m13"/>
+          <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o13r" covered="ll_controller" message="m13"/>
+          <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o14s" covered="ll_controller" message="m14"/>
+          <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o14r" covered="ll_ui" message="m14"/>
+          <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o15s" covered="ll_ui" message="m15"/>
+          <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o15r" covered="ll_customer" message="m15"/>
+        </operand>
+
+        <operand xmi:id="op_valid">
+          <guard xmi:id="guard_valid">
+            <specification xmi:type="uml:LiteralString" xmi:id="guard_valid_value" value="Dữ liệu hợp lệ"/>
+          </guard>
+          <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o16s" covered="ll_service" message="m16"/>
+          <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o16r" covered="ll_repository" message="m16"/>
+
+          <fragment xmi:type="uml:CombinedFragment" xmi:id="cf_database" interactionOperator="alt" covered="ll_customer ll_ui ll_controller ll_service ll_session ll_repository">
+            <operand xmi:id="op_db_error">
+              <guard xmi:id="guard_db_error">
+                <specification xmi:type="uml:LiteralString" xmi:id="guard_db_error_value" value="Lưu cơ sở dữ liệu thất bại"/>
+              </guard>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o17s" covered="ll_repository" message="m17"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o17r" covered="ll_service" message="m17"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o18s" covered="ll_service" message="m18"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o18r" covered="ll_service" message="m18"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o19s" covered="ll_service" message="m19"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o19r" covered="ll_controller" message="m19"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o20s" covered="ll_controller" message="m20"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o20r" covered="ll_ui" message="m20"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o21s" covered="ll_ui" message="m21"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o21r" covered="ll_customer" message="m21"/>
+            </operand>
+
+            <operand xmi:id="op_db_success">
+              <guard xmi:id="guard_db_success">
+                <specification xmi:type="uml:LiteralString" xmi:id="guard_db_success_value" value="Lưu cơ sở dữ liệu thành công"/>
+              </guard>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o22s" covered="ll_repository" message="m22"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o22r" covered="ll_service" message="m22"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o23s" covered="ll_service" message="m23"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o23r" covered="ll_service" message="m23"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o24s" covered="ll_service" message="m24"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o24r" covered="ll_email" message="m24"/>
+
+              <fragment xmi:type="uml:CombinedFragment" xmi:id="cf_email" interactionOperator="alt" covered="ll_service ll_email">
+                <operand xmi:id="op_email_ok">
+                  <guard xmi:id="guard_email_ok">
+                    <specification xmi:type="uml:LiteralString" xmi:id="guard_email_ok_value" value="Email được tiếp nhận"/>
+                  </guard>
+                  <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o25s" covered="ll_email" message="m25"/>
+                  <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o25r" covered="ll_service" message="m25"/>
+                </operand>
+                <operand xmi:id="op_email_error">
+                  <guard xmi:id="guard_email_error">
+                    <specification xmi:type="uml:LiteralString" xmi:id="guard_email_error_value" value="Gửi email lỗi"/>
+                  </guard>
+                  <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o26s" covered="ll_email" message="m26"/>
+                  <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o26r" covered="ll_service" message="m26"/>
+                  <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o27s" covered="ll_service" message="m27"/>
+                  <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o27r" covered="ll_service" message="m27"/>
+                </operand>
+              </fragment>
+
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o28s" covered="ll_service" message="m28"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o28r" covered="ll_controller" message="m28"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o29s" covered="ll_controller" message="m29"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o29r" covered="ll_session" message="m29"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o30s" covered="ll_session" message="m30"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o30r" covered="ll_controller" message="m30"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o31s" covered="ll_controller" message="m31"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o31r" covered="ll_ui" message="m31"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o32s" covered="ll_ui" message="m32"/>
+              <fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o32r" covered="ll_customer" message="m32"/>
+            </operand>
+          </fragment>
+        </operand>
+      </fragment>
+
+      <message xmi:id="m01" name="Mở trang thanh toán" messageSort="synchCall" sendEvent="o01s" receiveEvent="o01r"/>
+      <message xmi:id="m02" name="GET /api/cart" messageSort="synchCall" sendEvent="o02s" receiveEvent="o02r"/>
+      <message xmi:id="m03" name="getAttribute(CART)" messageSort="synchCall" sendEvent="o03s" receiveEvent="o03r"/>
+      <message xmi:id="m04" name="Thông tin giỏ hàng" messageSort="reply" sendEvent="o04s" receiveEvent="o04r"/>
+      <message xmi:id="m05" name="200 OK + tóm tắt giỏ hàng" messageSort="reply" sendEvent="o05s" receiveEvent="o05r"/>
+      <message xmi:id="m06" name="Hiển thị đơn hàng và biểu mẫu nhận hàng" messageSort="reply" sendEvent="o06s" receiveEvent="o06r"/>
+      <message xmi:id="m07" name="Nhập thông tin và nhấn Đặt hàng" messageSort="synchCall" sendEvent="o07s" receiveEvent="o07r"/>
+      <message xmi:id="m08" name="POST /api/orders (receiverInfo)" messageSort="synchCall" sendEvent="o08s" receiveEvent="o08r"/>
+      <message xmi:id="m09" name="getAttribute(CART)" messageSort="synchCall" sendEvent="o09s" receiveEvent="o09r"/>
+      <message xmi:id="m10" name="Giỏ hàng hiện tại" messageSort="reply" sendEvent="o10s" receiveEvent="o10r"/>
+      <message xmi:id="m11" name="placeOrder(userId, receiverInfo, cart)" messageSort="synchCall" sendEvent="o11s" receiveEvent="o11r"/>
+      <message xmi:id="m12" name="Kiểm tra dữ liệu nhận hàng, sản phẩm, biến thể và số lượng" messageSort="synchCall" sendEvent="o12s" receiveEvent="o12r"/>
+      <message xmi:id="m13" name="ValidationException + chi tiết lỗi" messageSort="reply" sendEvent="o13s" receiveEvent="o13r"/>
+      <message xmi:id="m14" name="400 Bad Request + fieldErrors" messageSort="reply" sendEvent="o14s" receiveEvent="o14r"/>
+      <message xmi:id="m15" name="Hiển thị lỗi và giữ dữ liệu đã nhập" messageSort="reply" sendEvent="o15s" receiveEvent="o15r"/>
+      <message xmi:id="m16" name="save(order, orderItems)" messageSort="synchCall" sendEvent="o16s" receiveEvent="o16r"/>
+      <message xmi:id="m17" name="DataAccessException" messageSort="reply" sendEvent="o17s" receiveEvent="o17r"/>
+      <message xmi:id="m18" name="Rollback giao dịch" messageSort="synchCall" sendEvent="o18s" receiveEvent="o18r"/>
+      <message xmi:id="m19" name="CreateOrderException" messageSort="reply" sendEvent="o19s" receiveEvent="o19r"/>
+      <message xmi:id="m20" name="500/409 + thông báo lỗi" messageSort="reply" sendEvent="o20s" receiveEvent="o20r"/>
+      <message xmi:id="m21" name="Báo thất bại, giỏ hàng vẫn được giữ" messageSort="reply" sendEvent="o21s" receiveEvent="o21r"/>
+      <message xmi:id="m22" name="Đơn hàng đã lưu + orderCode" messageSort="reply" sendEvent="o22s" receiveEvent="o22r"/>
+      <message xmi:id="m23" name="Commit giao dịch" messageSort="synchCall" sendEvent="o23s" receiveEvent="o23r"/>
+      <message xmi:id="m24" name="sendOrderConfirmation(order)" messageSort="synchCall" sendEvent="o24s" receiveEvent="o24r"/>
+      <message xmi:id="m25" name="Accepted" messageSort="reply" sendEvent="o25s" receiveEvent="o25r"/>
+      <message xmi:id="m26" name="EmailException" messageSort="reply" sendEvent="o26s" receiveEvent="o26r"/>
+      <message xmi:id="m27" name="Ghi log và lên lịch gửi lại" messageSort="synchCall" sendEvent="o27s" receiveEvent="o27r"/>
+      <message xmi:id="m28" name="orderCode" messageSort="reply" sendEvent="o28s" receiveEvent="o28r"/>
+      <message xmi:id="m29" name="removeAttribute(CART)" messageSort="synchCall" sendEvent="o29s" receiveEvent="o29r"/>
+      <message xmi:id="m30" name="Đã xóa giỏ hàng" messageSort="reply" sendEvent="o30s" receiveEvent="o30r"/>
+      <message xmi:id="m31" name="201 Created + orderCode" messageSort="reply" sendEvent="o31s" receiveEvent="o31r"/>
+      <message xmi:id="m32" name="Hiển thị đặt hàng thành công" messageSort="reply" sendEvent="o32s" receiveEvent="o32r"/>
+    </packagedElement>
+  </uml:Model>
+</xmi:XMI>

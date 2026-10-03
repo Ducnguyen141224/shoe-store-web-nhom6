@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1450" viewBox="0 0 1800 1450">
+<rect width="1800" height="1450" fill="#FFFFFF"/>
+<style>text{font-family:Arial,sans-serif;fill:#17212B}.small{font-size:12px}.body{font-size:13px}.name{font-size:17px;font-weight:700}.title{font-size:25px;font-weight:700}.sub{font-size:14px;fill:#4B5563}.edge{stroke:#374151;stroke-width:2;fill:none}.divider{stroke-width:1}</style>
+<text x="900" y="48" text-anchor="middle" class="title">CLASS DIAGRAM - WEBSITE BÁN GIÀY DÉP TRỰC TUYẾN</text>
+<text x="900" y="76" text-anchor="middle" class="sub">Mô hình miền nghiệp vụ trước khi thiết kế cơ sở dữ liệu</text>
+<polyline points="290,275 410,275" class="edge"/>
+<polyline points="590,480 800,480 800,970 615,970 615,1010" class="edge"/>
+<polyline points="1020,370 1020,430" class="edge"/>
+<polyline points="1210,600 1280,600" class="edge"/>
+<polygon points="1210,600 1221,593 1232,600 1221,607" fill="#374151"/>
+<polyline points="390,740 440,740" class="edge"/>
+<polygon points="390,740 401,733 412,740 401,747" fill="#374151"/>
+<polyline points="780,740 815,740 815,850 1250,850 1250,700 1280,700" class="edge"/>
+<polyline points="840,1200 930,1200" class="edge"/>
+<polygon points="840,1200 851,1193 862,1200 851,1207" fill="#374151"/>
+<polyline points="1140,1010 1140,940 1240,940 1240,730 1280,730" class="edge"/>
+<text x="350" y="258" text-anchor="middle" class="small">1   phân quyền   0..*</text>
+<text x="700" y="955" text-anchor="middle" class="small">1   đặt   0..*</text>
+<text x="1040" y="408" text-anchor="middle" class="small">1   phân loại   0..*</text>
+<text x="1245" y="582" text-anchor="middle" class="small">1   bao gồm   0..*</text>
+<text x="415" y="722" text-anchor="middle" class="small">1   chứa   1..*</text>
+<text x="1050" y="835" text-anchor="middle" class="small">0..*   chọn   1</text>
+<text x="885" y="1182" text-anchor="middle" class="small">1   gồm   1..*</text>
+<text x="1240" y="920" text-anchor="middle" class="small">0..*   tham chiếu   1</text>
+<g>
+<rect x="50" y="170" width="240" height="220" fill="#DCEBFA" stroke="#2E5E8C" stroke-width="2"/>
+<text x="170" y="190" text-anchor="middle" class="small">&lt;&lt;entity&gt;&gt;</text>
+<text x="170" y="213" text-anchor="middle" class="name">Role</text>
+<line x1="50" y1="225" x2="290" y2="225" stroke="#2E5E8C" class="divider"/>
+<text x="62" y="248" class="body">- id: Long</text>
+<text x="62" y="268" class="body">- code: String {unique}</text>
+<text x="62" y="288" class="body">- name: String</text>
+<line x1="50" y1="310" x2="290" y2="310" stroke="#2E5E8C" class="divider"/>
+<text x="62" y="333" class="body">+ isAdmin(): boolean</text>
+</g>
+<g>
+<rect x="410" y="130" width="360" height="350" fill="#DCEBFA" stroke="#2E5E8C" stroke-width="2"/>
+<text x="590" y="150" text-anchor="middle" class="small">&lt;&lt;entity&gt;&gt;</text>
+<text x="590" y="173" text-anchor="middle" class="name">User</text>
+<line x1="410" y1="185" x2="770" y2="185" stroke="#2E5E8C" class="divider"/>
+<text x="422" y="208" class="body">- id: Long</text>
+<text x="422" y="228" class="body">- fullName: String</text>
+<text x="422" y="248" class="body">- email: String {unique}</text>
+<text x="422" y="268" class="body">- phone: String</text>
+<text x="422" y="288" class="body">- passwordHash: String</text>
+<text x="422" y="308" class="body">- address: String</text>
+<text x="422" y="328" class="body">- status: String</text>
+<line x1="410" y1="350" x2="770" y2="350" stroke="#2E5E8C" class="divider"/>
+<text x="422" y="373" class="body">+ verifyPassword(rawPassword): boolean</text>
+<text x="422" y="393" class="body">+ updateProfile(...): void</text>
+<text x="422" y="413" class="body">+ canBeDeleted(): boolean</text>
+</g>
+<g>
+<rect x="850" y="100" width="340" height="270" fill="#DDF3E4" stroke="#397A52" stroke-width="2"/>
+<text x="1020" y="120" text-anchor="middle" class="small">&lt;&lt;entity&gt;&gt;</text>
+<text x="1020" y="143" text-anchor="middle" class="name">Category</text>
+<line x1="850" y1="155" x2="1190" y2="155" stroke="#397A52" class="divider"/>
+<text x="862" y="178" class="body">- id: Long</text>
+<text x="862" y="198" class="body">- code: String {unique}</text>
+<text x="862" y="218" class="body">- name: String</text>
+<text x="862" y="238" class="body">- description: String</text>
+<text x="862" y="258" class="body">- active: boolean</text>
+<line x1="850" y1="280" x2="1190" y2="280" stroke="#397A52" class="divider"/>
+<text x="862" y="303" class="body">+ updateInfo(...): void</text>
+<text x="862" y="323" class="body">+ canBeDeleted(): boolean</text>
+</g>
+<g>
+<rect x="850" y="430" width="360" height="360" fill="#DDF3E4" stroke="#397A52" stroke-width="2"/>
+<text x="1030" y="450" text-anchor="middle" class="small">&lt;&lt;entity&gt;&gt;</text>
+<text x="1030" y="473" text-anchor="middle" class="name">Product</text>
+<line x1="850" y1="485" x2="1210" y2="485" stroke="#397A52" class="divider"/>
+<text x="862" y="508" class="body">- id: Long</text>
+<text x="862" y="528" class="body">- code: String {unique}</text>
+<text x="862" y="548" class="body">- name: String</text>
+<text x="862" y="568" class="body">- price: BigDecimal</text>
+<text x="862" y="588" class="body">- imageUrl: String</text>
+<text x="862" y="608" class="body">- description: String</text>
+<text x="862" y="628" class="body">- material: String</text>
+<text x="862" y="648" class="body">- active: boolean</text>
+<line x1="850" y1="670" x2="1210" y2="670" stroke="#397A52" class="divider"/>
+<text x="862" y="693" class="body">+ updateInfo(...): void</text>
+<text x="862" y="713" class="body">+ changePrice(newPrice): void</text>
+<text x="862" y="733" class="body">+ canBeDeleted(): boolean</text>
+</g>
+<g>
+<rect x="1280" y="430" width="390" height="340" fill="#DDF3E4" stroke="#397A52" stroke-width="2"/>
+<text x="1475" y="450" text-anchor="middle" class="small">&lt;&lt;entity&gt;&gt;</text>
+<text x="1475" y="473" text-anchor="middle" class="name">ProductVariant</text>
+<line x1="1280" y1="485" x2="1670" y2="485" stroke="#397A52" class="divider"/>
+<text x="1292" y="508" class="body">- id: Long</text>
+<text x="1292" y="528" class="body">- size: String</text>
+<text x="1292" y="548" class="body">- color: String</text>
+<text x="1292" y="568" class="body">- stockQuantity: Integer [optional]</text>
+<text x="1292" y="588" class="body">- active: boolean</text>
+<line x1="1280" y1="610" x2="1670" y2="610" stroke="#397A52" class="divider"/>
+<text x="1292" y="633" class="body">+ isCombinationValid(): boolean</text>
+<text x="1292" y="653" class="body">+ canFulfill(quantity): boolean</text>
+<text x="1292" y="673" class="body">+ canBeDeleted(): boolean</text>
+</g>
+<g>
+<rect x="50" y="590" width="340" height="320" fill="#ECEFF3" stroke="#59636E" stroke-width="2"/>
+<text x="220" y="610" text-anchor="middle" class="small">&lt;&lt;session&gt;&gt;</text>
+<text x="220" y="633" text-anchor="middle" class="name">Cart</text>
+<line x1="50" y1="645" x2="390" y2="645" stroke="#59636E" class="divider"/>
+<text x="62" y="668" class="body">- sessionId: String</text>
+<text x="62" y="688" class="body">- items: List&lt;CartItem&gt;</text>
+<line x1="50" y1="710" x2="390" y2="710" stroke="#59636E" class="divider"/>
+<text x="62" y="733" class="body">+ addItem(variant, quantity): void</text>
+<text x="62" y="753" class="body">+ updateQuantity(itemId, quantity): void</text>
+<text x="62" y="773" class="body">+ removeItem(itemId): void</text>
+<text x="62" y="793" class="body">+ calculateTotal(): BigDecimal</text>
+<text x="62" y="813" class="body">+ clear(): void</text>
+</g>
+<g>
+<rect x="440" y="610" width="340" height="280" fill="#ECEFF3" stroke="#59636E" stroke-width="2"/>
+<text x="610" y="630" text-anchor="middle" class="small">&lt;&lt;session&gt;&gt;</text>
+<text x="610" y="653" text-anchor="middle" class="name">CartItem</text>
+<line x1="440" y1="665" x2="780" y2="665" stroke="#59636E" class="divider"/>
+<text x="452" y="688" class="body">- quantity: int</text>
+<text x="452" y="708" class="body">- unitPrice: BigDecimal</text>
+<line x1="440" y1="730" x2="780" y2="730" stroke="#59636E" class="divider"/>
+<text x="452" y="753" class="body">+ changeQuantity(quantity): void</text>
+<text x="452" y="773" class="body">+ calculateSubtotal(): BigDecimal</text>
+</g>
+<g>
+<rect x="390" y="1010" width="450" height="400" fill="#FBE8C8" stroke="#9A641C" stroke-width="2"/>
+<text x="615" y="1030" text-anchor="middle" class="small">&lt;&lt;entity&gt;&gt;</text>
+<text x="615" y="1053" text-anchor="middle" class="name">Order</text>
+<line x1="390" y1="1065" x2="840" y2="1065" stroke="#9A641C" class="divider"/>
+<text x="402" y="1088" class="body">- id: Long</text>
+<text x="402" y="1108" class="body">- orderCode: String {unique}</text>
+<text x="402" y="1128" class="body">- orderedAt: LocalDateTime</text>
+<text x="402" y="1148" class="body">- recipientName: String</text>
+<text x="402" y="1168" class="body">- recipientPhone: String</text>
+<text x="402" y="1188" class="body">- shippingAddress: String</text>
+<text x="402" y="1208" class="body">- note: String</text>
+<text x="402" y="1228" class="body">- totalAmount: BigDecimal</text>
+<text x="402" y="1248" class="body">- status: String [optional]</text>
+<line x1="390" y1="1270" x2="840" y2="1270" stroke="#9A641C" class="divider"/>
+<text x="402" y="1293" class="body">+ addItem(item): void</text>
+<text x="402" y="1313" class="body">+ updateItemQuantity(itemId, quantity): void</text>
+<text x="402" y="1333" class="body">+ recalculateTotal(): BigDecimal</text>
+</g>
+<g>
+<rect x="930" y="1010" width="420" height="380" fill="#FBE8C8" stroke="#9A641C" stroke-width="2"/>
+<text x="1140" y="1030" text-anchor="middle" class="small">&lt;&lt;entity&gt;&gt;</text>
+<text x="1140" y="1053" text-anchor="middle" class="name">OrderItem</text>
+<line x1="930" y1="1065" x2="1350" y2="1065" stroke="#9A641C" class="divider"/>
+<text x="942" y="1088" class="body">- id: Long</text>
+<text x="942" y="1108" class="body">- productNameSnapshot: String</text>
+<text x="942" y="1128" class="body">- sizeSnapshot: String</text>
+<text x="942" y="1148" class="body">- colorSnapshot: String</text>
+<text x="942" y="1168" class="body">- quantity: int</text>
+<text x="942" y="1188" class="body">- unitPrice: BigDecimal</text>
+<text x="942" y="1208" class="body">- subtotal: BigDecimal</text>
+<line x1="930" y1="1230" x2="1350" y2="1230" stroke="#9A641C" class="divider"/>
+<text x="942" y="1253" class="body">+ changeQuantity(quantity): void</text>
+<text x="942" y="1273" class="body">+ calculateSubtotal(): BigDecimal</text>
+</g>
+<path d="M1400 930 H1730 L1750 950 V1320 H1400 Z" fill="#FFF8E7" stroke="#B5812A" stroke-width="2"/>
+<path d="M1730 930 V950 H1750" fill="none" stroke="#B5812A" stroke-width="2"/>
+<text x="1420" y="965" font-size="15" font-weight="700">Ràng buộc thiết kế</text>
+<text x="1420" y="995" class="body">1. Guest là trạng thái chưa đăng nhập, không</text>
+<text x="1420" y="1014" class="body">phải lớp dữ liệu.</text>
+<text x="1420" y="1041" class="body">2. Cart và CartItem chỉ tồn tại trong Session.</text>
+<text x="1420" y="1068" class="body">3. ProductVariant duy nhất theo Product + size</text>
+<text x="1420" y="1087" class="body">+ color.</text>
+<text x="1420" y="1114" class="body">4. OrderItem lưu giá và lựa chọn tại thời điểm</text>
+<text x="1420" y="1133" class="body">đặt.</text>
+<text x="1420" y="1160" class="body">5. Không xóa dữ liệu khi đã có tham chiếu</text>
+<text x="1420" y="1179" class="body">nghiệp vụ.</text>
+<text x="1420" y="1206" class="body">6. Tồn kho và trạng thái đơn là phần có thể mở</text>
+<text x="1420" y="1225" class="body">rộng.</text>
+<text x="50" y="1435" class="small" fill="#4B5563">◆ Composition     ─ Association     1 / 0..* / 1..* Multiplicity</text>
+</svg>
