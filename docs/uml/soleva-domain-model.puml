@@ -1,0 +1,215 @@
+@startuml SolevaDomainModel
+
+title SOLEVA — UML Class Diagram (Domain Model)
+
+top to bottom direction
+
+skinparam backgroundColor #FAFAF9
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam linetype ortho
+skinparam nodesep 55
+skinparam ranksep 70
+skinparam packageStyle rectangle
+skinparam packageBorderColor #78716C
+skinparam packageBackgroundColor #F5F5F4
+skinparam packageFontColor #292524
+skinparam packageFontStyle bold
+skinparam classAttributeIconSize 0
+skinparam class {
+  BorderColor #44403C
+  BackgroundColor #FFFFFF
+  FontColor #1C1917
+  FontStyle bold
+  AttributeFontColor #292524
+  AttributeFontSize 12
+  AttributeFontStyle plain
+  StereotypeFontColor #57534E
+  StereotypeFontSize 11
+  BackgroundColor<<entity>> #EFF6FF
+  BorderColor<<entity>> #2563EB
+  BackgroundColor<<session>> #FFF7ED
+  BorderColor<<session>> #EA580C
+}
+skinparam ArrowColor #57534E
+skinparam ArrowFontColor #44403C
+skinparam ArrowFontSize 11
+skinparam noteBackgroundColor #FEFCE8
+skinparam noteBorderColor #CA8A04
+skinparam noteFontColor #422006
+
+package "TẦNG NGƯỜI DÙNG & PHÂN QUYỀN" as IdentityLayer {
+  class Role <<entity>> {
+    - id: Long
+    - code: String {unique}
+    - name: String
+    --
+    + isAdmin(): boolean
+  }
+
+  class User <<entity>> {
+    - id: Long
+    - fullName: String
+    - email: String {unique}
+    - phone: String
+    - passwordHash: String
+    - address: String
+    - status: String
+    --
+    + verifyPassword(rawPassword: String): boolean
+    + updateProfile(fullName: String, phone: String, address: String): void
+    + canBeDeleted(): boolean
+  }
+
+  Role -[hidden]right- User
+}
+
+package "TẦNG SẢN PHẨM & DANH MỤC" as CatalogLayer {
+  class Category <<entity>> {
+    - id: Long
+    - code: String {unique}
+    - name: String
+    - description: String
+    - active: boolean
+    --
+    + updateInfo(name: String, description: String): void
+    + canBeDeleted(): boolean
+  }
+
+  class Product <<entity>> {
+    - id: Long
+    - code: String {unique}
+    - name: String
+    - price: BigDecimal
+    - imageUrl: String
+    - description: String
+    - material: String
+    - active: boolean
+    --
+    + updateInfo(name: String, price: BigDecimal, description: String, material: String): void
+    + changePrice(newPrice: BigDecimal): void
+    + canBeDeleted(): boolean
+  }
+
+  class ProductVariant <<entity>> {
+    - id: Long
+    - size: String
+    - color: String
+    - stockQuantity: Integer [optional]
+    - active: boolean
+    --
+    + isCombinationValid(): boolean
+    + canFulfill(quantity: int): boolean
+    + canBeDeleted(): boolean
+  }
+
+  Category -[hidden]right- Product
+  Product -[hidden]right- ProductVariant
+}
+
+package "TẦNG ĐƠN HÀNG (PERSISTENCE)" as OrderLayer {
+  class Order <<entity>> {
+    - id: Long
+    - orderCode: String {unique}
+    - orderedAt: LocalDateTime
+    - recipientName: String
+    - recipientPhone: String
+    - shippingAddress: String
+    - note: String
+    - totalAmount: BigDecimal
+    - status: String [optional]
+    --
+    + addItem(item: OrderItem): void
+    + updateItemQuantity(itemId: Long, quantity: int): void
+    + recalculateTotal(): BigDecimal
+  }
+
+  class OrderItem <<entity>> {
+    - id: Long
+    - productNameSnapshot: String
+    - sizeSnapshot: String
+    - colorSnapshot: String
+    - quantity: int
+    - unitPrice: BigDecimal
+    - subtotal: BigDecimal
+    --
+    + changeQuantity(quantity: int): void
+    + calculateSubtotal(): BigDecimal
+  }
+
+  Order -[hidden]right- OrderItem
+}
+
+package "TẦNG GIỎ HÀNG (SESSION)" as CartLayer {
+  class Cart <<session>> {
+    - sessionId: String
+    - items: List<CartItem>
+    --
+    + addItem(variant: ProductVariant, quantity: int): void
+    + updateQuantity(itemId: Long, quantity: int): void
+    + removeItem(itemId: Long): void
+    + calculateTotal(): BigDecimal
+    + clear(): void
+  }
+
+  class CartItem <<session>> {
+    - quantity: int
+    - unitPrice: BigDecimal
+    --
+    + changeQuantity(quantity: int): void
+    + calculateSubtotal(): BigDecimal
+  }
+
+  Cart -[hidden]right- CartItem
+}
+
+' Khóa bố cục thành lưới 2 x 2 để hạn chế đường nối chéo.
+IdentityLayer -[hidden]right- CatalogLayer
+IdentityLayer -[hidden]down- OrderLayer
+CatalogLayer -[hidden]down- CartLayer
+OrderLayer -[hidden]right- CartLayer
+
+' Associations and compositions with explicit multiplicities.
+Role "1" -- "0..*" User : phân quyền
+Category "1" -- "0..*" Product : phân loại
+Product "1" *-- "0..*" ProductVariant : bao gồm
+User "1" -- "0..*" Order : đặt
+Order "1" *-- "1..*" OrderItem : gồm
+OrderItem "0..*" -- "1" ProductVariant : tham chiếu
+Cart "1" *-- "1..*" CartItem : chứa
+CartItem "0..*" -- "1" ProductVariant : chọn
+
+note top of User
+  Guest là trạng thái vãng lai chưa đăng nhập,
+  không tạo lớp lưu trữ trong cơ sở dữ liệu.
+end note
+
+note top of ProductVariant
+  Mỗi ProductVariant là một tổ hợp duy nhất:
+  Product + size + color.
+end note
+
+note bottom of Cart
+  Cart và CartItem lưu trong Session bộ nhớ,
+  không ánh xạ thành bảng cố định.
+end note
+
+note bottom of OrderItem
+  OrderItem là snapshot độc lập, lưu giá, tên,
+  màu và size tại thời điểm mua để bảo toàn lịch sử.
+end note
+
+note bottom of Order
+  Ràng buộc toàn vẹn:
+  Không xóa vật lý dữ liệu đã phát sinh giao dịch đơn hàng.
+end note
+
+legend bottom left
+  |= Ký hiệu |= Ý nghĩa |
+  | <<entity>> | Thực thể được lưu bền vững |
+  | <<session>> | Đối tượng chỉ tồn tại trong phiên |
+  | -- | Association — quan hệ kết hợp |
+  | *-- | Composition — quan hệ hợp thành, phụ thuộc vòng đời |
+endlegend
+
+@enduml
