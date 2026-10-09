@@ -56,8 +56,7 @@ export function BestSellers() {
           </p>
         </div>
 
-        {/* 4 Editorial Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.35fr_repeat(3,1fr)] gap-px overflow-hidden border-y border-[#D9DCE1] bg-[#D9DCE1]">
           {bestItems.map((product, index) => {
             const isLiked = wishlist.includes(product.id);
             const isAdded = addedId === product.id;
@@ -65,7 +64,7 @@ export function BestSellers() {
             return (
               <article
                 key={product.id}
-                className="group relative bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 flex flex-col justify-between transition-all duration-500 hover:shadow-xl hover:border-[#111111]/30"
+                className="group relative flex min-w-0 flex-col justify-between bg-[#F8F9FA] px-4 py-5 transition-colors duration-500 hover:bg-white sm:px-5 sm:py-6 lg:min-h-[560px]"
               >
                 {/* Editorial Index Number & Wishlist */}
                 <div className="flex items-center justify-between font-mono text-xs text-[#737985] mb-2">
@@ -73,7 +72,7 @@ export function BestSellers() {
                   <button
                     type="button"
                     onClick={(e) => toggleWishlist(product.id, e)}
-                    className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+                    className={`flex h-9 w-9 items-center justify-center border border-transparent transition-all focus-visible:border-[#1746E0] focus-visible:outline-none ${
                       isLiked
                         ? "text-red-500 scale-110"
                         : "text-gray-400 hover:text-red-500 opacity-60 group-hover:opacity-100"
@@ -84,29 +83,29 @@ export function BestSellers() {
                   </button>
                 </div>
 
-                {/* Studio Product Photography */}
                 <Link
                   to={`/san-pham/${product.slug}`}
-                  className="relative w-full aspect-square bg-[#F4F5F7] rounded-xl overflow-hidden flex items-center justify-center p-4 my-3"
+                  className={`relative my-3 flex w-full items-center justify-center overflow-hidden bg-[#EFF1F3] p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1746E0] ${
+                    index === 0 ? "aspect-[4/3] lg:aspect-auto lg:min-h-[350px]" : "aspect-square lg:min-h-[300px]"
+                  }`}
                   aria-label={`Chi tiết ${product.name}`}
                 >
                   <img
                     src={product.imageUrl}
                     alt={product.name}
-                    className="w-full h-full object-contain mix-blend-multiply transition-transform duration-700 ease-out group-hover:scale-106 group-hover:-rotate-1"
+                    className="h-full w-full object-contain mix-blend-multiply transition-transform duration-700 ease-out group-hover:scale-[1.06] group-hover:-rotate-1"
                     loading="lazy"
                     decoding="async"
                     fetchPriority="low"
                   />
                 </Link>
 
-                {/* Info & Micro CTA */}
                 <div className="space-y-3 pt-2">
                   <div>
                     <span className="text-[11px] font-mono uppercase tracking-wider text-[#737985]">
                       {product.category} • {product.gender}
                     </span>
-                    <h3 className="text-base sm:text-lg font-bold text-[#111111] group-hover:text-[#1746E0] transition-colors line-clamp-1">
+                    <h3 className={`${index === 0 ? "lg:text-2xl" : ""} line-clamp-1 text-base font-bold text-[#111111] transition-colors group-hover:text-[#1746E0] sm:text-lg`}>
                       <Link to={`/san-pham/${product.slug}`}>{product.name}</Link>
                     </h3>
                   </div>
@@ -122,13 +121,12 @@ export function BestSellers() {
                     )}
                   </div>
 
-                  {/* Actions */}
                   <div className="flex items-center gap-2 pt-2 border-t border-[#E5E7EB]">
                     <button
                       type="button"
                       onClick={(e) => handleQuickAdd(product, e)}
                       style={{ color: "#ffffff" }}
-                      className={`flex-1 py-2.5 rounded-lg font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all duration-300 font-bold ${
+                      className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 font-mono text-xs font-bold uppercase tracking-wider transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1746E0] ${
                         isAdded
                           ? "bg-emerald-600 !text-white"
                           : "bg-[#111111] !text-white hover:bg-black shadow-sm"

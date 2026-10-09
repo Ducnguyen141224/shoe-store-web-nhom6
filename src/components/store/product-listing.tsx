@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ProductCard } from "@/components/store/product-card";
 import { Button } from "@/components/ui/button";
 import { products } from "@/data/products";
@@ -25,9 +26,14 @@ function FilterPanel({ filters, setFilters }: { filters: Filters; setFilters: (v
 }
 
 export function ProductListing() {
-  const [filters, setFilters] = useState(initialFilters);
+  const [searchParams] = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => {
+    const category = { "chay-bo": "Giày chạy bộ", "the-thao": "Giày thể thao", "thoi-trang": "Giày thời trang" }[searchParams.get("danh-muc") ?? ""];
+    const gender = { nam: "Nam", nu: "Nữ", unisex: "Unisex" }[searchParams.get("gioi-tinh") ?? ""];
+    return { categories: category ? [category] : [], sizes: [], gender: gender ?? "" };
+  });
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState("popular");
+  const [sort, setSort] = useState(() => searchParams.get("sap-xep") === "moi" ? "new" : "popular");
   const activeCount = filters.categories.length + filters.sizes.length + (filters.gender ? 1 : 0);
   const filtered = useMemo(() => {
     const result = products.filter((product) => {

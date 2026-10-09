@@ -1,108 +1,85 @@
-import React from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+
+gsap.registerPlugin(ScrollTrigger);
 
 const editorialCategories = [
-  {
-    title: "GIÀY NAM",
-    subtitle: "Sức mạnh & Phom dáng kiến trúc đương đại",
-    tag: "01 // BỘ SƯU TẬP",
-    href: "/san-pham?gioi-tinh=nam",
-    image:
-      "https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=1000&q=85",
-  },
-  {
-    title: "GIÀY NỮ",
-    subtitle: "Thanh thoát & Nhịp sống đô thị hiện đại",
-    tag: "02 // BỘ SƯU TẬP",
-    href: "/san-pham?gioi-tinh=nu",
-    image:
-      "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=1000&q=85",
-  },
-  {
-    title: "CHẠY BỘ",
-    subtitle: "Vận tốc & Đệm phản hồi Nitro-Air",
-    tag: "03 // HIỆU NĂNG CAO",
-    href: "/san-pham?danh-muc=chay-bo",
-    image:
-      "https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=1000&q=85",
-  },
-  {
-    title: "THỜI TRANG",
-    subtitle: "Tối giản & Đậm cá tính thời trang đường phố",
-    tag: "04 // PHONG CÁCH PHỐ",
-    href: "/san-pham?danh-muc=thoi-trang",
-    image:
-      "https://images.unsplash.com/photo-1556906781-9a412961c28c?auto=format&fit=crop&w=1000&q=85",
-  },
+  { title: "Nhịp phố", subtitle: "Giày nam. Đường nét gọn, phong cách riêng.", tag: "01 / GIÀY NAM",
+    href: "/san-pham?gioi-tinh=nam", image: "/images/home/hero/hero-campaign-desktop.webp",
+    alt: "Sneaker trắng xanh phối cùng trang phục đường phố", position: "72% center" },
+  { title: "Tự do từng bước", subtitle: "Giày nữ. Chọn đôi giày theo cách của bạn.", tag: "02 / GIÀY NỮ",
+    href: "/san-pham?gioi-tinh=nu", image: "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=900&q=80",
+    alt: "Đôi sneaker với các chi tiết màu pastel", position: "center" },
+  { title: "Theo nhịp chạy", subtitle: "Giày chạy bộ. Sẵn sàng cho hành trình tiếp theo.", tag: "03 / CHẠY BỘ",
+    href: "/san-pham?danh-muc=chay-bo", image: "/images/home/hero/soleva-court-desktop.webp",
+    alt: "Giày chạy bộ trên sân thể thao đô thị", position: "38% center" },
+  { title: "Dấu ấn của bạn", subtitle: "Giày thời trang. Một đôi giày, nhiều cách phối.", tag: "04 / THỜI TRANG",
+    href: "/san-pham?danh-muc=thoi-trang", image: "https://images.unsplash.com/photo-1556906781-9a412961c28c?auto=format&fit=crop&w=900&q=80",
+    alt: "Sneaker thời trang trong một bản phối đường phố", position: "center 65%" },
 ];
 
 export function CategorySection() {
+  const rootRef = useRef<HTMLElement>(null);
+  const reducedMotion = useReducedMotion();
+
+  useLayoutEffect(() => {
+    if (!rootRef.current || reducedMotion) return;
+    const media = gsap.matchMedia();
+    media.add({ desktop: "(min-width: 768px)", mobile: "(max-width: 767px)" }, context => {
+      const desktop = context.conditions?.desktop;
+      gsap.fromTo(".collection-heading", { y: 44, autoAlpha: 0 }, {
+        y: 0, autoAlpha: 1, duration: 0.7, ease: "power2.out",
+        scrollTrigger: { trigger: ".collection-inner", start: "top 92%", once: true },
+      });
+      gsap.utils.toArray<HTMLElement>(".collection-item").forEach((item, index) => {
+        const card = item.querySelector(".collection-editorial");
+        const image = item.querySelector("img");
+        if (!card || !image) return;
+        // The stationary wrapper keeps scroll measurements independent of the animated card.
+        gsap.fromTo(card, { autoAlpha: 0 }, {
+          autoAlpha: 1, duration: 0.75, ease: "power2.out",
+          scrollTrigger: { trigger: item, start: "top 94%", once: true },
+        });
+        gsap.fromTo(card, { y: desktop ? (index % 2 ? 130 : 100) : 56 }, {
+          y: desktop ? (index % 2 ? -60 : -40) : -24, ease: "none",
+          scrollTrigger: { trigger: item, start: "top bottom", end: "bottom top", scrub: 0.45 },
+        });
+        gsap.fromTo(image, { yPercent: desktop ? -6 : -4, scale: desktop ? 1.16 : 1.12 }, {
+          yPercent: desktop ? 6 : 4, ease: "none",
+          scrollTrigger: { trigger: item, start: "top bottom", end: "bottom top", scrub: 0.45 },
+        });
+      });
+    }, rootRef);
+    return () => media.revert();
+  }, [reducedMotion]);
+
   return (
-    <section className="py-20 sm:py-28 bg-white text-[#111111] border-b border-[#E5E7EB]" id="category-section">
-      <div className="max-w-[1720px] mx-auto px-6 sm:px-12">
-        {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 sm:mb-14 border-b border-[#E5E7EB] pb-6">
-          <div>
-            <span className="text-xs font-mono uppercase tracking-[0.2em] text-[#737985] block mb-2">
-              CHƯƠNG 04 // DANH MỤC NỔI BẬT
-            </span>
-            <h2 className="text-3xl sm:text-5xl md:text-6xl font-black uppercase tracking-[-0.03em] text-[#111111]">
-              MUA SẮM THEO DANH MỤC
-            </h2>
-          </div>
-          <span className="text-xs font-mono text-[#737985] tracking-widest uppercase">
-            CHẾ TÁC CHO TỪNG NHỊP ĐỘ
-          </span>
+    <section ref={rootRef} className="collection-section" id="category-section" aria-labelledby="collection-title">
+      <div className="collection-inner">
+        <div className="collection-heading">
+          <div><span className="collection-eyebrow">SOLEVA / BỘ SƯU TẬP</span>
+            <h2 id="collection-title">Mỗi bước chân.<br /><span>Một chất riêng.</span></h2></div>
+          <p>Từ những góc phố quen đến cung đường mới.<br />Tìm đôi giày dành cho nhịp sống của bạn.</p>
         </div>
-
-        {/* 4 Portrait Vertical Editorial Cards (Khung dọc hiện đại) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
-          {editorialCategories.map((cat) => (
-            <Link
-              key={cat.title}
-              to={cat.href}
-              className="group relative h-[520px] sm:h-[580px] lg:h-[620px] rounded-2xl sm:rounded-3xl overflow-hidden bg-neutral-900 p-6 sm:p-8 flex flex-col justify-between border border-[#E5E7EB] shadow-md transition-all duration-700 hover:border-[#111111]/30 hover:shadow-2xl will-change-transform"
-            >
-              {/* Authentic Real Photography with Zoom Effect */}
-              <img
-                src={cat.image}
-                alt={cat.title}
-                className="absolute inset-0 w-full h-full object-cover object-center filter brightness-[0.82] transition-transform duration-1000 ease-out group-hover:scale-108 group-hover:brightness-90"
-                loading="lazy"
-              />
-
-              {/* Gradient Dark Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/92 via-black/35 to-black/15 transition-opacity duration-500" />
-
-              {/* Top Tag & Indicator */}
-              <div className="relative z-10 font-mono text-[11px] tracking-widest text-white/80 uppercase flex items-center justify-between">
-                <span>{cat.tag}</span>
-                <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-300 text-[10px] bg-white/20 backdrop-blur-sm px-2.5 py-1 rounded-full text-white">
-                  KHÁM PHÁ
-                </span>
+        <div className="collection-grid">
+          {editorialCategories.map(category => <div className="collection-item" key={category.tag}>
+            <Link className="collection-editorial" to={category.href}>
+              <div className="collection-image">
+                <img src={category.image} alt={category.alt} style={{ objectPosition: category.position }}
+                  width="900" height="1100" loading="lazy" decoding="async" />
+                <span className="collection-tag">{category.tag}</span>
+                <span className="collection-arrow" aria-hidden="true"><ArrowUpRight size={24} /></span>
               </div>
-
-              {/* Bottom Content & Arrow Animation */}
-              <div className="relative z-10 space-y-2 transform transition-transform duration-500 group-hover:-translate-y-1">
-                <h3 className="text-3xl sm:text-4xl lg:text-3xl xl:text-4xl font-black uppercase tracking-tight text-white leading-tight">
-                  {cat.title}
-                </h3>
-                <p className="text-xs sm:text-[13px] text-white/75 font-normal line-clamp-2 leading-relaxed">
-                  {cat.subtitle}
-                </p>
-
-                <div className="pt-3 flex items-center gap-2.5 font-mono text-xs uppercase tracking-widest text-white font-bold group-hover:text-emerald-400 transition-colors">
-                  <span>Xem bộ sưu tập</span>
-                  <ArrowRight
-                    size={15}
-                    className="transition-transform duration-500 group-hover:translate-x-2 text-white group-hover:text-emerald-400"
-                  />
-                </div>
-              </div>
+              <div className="collection-caption"><h3>{category.title}</h3><ArrowUpRight size={20} aria-hidden="true" /></div>
+              <p>{category.subtitle}</p>
             </Link>
-          ))}
+          </div>)}
         </div>
+        <Link className="collection-all" to="/san-pham">Xem tất cả sản phẩm <ArrowUpRight size={19} aria-hidden="true" /></Link>
       </div>
     </section>
   );
