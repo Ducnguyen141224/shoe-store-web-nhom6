@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ProductCard } from "@/components/store/product-card";
 import { Button } from "@/components/ui/button";
 import { products } from "@/data/products";
@@ -25,9 +26,14 @@ function FilterPanel({ filters, setFilters }: { filters: Filters; setFilters: (v
 }
 
 export function ProductListing() {
-  const [filters, setFilters] = useState(initialFilters);
+  const [searchParams] = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => {
+    const category = { "chay-bo": "Giày chạy bộ", "the-thao": "Giày thể thao", "thoi-trang": "Giày thời trang" }[searchParams.get("danh-muc") ?? ""];
+    const gender = { nam: "Nam", nu: "Nữ", unisex: "Unisex" }[searchParams.get("gioi-tinh") ?? ""];
+    return { categories: category ? [category] : [], sizes: [], gender: gender ?? "" };
+  });
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState("popular");
+  const [sort, setSort] = useState(() => searchParams.get("sap-xep") === "moi" ? "new" : "popular");
   const activeCount = filters.categories.length + filters.sizes.length + (filters.gender ? 1 : 0);
   const filtered = useMemo(() => {
     const result = products.filter((product) => {
@@ -42,7 +48,8 @@ export function ProductListing() {
 
   return (
     <div className="listing-layout">
-      <section aria-live="polite">
+      <aside className="desktop-filters" aria-label="Bộ lọc sản phẩm"><FilterPanel filters={filters} setFilters={setFilters} /></aside>
+      <section className="listing-results" aria-live="polite">
         <div className="listing-toolbar">
           <label className="search-field"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm sản phẩm</span><input type="search" placeholder="Tìm theo tên sản phẩm" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           <Dialog.Root>
@@ -54,7 +61,6 @@ export function ProductListing() {
         <p className="product-count">{filtered.length} sản phẩm</p>
         {filtered.length > 0 ? <div className="listing-grid">{filtered.map((product) => <ProductCard product={product} key={product.id} />)}</div> : <div className="empty-state"><Search size={42} aria-hidden="true" /><h2>Không tìm thấy sản phẩm</h2><p>Hãy thử từ khóa khác hoặc xóa một vài bộ lọc đang chọn.</p><Button variant="outline" onClick={() => { setFilters(initialFilters); setQuery(""); }}>Xóa bộ lọc</Button></div>}
       </section>
-      <aside className="desktop-filters" aria-label="Bộ lọc sản phẩm"><FilterPanel filters={filters} setFilters={setFilters} /></aside>
     </div>
   );
 }

@@ -10,12 +10,11 @@ const AccountPage = lazy(() => import("@/pages/AccountPage"));
 const CartPage = lazy(() => import("@/pages/CartPage"));
 const CheckoutPage = lazy(() => import("@/pages/CheckoutPage"));
 const HomePage = lazy(() => import("@/pages/HomePage"));
-const LoginPage = lazy(() => import("@/pages/LoginPage"));
+const AuthPage = lazy(() => import("@/pages/AuthPage"));
 const OrderSuccessPage = lazy(() => import("@/pages/OrderSuccessPage"));
 const OrdersPage = lazy(() => import("@/pages/OrdersPage"));
 const ProductDetailPage = lazy(() => import("@/pages/ProductDetailPage"));
 const ProductsPage = lazy(() => import("@/pages/ProductsPage"));
-const RegisterPage = lazy(() => import("@/pages/RegisterPage"));
 const CategoriesAdminPage = lazy(() => import("@/pages/admin/CategoriesAdminPage"));
 const CustomersAdminPage = lazy(() => import("@/pages/admin/CustomersAdminPage"));
 const DashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
@@ -54,8 +53,8 @@ export function App() {
           <Route path="gio-hang" element={<CartPage />} />
           <Route path="thanh-toan" element={<CheckoutPage />} />
           <Route path="dat-hang-thanh-cong" element={<OrderSuccessPage />} />
-          <Route path="dang-nhap" element={<LoginPage />} />
-          <Route path="dang-ky" element={<RegisterPage />} />
+          <Route path="dang-nhap" element={<AuthPage />} />
+          <Route path="dang-ky" element={<AuthPage />} />
           <Route path="tai-khoan" element={<AccountPage />} />
           <Route path="tai-khoan/don-hang" element={<OrdersPage />} />
         </Route>

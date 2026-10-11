@@ -22,3 +22,10 @@ Thumbs.db
 
 .idea/
 .vscode/
+
+.tmp*
+.vp*
+.expo/
+/docs/
+/BaoCao_LapTrinhWWW_Nhom6_BanGiayDep.docx
+/BaoCao_LapTrinhWWW_Nhom6_BanGiayDep_v1.docx

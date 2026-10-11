@@ -11,40 +11,218 @@ const badgeLabels = { new: "Mới", bestseller: "Bán chạy", sale: "Giảm gi�
 
 export function ProductCard({ product }: { product: Product }) {
   const [liked, setLiked] = useState(false);
-  const [added, setAdded] = useState(false);
+  const [likePopping, setLikePopping] = useState(false);
+  const [addedSize, setAddedSize] = useState<number | null>(null);
+  const [selectedColorIndex, setSelectedColorIndex] = useState(0);
+  const [tilt, setTilt] = useState({ x: 0, y: 0, glareX: 50, glareY: 50, isHovered: false });
   const addedTimer = useRef<number | null>(null);
   const { addItem } = useCart();
-  const firstSize = product.sizes.find((size) => !product.unavailableSizes.includes(size)) ?? product.sizes[0];
+
+  const availableSizes = product.sizes.filter((s) => !product.unavailableSizes.includes(s));
+  const firstSize = availableSizes[0] ?? product.sizes[0];
 
   useEffect(() => () => {
     if (addedTimer.current) window.clearTimeout(addedTimer.current);
   }, []);
 
-  const handleQuickAdd = () => {
-    addItem(product, firstSize, product.colors[0].name);
-    setAdded(true);
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    const rotateX = ((y - centerY) / centerY) * -6;
+    const rotateY = ((x - centerX) / centerX) * 6;
+    const glareX = (x / rect.width) * 100;
+    const glareY = (y / rect.height) * 100;
+    setTilt({ x: rotateX, y: rotateY, glareX, glareY, isHovered: true });
+  };
+
+  const handleMouseLeave = () => {
+    setTilt({ x: 0, y: 0, glareX: 50, glareY: 50, isHovered: false });
+  };
+
+  const handleLikeClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setLiked((prev) => !prev);
+    setLikePopping(true);
+    setTimeout(() => setLikePopping(false), 450);
+  };
+
+  const handleQuickAddSize = (size: number, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const activeColor = product.colors[selectedColorIndex]?.name ?? product.colors[0]?.name;
+    addItem(product, size, activeColor);
+    setAddedSize(size);
     if (addedTimer.current) window.clearTimeout(addedTimer.current);
-    addedTimer.current = window.setTimeout(() => setAdded(false), 1400);
+    addedTimer.current = window.setTimeout(() => setAddedSize(null), 1600);
   };
 
   return (
-    <article className="product-card">
-      {badgeLabels[product.status] && <span className="product-badge">{badgeLabels[product.status]}</span>}
-      <button className="icon-button wish-button" data-active={liked} aria-label={liked ? `Bỏ ${product.name} khỏi yêu thích` : `Thêm ${product.name} vào yêu thích`} onClick={() => setLiked((value) => !value)}>
-        <Heart size={19} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
-      </button>
-      <Link to={`/san-pham/${product.slug}`} className="product-image-link" aria-label={`Xem chi tiết ${product.name}`}>
-        <ProductMedia index={product.imageIndex} alt={`${product.name}, ảnh sản phẩm nhìn ngang`} />
-      </Link>
-      <div className="product-card-info">
-        <Link to={`/san-pham/${product.slug}`} className="product-card-title">{product.name}</Link>
-        <div className="product-meta">{product.category} · {product.gender} · +{product.colors.length} màu</div>
-        <div className="product-prices">
-          <span className="price">{formatPrice(product.price)}</span>
-          {product.oldPrice && <span className="old-price">{formatPrice(product.oldPrice)}</span>}
+    <div
+      className="tilt-card-container w-full"
+      style={{ perspective: "1000px" }}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+    >
+      <article
+        className="product-card group relative bg-white rounded-2xl p-3 sm:p-4 border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-300"
+        style={{
+          transform: tilt.isHovered
+            ? `rotateX(${tilt.x.toFixed(2)}deg) rotateY(${tilt.y.toFixed(2)}deg) translateY(-4px)`
+            : "rotateX(0deg) rotateY(0deg) translateY(0px)",
+          transformStyle: "preserve-3d",
+          willChange: "transform",
+        }}
+      >
+        {/* Badge */}
+        {badgeLabels[product.status] && (
+          <span className="product-badge absolute top-3 left-3 z-10 bg-black text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider uppercase">
+            {badgeLabels[product.status]}
+          </span>
+        )}
+
+        {/* Wishlist Button with Heart Pop Animation */}
+        <button
+          className={`icon-button wish-button absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center shadow-sm transition-all duration-300 ${
+            liked ? "text-red-500" : "text-gray-600 hover:text-red-500"
+          } ${likePopping ? "scale-140 rotate-12" : "hover:scale-110 active:scale-90"}`}
+          data-active={liked}
+          aria-label={liked ? `Bỏ ${product.name} khỏi yêu thích` : `Thêm ${product.name} vào yêu thích`}
+          onClick={handleLikeClick}
+          type="button"
+        >
+          <Heart size={18} fill={liked ? "currentColor" : "none"} strokeWidth={liked ? 2.5 : 2} aria-hidden="true" />
+        </button>
+
+        {/* Product Image Link Container */}
+        <div className="relative w-full aspect-square bg-[#F4F4F6] rounded-xl overflow-hidden flex items-center justify-center p-3 mb-3">
+          <Link
+            to={`/san-pham/${product.slug}`}
+            className="w-full h-full flex items-center justify-center product-image-link"
+            aria-label={`Xem chi tiết ${product.name}`}
+          >
+            <ProductMedia
+              index={product.imageIndex}
+              src={product.imageUrl}
+              alt={`${product.name}, ảnh sản phẩm`}
+              className="group-hover:scale-108 group-hover:-rotate-1"
+            />
+          </Link>
+
+          {/* Glare Glass Reflection on 3D Tilt */}
+          {tilt.isHovered && (
+            <div
+              className="absolute inset-0 pointer-events-none rounded-xl transition-opacity duration-200"
+              style={{
+                background: `radial-gradient(circle at ${tilt.glareX}% ${tilt.glareY}%, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 65%)`,
+              }}
+            />
+          )}
+
+          {/* Quick Size Selector Drawer on Hover */}
+          <div className="absolute inset-x-2 bottom-2 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-white/95 backdrop-blur-md rounded-xl p-2 shadow-lg border border-gray-100 flex flex-col gap-1 z-20">
+            <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider text-center">
+              Chọn size nhanh
+            </span>
+            <div className="flex items-center justify-center gap-1 flex-wrap text-xs font-semibold">
+              {product.sizes.slice(0, 6).map((size) => {
+                const isUnavailable = product.unavailableSizes.includes(size);
+                const isJustAdded = addedSize === size;
+                return (
+                  <button
+                    key={size}
+                    disabled={isUnavailable}
+                    onClick={(e) => handleQuickAddSize(size, e)}
+                    className={`size-btn min-w-[26px] h-6 px-1 text-[11px] rounded border transition-colors flex items-center justify-center ${
+                      isJustAdded
+                        ? "bg-emerald-600 border-emerald-600 text-white"
+                        : isUnavailable
+                        ? "border-gray-200 text-gray-300 cursor-not-allowed line-through"
+                        : "border-gray-200 text-gray-800 hover:border-black hover:bg-black hover:text-white"
+                    }`}
+                    title={isUnavailable ? `Size ${size} tạm hết hàng` : `Chọn size ${size}`}
+                  >
+                    {isJustAdded ? <Check size={12} /> : size}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
-        <Button variant="outline" size="sm" className="quick-add" data-added={added} onClick={handleQuickAdd} aria-live="polite">{added ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />} {added ? "Đã thêm" : "Thêm nhanh"}</Button>
-      </div>
-    </article>
+
+        {/* Color Switcher Dots */}
+        <div className="flex items-center gap-1.5 mb-2 px-1">
+          {product.colors.map((color, idx) => (
+            <button
+              key={color.name}
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setSelectedColorIndex(idx);
+              }}
+              className={`w-3.5 h-3.5 rounded-full transition-transform hover:scale-125 border ${
+                selectedColorIndex === idx ? "ring-2 ring-blue-600 ring-offset-2 scale-110" : "border-gray-300"
+              }`}
+              style={{ backgroundColor: color.value }}
+              title={color.name}
+            />
+          ))}
+          <span className="text-[11px] text-gray-400 ml-1 font-mono">
+            {product.colors[selectedColorIndex]?.name}
+          </span>
+        </div>
+
+        {/* Product Details */}
+        <div className="product-card-info space-y-1 px-1">
+          <Link
+            to={`/san-pham/${product.slug}`}
+            className="product-card-title font-bold text-sm sm:text-base text-gray-900 group-hover:text-blue-600 transition-colors line-clamp-1 block"
+          >
+            {product.name}
+          </Link>
+          <div className="product-meta text-xs text-gray-500 line-clamp-1">
+            {product.category} · {product.gender}
+          </div>
+          <div className="product-prices flex items-center justify-between pt-1">
+            <div className="flex items-center gap-2">
+              <span className="price font-bold text-sm text-gray-900">{formatPrice(product.price)}</span>
+              {product.oldPrice && (
+                <span className="old-price text-xs text-gray-400 line-through">
+                  {formatPrice(product.oldPrice)}
+                </span>
+              )}
+            </div>
+            {product.oldPrice && (
+              <span className="text-[10px] font-mono font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
+                -{Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)}%
+              </span>
+            )}
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="quick-add w-full mt-2 h-8 text-xs font-semibold"
+            data-added={addedSize !== null}
+            onClick={(e) => handleQuickAddSize(firstSize, e)}
+            aria-live="polite"
+          >
+            {addedSize !== null ? (
+              <>
+                <Check size={14} className="mr-1 text-emerald-600" aria-hidden="true" /> Đã thêm (Size {addedSize})
+              </>
+            ) : (
+              <>
+                <Plus size={14} className="mr-1" aria-hidden="true" /> Thêm nhanh
+              </>
+            )}
+          </Button>
+        </div>
+      </article>
+    </div>
   );
 }

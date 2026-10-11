@@ -35,7 +35,7 @@ export function Header() {
   };
 
   return (
-    <header className="site-header">
+    <header className="site-header" data-home={pathname === "/"}>
       <div className="shell header-inner">
         <Dialog.Root>
           <Dialog.Trigger asChild>

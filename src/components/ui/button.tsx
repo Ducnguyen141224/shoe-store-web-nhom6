@@ -7,12 +7,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-[var(--carbon)] text-white hover:bg-[var(--cobalt)]",
-        cobalt: "bg-[var(--cobalt)] text-white hover:bg-[var(--cobalt-hover)]",
+        primary: "bg-[var(--carbon)] text-[var(--lab-white)] hover:bg-[var(--cobalt)] hover:text-[var(--cobalt-ink)]",
+        cobalt: "bg-[var(--cobalt)] text-[var(--cobalt-ink)] hover:bg-[var(--cobalt-hover)]",
         secondary: "bg-[var(--surface)] text-[var(--carbon)] hover:bg-[var(--rule)]",
-        outline: "border border-[var(--rule)] bg-white text-[var(--carbon)] hover:border-[var(--carbon)]",
+        outline: "border border-[var(--rule)] bg-[var(--lab-white)] text-[var(--carbon)] hover:border-[var(--carbon)]",
         ghost: "text-[var(--carbon)] hover:bg-[var(--surface)]",
-        danger: "bg-[var(--danger)] text-white hover:brightness-90",
+        danger: "bg-[var(--danger)] text-[var(--danger-ink)] hover:brightness-90",
       },
       size: {
         default: "h-11",
