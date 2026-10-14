@@ -7,6 +7,20 @@ Dự án được chia thành hai ứng dụng độc lập:
 - Hệ thống máy chủ: Spring Boot.
 - Giao diện: React và Vite.
 
+## Cấu trúc repository
+
+- `frontend/`: ứng dụng React và Vite; chạy các lệnh npm trong thư mục này.
+- `backend/`: khung project Java Maven, Java 21, package gốc `iuh.fit.soleva`; hiện chỉ có cấu hình Maven và package trống, chưa hiện thực Spring Boot.
+- Hai ứng dụng dùng chung repository Git; hướng dẫn và tài liệu chung nằm ở thư mục gốc.
+
+Backend tổ chức theo tầng trong package gốc `iuh.fit.soleva`:
+
+- `core`: entity, DTO, model và các tầng service/repository.
+- `infrastructure`: cấu hình, bảo mật, email, lưu file và mapper.
+- `presentation`: REST controller và xử lý lỗi HTTP.
+
+Các chức năng sản phẩm, giỏ hàng, tài khoản, đơn hàng dùng chung các package theo tầng; không tạo package cấp gốc riêng cho từng chức năng. Chỉ bổ sung package con khi có nhu cầu thực tế. Controller gọi service; service xử lý nghiệp vụ và transaction rồi dùng repository. React là ứng dụng giao diện phía client; backend cung cấp REST API bằng Spring MVC, không tạo GUI Java hay View Thymeleaf.
+
 ## Công nghệ giao diện
 
 Sử dụng:

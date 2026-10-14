@@ -1,15 +1,21 @@
-# Giao diện SOLEVA
+# Dự án SOLEVA
 
-Giao diện thương mại điện tử bán giày được xây bằng React, Vite và TypeScript.
+Website thương mại điện tử bán giày được tổ chức thành hai thư mục ứng dụng trong cùng repository Git:
 
-## Chạy dự án
+- `frontend/`: giao diện React, Vite và TypeScript hiện có.
+- `backend/`: khung project Java Maven cho máy chủ, Java 21, package gốc `iuh.fit.soleva`; hiện chỉ có cấu hình Maven và package trống.
+
+## Chạy frontend
+
+Từ thư mục gốc của repository:
 
 ```bash
+cd frontend
 npm install
 npm run dev
 ```
 
-Các lệnh kiểm tra:
+Các lệnh kiểm tra chạy trong `frontend/`:
 
 ```bash
 npm run typecheck
@@ -17,32 +23,57 @@ npm run lint
 npm run build
 ```
 
+Nếu đang ở thư mục gốc, có thể chạy `npm --prefix frontend run dev`. Bản build frontend được tạo trong `frontend/dist/`.
+
 ## Cấu trúc chính
 
 ```text
-src/
-  App.tsx              # Toàn bộ tuyến đường của ứng dụng
-  main.tsx             # Điểm khởi động React
-  pages/               # Các màn hình cửa hàng và quản trị
-  components/          # Thành phần giao diện dùng lại
-  data/                # Dữ liệu minh họa hiện tại
-  types/               # Kiểu dữ liệu TypeScript
-  lib/                 # Hàm tiện ích
-  index.css            # Kiểu dáng toàn ứng dụng
-public/
-  images/               # Hình ảnh sản phẩm và chiến dịch
+frontend/
+  package.json         # Dependencies và lệnh chạy frontend
+  vite.config.ts       # Cấu hình Vite
+  src/
+    App.tsx            # Toàn bộ tuyến đường của ứng dụng
+    main.tsx           # Điểm khởi động React
+    pages/             # Các màn hình cửa hàng và quản trị
+    components/        # Thành phần giao diện dùng lại
+    data/              # Dữ liệu minh họa hiện tại
+    types/             # Kiểu dữ liệu TypeScript
+    lib/               # Hàm tiện ích
+    index.css          # Kiểu dáng toàn ứng dụng
+  public/
+    images/            # Hình ảnh sản phẩm và chiến dịch
+backend/
+  pom.xml              # Cấu hình project Java Maven
+  README.md            # Hướng dẫn mở project backend
+  src/
+    main/
+      java/iuh/fit/soleva/
+        core/              # Dữ liệu, service và repository
+        infrastructure/    # Cấu hình, security, email, lưu file
+        presentation/      # REST controller và lỗi HTTP
+      resources/
+    test/
+      java/iuh/fit/soleva/
+      resources/
+AGENTS.md              # Hướng dẫn chung cho hai ứng dụng
+BACKEND_PLAN.md        # Kế hoạch triển khai backend
+README.md              # Hướng dẫn chạy dự án
 ```
 
 ## Định tuyến
 
-Các tuyến đường được khai báo tập trung trong `src/App.tsx` bằng React Router. Khu vực cửa hàng dùng `StoreLayout`; khu vực quản trị dùng `AdminLayout`.
+Các tuyến đường được khai báo tập trung trong `frontend/src/App.tsx` bằng React Router. Khu vực cửa hàng dùng `StoreLayout`; khu vực quản trị dùng `AdminLayout`.
 
 ## Kết nối hệ thống máy chủ sau này
 
-Hệ thống máy chủ Spring Boot nên cung cấp API REST. Khi tích hợp, tạo `src/services` cho các hàm gọi API và dùng biến môi trường `VITE_API_URL` thay vì viết cứng URL:
+Backend đã có khung Java Maven nhưng chưa có class Java, API, database hoặc cấu hình Spring Boot. Có thể mở `backend/pom.xml` trong IDE với JDK 21. Chi tiết cấu trúc nằm trong `backend/README.md`; kế hoạch triển khai nằm trong `BACKEND_PLAN.md`.
+
+Backend tổ chức theo tầng `core`, `infrastructure`, `presentation`, gần mẫu học trên lớp. Các thành viên vẫn phụ trách chức năng riêng, nhưng đặt lớp vào package tầng dùng chung. React đảm nhiệm giao diện phía client; backend sẽ cung cấp Spring MVC REST API trả JSON. Chi tiết nhiệm vụ nằm trong `PHAN_CONG_NHOM_6.md` và bản Word cùng tên.
+
+Khi bắt đầu hiện thực, bổ sung Spring Boot vào project Maven trong `backend/` để cung cấp API REST. Khi tích hợp frontend, tạo `frontend/src/services` cho các hàm gọi API và dùng biến môi trường `VITE_API_URL` thay vì viết cứng URL. Ví dụ cấu hình trong `frontend/.env.local` khi backend đã sẵn sàng:
 
 ```env
-VITE_API_URL=http://localhost:8080/api
+VITE_API_URL=http://localhost:8080/api/v1
 ```
 
-Thành phần giao diện lấy dữ liệu qua TanStack Query; không truy cập cơ sở dữ liệu trực tiếp từ giao diện. Dữ liệu minh họa trong `src/data` có thể được thay dần bằng lớp dịch vụ tương ứng mà không cần đổi cấu trúc trang.
+Thành phần giao diện lấy dữ liệu qua TanStack Query; không truy cập cơ sở dữ liệu trực tiếp từ giao diện. Dữ liệu minh họa trong `frontend/src/data` có thể được thay dần bằng lớp dịch vụ tương ứng mà không cần đổi cấu trúc trang.

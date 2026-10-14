@@ -120,18 +120,18 @@ Measurement rail không được biến thành lưới trang trí phủ toàn b�
 ## Tài nguyên
 
 - Homepage comp:
-  `public/design/soleva-home-comp.png`
+  `frontend/public/design/soleva-home-comp.png`
 
 - Hero photography:
-  `public/images/hero-lab-sneaker.png`
+  `frontend/public/images/hero-lab-sneaker.png`
 
 - Product sheet:
-  `public/images/product-sheet.png`
+  `frontend/public/images/product-sheet.png`
 
   Sử dụng bằng cách crop theo từng quadrant.
 
 - Category sheet:
-  `public/images/category-sheet.png`
+  `frontend/public/images/category-sheet.png`
 
   Sử dụng bằng cách crop theo từng quadrant.
 
