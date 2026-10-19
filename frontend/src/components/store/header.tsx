@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { useCart } from "@/components/store/cart-context";
+import "./store-header.css";
 
 const categoryLinks = [
   ["Tất cả sản phẩm", "/san-pham", "Toàn bộ 12 mẫu giày"],
@@ -35,7 +36,7 @@ export function Header() {
   };
 
   return (
-    <header className="site-header" data-home={pathname === "/"}>
+    <header className="site-header store-glass-header" data-home={pathname === "/"}>
       <div className="shell header-inner">
         <Dialog.Root>
           <Dialog.Trigger asChild>
@@ -108,6 +109,7 @@ export function Header() {
           <Link to="/tai-khoan" className="icon-button account-link" aria-label="Tài khoản"><UserRound size={21} aria-hidden="true" /></Link>
           <Link to="/gio-hang" className="icon-button cart-link" aria-label={`Giỏ hàng có ${count} sản phẩm`}>
             <ShoppingBag size={21} aria-hidden="true" />
+            <span className="cart-label">Giỏ hàng</span>
             {count > 0 && <span className="cart-count" aria-hidden="true">{count}</span>}
           </Link>
         </div>

@@ -1,0 +1,384 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-19T00:36:52.346470+00:00",
+  "title": "Design System: SOLEVA — Verdant homepage and shared glass navbar",
+  "extensions": {
+    "colorMeta": {
+      "olive": {
+        "role": "primary",
+        "displayName": "Olive"
+      },
+      "olive-soft": {
+        "role": "primary",
+        "displayName": "Soft Olive"
+      },
+      "orbit": {
+        "role": "primary",
+        "displayName": "Orbit Green"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted"
+      },
+      "tone": {
+        "role": "neutral",
+        "displayName": "Tone"
+      },
+      "glass": {
+        "role": "neutral",
+        "displayName": "Glass"
+      },
+      "focus": {
+        "role": "focus",
+        "displayName": "Focus Blue"
+      },
+      "header-glass": {
+        "role": "neutral",
+        "displayName": "Storefront Frosted Glass"
+      },
+      "header-edge": {
+        "role": "neutral",
+        "displayName": "Storefront Glass Edge"
+      },
+      "header-ink": {
+        "role": "neutral",
+        "displayName": "Storefront Black Ink"
+      },
+      "header-link": {
+        "role": "neutral",
+        "displayName": "Storefront Navigation Text"
+      },
+      "header-link-active": {
+        "role": "neutral",
+        "displayName": "Active Navigation Black"
+      },
+      "header-cart": {
+        "role": "primary",
+        "displayName": "Cart Black"
+      },
+      "header-cart-hover": {
+        "role": "primary",
+        "displayName": "Cart Hover Gray"
+      },
+      "header-submenu": {
+        "role": "neutral",
+        "displayName": "Submenu Glass"
+      },
+      "footer-glass": {
+        "role": "neutral",
+        "displayName": "Inset Footer Glass"
+      },
+      "footer-edge": {
+        "role": "neutral",
+        "displayName": "Inset Footer Edge"
+      },
+      "footer-link": {
+        "role": "neutral",
+        "displayName": "Footer Navigation Text"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Statement",
+        "purpose": "Oversized homepage statement; selected words use light italic emphasis. The retained cinematic hero uses its existing Manrope system."
+      },
+      "headline": {
+        "displayName": "Section Heading",
+        "purpose": "Post-hero section headings, often with a muted second line."
+      },
+      "body": {
+        "displayName": "Section Description",
+        "purpose": "Quiet explanatory copy inside the scoped homepage system."
+      },
+      "label": {
+        "displayName": "Shopping Link Label",
+        "purpose": "Uppercase shopping actions with per-character rollover."
+      },
+      "body-small": {
+        "displayName": "Small Body",
+        "purpose": "Existing 14px product/supporting copy."
+      },
+      "body-base": {
+        "displayName": "Base Body",
+        "purpose": "Existing 16px closing CTA copy."
+      },
+      "metadata": {
+        "displayName": "Metadata",
+        "purpose": "Existing 12px product metadata and footer note."
+      },
+      "category-label": {
+        "displayName": "Category Label",
+        "purpose": "Existing 10px uppercase product category label."
+      },
+      "compact-action-label": {
+        "displayName": "Compact Action Label",
+        "purpose": "Existing 11px shopping-link label at widths up to 374px."
+      },
+      "faq-question": {
+        "displayName": "FAQ Question",
+        "purpose": "Existing 16px semibold question text."
+      },
+      "header-label": {
+        "displayName": "Shared Navbar Label",
+        "purpose": "12px Manrope navigation across every storefront route."
+      },
+      "header-logo": {
+        "displayName": "Shared Navbar Logo",
+        "purpose": "21px/800 Manrope logo; 19px on mobile, 18px below 374px."
+      }
+    },
+    "shadows": [
+      {
+        "name": "glass-card",
+        "value": "0 12px 40px rgb(32 38 26 / 4%)",
+        "purpose": "Shared process and collection card shadow."
+      },
+      {
+        "name": "collection-hover",
+        "value": "0 22px 46px rgb(32 38 26 / 8%)",
+        "purpose": "Hovered collection card, paired with a -6px lift."
+      },
+      {
+        "name": "action-hover",
+        "value": "0 8px 22px rgb(38 46 26 / 15%)",
+        "purpose": "Shopping-link hover shadow."
+      },
+      {
+        "name": "orbit-photo",
+        "value": "0 5px 20px rgb(32 38 26 / 8%)",
+        "purpose": "Circular shoe photograph."
+      },
+      {
+        "name": "store-navbar",
+        "value": "0 8px 28px rgb(0 0 0 / 12%), inset 0 1px 0 rgb(255 255 255 / 60%)",
+        "purpose": "One continuous fixed floating surface on every storefront route."
+      },
+      {
+        "name": "store-submenu",
+        "value": "0 20px 48px rgb(0 0 0 / 15%)",
+        "purpose": "Shared product dropdown."
+      },
+      {
+        "name": "footer-panel",
+        "value": "0 18px 50px rgb(9 16 13 / 16%)",
+        "purpose": "Inset all-corner-rounded footer glass panel."
+      }
+    ],
+    "motion": [
+      {
+        "name": "home-ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Shared reveal and interaction ease."
+      },
+      {
+        "name": "reveal",
+        "value": "0.85s; opacity 0→1; translateY 28px→0; IntersectionObserver threshold 0.12; once",
+        "purpose": "Native observer triggers shared reveals; expose content immediately with reduced motion or no observer support."
+      },
+      {
+        "name": "product-autoscroll",
+        "value": "22px/s; reverses at bounds; four visible desktop cards",
+        "purpose": "Visible default cards; pauses on hover/focus, explicit pause, offscreen, hidden document and reduced motion; manual interactions defer autoplay 3.5s."
+      },
+      {
+        "name": "letter-cascade",
+        "value": "15ms per character; 0.35s cubic-bezier(.215,.61,.355,1); glyph line-height 1.45; frame height 1.45em",
+        "purpose": "Shopping and footer link rollover on hover and keyboard focus; equal frame/glyph line boxes preserve Vietnamese marks and descenders."
+      },
+      {
+        "name": "marquee",
+        "value": "25s linear infinite; translateX(-33.333333%); pause on hover",
+        "purpose": "Quiet repeated SOLEVA/category strip."
+      },
+      {
+        "name": "process-orbits",
+        "value": "40s, 30s, 25s, 20s linear infinite; second and fourth reverse",
+        "purpose": "Four rotating photo tracks; reduced-motion disables their CSS animation."
+      },
+      {
+        "name": "process-parallax",
+        "value": "translateY -5%→5%; useScroll offsets start end / end start",
+        "purpose": "Background photograph follows section scroll; reduced-motion sets y to 0."
+      },
+      {
+        "name": "collection-shoe",
+        "value": "18s easeInOut infinite; y [12,-18,12]; rotate [-16,-9,-16]; scale [1,1.035,1]",
+        "purpose": "Ambient decorative shoe; no animate sequence under reduced motion."
+      },
+      {
+        "name": "footer-photo",
+        "value": "24s easeInOut infinite; scale [1.04,1.13,1.04]; x [0,-18,0]",
+        "purpose": "Closing campaign photo; no animate sequence under reduced motion."
+      },
+      {
+        "name": "faq-answer",
+        "value": "0.35s home-ease; height 0↔auto; opacity 0↔1",
+        "purpose": "One open answer at a time; duration 0 under reduced motion. Accent line retains 0.3s and CSS chevron retains 0.35s."
+      },
+      {
+        "name": "carousel-scroll",
+        "value": "smooth; instant under reduced motion",
+        "purpose": "Product arrow controls scroll by measured card width plus computed responsive gap. ResizeObserver, passive scroll events and an initial animation frame maintain disabled edge states with a 2px tolerance."
+      },
+      {
+        "name": "reduced-motion-rollover",
+        "value": "transition none; original-letter transform none on hover and focus-visible; duplicate display none",
+        "purpose": "Shopping and footer link text remains visible during reduced-motion keyboard focus."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-max",
+        "value": "374px"
+      },
+      {
+        "name": "mobile-max",
+        "value": "767px"
+      },
+      {
+        "name": "intermediate-min",
+        "value": "768px"
+      },
+      {
+        "name": "intermediate-max",
+        "value": "1100px"
+      },
+      {
+        "name": "product-mobile-max",
+        "value": "639px"
+      },
+      {
+        "name": "product-tablet-min",
+        "value": "640px"
+      },
+      {
+        "name": "product-tablet-max",
+        "value": "1023px"
+      },
+      {
+        "name": "header-mobile-max",
+        "value": "899px"
+      },
+      {
+        "name": "header-desktop-min",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Shopping Link",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Olive homepage shopping action; the actual React component adds accessible per-letter rollover.",
+      "html": "<a class=\"ds-primary\" href=\"/san-pham\">KHÁM PHÁ TẤT CẢ<svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M7 17 17 7M7 7h10v10\"/></svg></a>",
+      "css": ".ds-primary{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:16px;min-height:54px;padding:17px 26px;border-radius:20px;background:#262e1a;color:white;font:500 13px 'Soleva Inter','Manrope Variable',sans-serif;letter-spacing:.035em;text-transform:uppercase;text-decoration:none;transition:background .3s ease,box-shadow .3s ease,transform .3s cubic-bezier(.16,1,.3,1)}.ds-primary:hover{background:#1f2516;box-shadow:0 8px 22px rgb(38 46 26 / 15%)}.ds-primary svg{transition:transform .3s cubic-bezier(.16,1,.3,1)}.ds-primary:hover svg{transform:translate(2px,-2px)}.ds-primary:focus-visible{outline:2px solid #1746e0;outline-offset:5px}.ds-primary:active{transform:scale(.98)}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none}} .ds-primary{line-height:1.45}"
+    },
+    {
+      "name": "Light Shopping Link",
+      "kind": "button",
+      "refersTo": "button-light",
+      "description": "White action used over the closing campaign photograph.",
+      "html": "<a class=\"ds-light\" href=\"/san-pham\">TÌM ĐÔI GIÀY CỦA BẠN<svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M7 17 17 7M7 7h10v10\"/></svg></a>",
+      "css": ".ds-light{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:16px;min-height:54px;padding:17px 26px;border-radius:20px;background:white;color:#201b1b;font:500 13px 'Soleva Inter','Manrope Variable',sans-serif;letter-spacing:.035em;text-decoration:none;transition:background .3s ease,box-shadow .3s ease,transform .3s cubic-bezier(.16,1,.3,1)}.ds-light:hover{background:#eeeee9;box-shadow:0 8px 22px rgb(38 46 26 / 15%)}.ds-light:hover svg{transform:translate(2px,-2px)}.ds-light:focus-visible{outline:2px solid #1746e0;outline-offset:5px}.ds-light:active{transform:scale(.98)}@media(prefers-reduced-motion:reduce){.ds-light{transition:none}} .ds-light{line-height:1.45}"
+    },
+    {
+      "name": "Outline Shopping Link",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Existing ShopLink outline variant; currently not mounted in the homepage sections.",
+      "html": "<a class=\"ds-outline\" href=\"/san-pham\">KHÁM PHÁ TẤT CẢ<svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M7 17 17 7M7 7h10v10\"/></svg></a>",
+      "css": ".ds-outline{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:16px;min-height:54px;padding:17px 26px;border:1px solid rgb(32 27 27 / 9%);border-radius:20px;background:transparent;color:#201b1b;font:500 13px 'Soleva Inter','Manrope Variable',sans-serif;letter-spacing:.035em;text-decoration:none;transition:background .3s ease,box-shadow .3s ease,transform .3s cubic-bezier(.16,1,.3,1)}.ds-outline:hover{background:#1f2516;box-shadow:0 8px 22px rgb(38 46 26 / 15%)}.ds-outline:hover svg{transform:translate(2px,-2px)}.ds-outline:focus-visible{outline:2px solid #1746e0;outline-offset:5px}.ds-outline:active{transform:scale(.98)}@media(prefers-reduced-motion:reduce){.ds-outline{transition:none}} .ds-outline{line-height:1.45}"
+    },
+    {
+      "name": "Carousel Control",
+      "kind": "button",
+      "refersTo": "carousel-control",
+      "description": "Arrow controls move by measured card width and gap. A pause/resume button controls the slow automatic rail. Edge buttons disable at bounds.",
+      "html": "<button class=\"ds-round\" aria-label=\"Xem sản phẩm tiếp theo\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M5 12h14m-7-7 7 7-7 7\"/></svg></button>",
+      "css": ".ds-round{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:50%;background:#201b1b;color:white;cursor:pointer;transition:transform .25s cubic-bezier(.16,1,.3,1),background .25s ease}.ds-round:hover{background:#4d5144;transform:scale(1.06)}.ds-round:active{transform:scale(.96)}.ds-round:focus-visible{outline:2px solid #1746e0;outline-offset:5px}.ds-round:disabled{opacity:.3;cursor:default;transform:none}.ds-round:disabled:hover{background:#201b1b}"
+    },
+    {
+      "name": "Shared Storefront Glass Navbar",
+      "kind": "nav",
+      "description": "Surface excerpt of the single fixed frosted capsule shared by all storefront routes; position is local for an isolated preview. The application retains the real menus, account/cart routes and counts.",
+      "html": "<nav class=\"ds-store-nav\" aria-label=\"Điều hướng chính\"><a class=\"ds-store-brand\" href=\"/\">SOLEVA</a><div class=\"ds-store-links\"><a class=\"ds-store-link\" href=\"/\">Trang chủ</a><a class=\"ds-store-link\" href=\"/san-pham\">Sản phẩm</a></div><a class=\"ds-store-cart\" href=\"/gio-hang\">Giỏ hàng</a></nav>",
+      "css": ".ds-store-nav{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:16px;height:56px;padding:5px 8px 5px 20px;border:1px solid rgb(255 255 255 / 65%);border-radius:30px;background:rgb(244 244 244 / 84%);backdrop-filter:blur(24px) saturate(0%);box-shadow:0 8px 28px rgb(0 0 0 / 12%),inset 0 1px 0 rgb(255 255 255 / 60%);color:#202020;font-family:\"Manrope Variable\",\"Manrope\",Arial,sans-serif}.ds-store-brand{color:#202020;font-size:21px;font-weight:800;line-height:1;letter-spacing:-.025em;text-decoration:none}.ds-store-links{display:flex;align-items:center;gap:6px}.ds-store-link{display:inline-flex;align-items:center;height:40px;padding:0 13px;border-radius:20px;color:#3b3b3b;font-size:12px;font-weight:500;line-height:1.5;text-decoration:none}.ds-store-link:hover{background:rgb(255 255 255 / 40%);color:#111111}.ds-store-cart{display:inline-flex;align-items:center;justify-content:center;min-width:108px;height:40px;padding:0 16px;border-radius:24px;background:#202020;color:white;font-size:12px;font-weight:600;text-decoration:none}.ds-store-cart:hover{background:#3b3b3b}.ds-store-cart:active{transform:scale(.97)}.ds-store-nav a:focus-visible{outline:2px solid #1746e0;outline-offset:3px}@media(max-width:899px){.ds-store-nav{height:52px;padding:6px 8px;border-radius:28px;gap:8px}.ds-store-brand{font-size:19px}.ds-store-links{display:none}}",
+      "refersTo": "store-navbar"
+    },
+    {
+      "name": "Glass Collection Card",
+      "kind": "card",
+      "refersTo": "collection-card",
+      "description": "Translucent collection link over the decorative shoe scene; preview uses the actual running category content.",
+      "html": "<a class=\"ds-collection\" href=\"/san-pham?danh-muc=chay-bo\"><span class=\"ds-collection-icon\"><svg width=\"21\" height=\"21\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><path d=\"m13 2-3 8H5l6 12 3-8h5L13 2Z\"/></svg></span><h3 class=\"ds-collection-title\">Giày chạy bộ</h3><p class=\"ds-collection-copy\">Nhẹ và linh hoạt, theo từng nhịp chạy hằng ngày.</p></a>",
+      "css": ".ds-collection{box-sizing:border-box;display:flex;min-height:272px;flex-direction:column;align-items:center;justify-content:center;padding:38px 28px;border:1px solid rgb(255 255 255 / 68%);border-radius:32px;background:rgb(255 255 255 / 44%);backdrop-filter:blur(18px);box-shadow:0 12px 40px rgb(32 38 26 / 4%);text-align:center;text-decoration:none;color:#201b1b;font-family:'Soleva Inter','Manrope Variable',sans-serif;transition:background .5s ease,box-shadow .5s ease,transform .5s cubic-bezier(.16,1,.3,1)}.ds-collection:hover{background:rgb(255 255 255 / 64%);box-shadow:0 22px 46px rgb(32 38 26 / 8%);transform:translateY(-6px)}.ds-collection:focus-visible{outline:2px solid #1746e0;outline-offset:5px}.ds-collection-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#e5e9df;color:#262e1a}.ds-collection-title{margin:20px 0 0;font-size:31px;font-weight:600;line-height:1.25;letter-spacing:-.025em}.ds-collection-copy{max-width:256px;margin:16px 0 0;font-size:15px;line-height:1.625;color:#686560}@media(prefers-reduced-motion:reduce){.ds-collection{transition:none}}"
+    },
+    {
+      "name": "FAQ Trigger",
+      "kind": "custom",
+      "refersTo": "faq-card",
+      "description": "Closed-state visual excerpt; React owns the actual expanded state and labelled answer region.",
+      "html": "<div class=\"ds-faq\"><button class=\"ds-faq-trigger\" aria-expanded=\"false\"><span class=\"ds-faq-number\">01</span><span class=\"ds-faq-text\">Làm sao để tìm đôi giày phù hợp với tôi?</span><span class=\"ds-faq-chevron\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></span></button></div>",
+      "css": ".ds-faq{box-sizing:border-box;overflow:hidden;border:1px solid rgb(32 27 27 / 11%);border-radius:24px;background:#fdfdfb;transition:border-color .3s ease,background .3s ease}.ds-faq:hover{border-color:rgb(32 27 27 / 24%)}.ds-faq-trigger{display:flex;align-items:center;gap:24px;width:100%;padding:26px 30px;border:0;background:transparent;color:#201b1b;font:600 16px/1.55 'Soleva Inter','Manrope Variable',sans-serif;cursor:pointer}.ds-faq-trigger:focus-visible{outline:2px solid #1746e0;outline-offset:-5px;border-radius:22px}.ds-faq-number{font-variant-numeric:tabular-nums;color:#99968f}.ds-faq-text{flex:1;text-align:left}.ds-faq-chevron{display:grid;place-items:center;width:32px;height:32px;flex-shrink:0;border-radius:50%;background:rgb(32 27 27 / 4%);color:#686560}.ds-faq-trigger{box-sizing:border-box}"
+    },
+    {
+      "name": "Storefront Cart Action",
+      "kind": "button",
+      "refersTo": "store-cart",
+      "description": "Black cart CTA on the shared navbar; the application supplies its live count and compact icon-only responsive state.",
+      "html": "<a class=\"ds-cart\" href=\"/gio-hang\"><svg width=\"21\" height=\"21\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M6 7h12l2 14H4L6 7Zm3 0V5a3 3 0 0 1 6 0v2\"/></svg><span>Giỏ hàng</span></a>",
+      "css": ".ds-cart{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-width:118px;height:48px;padding:0 19px;border-radius:28px;background:#202020;color:white;font:600 13px/1.5 \"Manrope Variable\",\"Manrope\",Arial,sans-serif;text-decoration:none;transition:color .2s ease,background-color .2s ease,transform .15s ease}.ds-cart:hover{background:#3b3b3b}.ds-cart:active{transform:scale(.97)}.ds-cart:focus-visible{outline:2px solid #1746e0;outline-offset:3px}"
+    },
+    {
+      "name": "Inset Glass Footer Panel",
+      "kind": "custom",
+      "refersTo": "footer-panel",
+      "description": "Centered panel excerpt with full corner rounding and the actual 1.45 line-box rollover correction. The application places it over the retained moving shoe campaign photo.",
+      "html": "<div class=\"ds-footer-panel\"><strong class=\"ds-footer-brand\">SOLEVA</strong><nav class=\"ds-footer-nav\" aria-label=\"Điều hướng cuối trang\"><a class=\"ds-footer-link\" href=\"/san-pham\" aria-label=\"Bộ sưu tập\"><span class=\"ds-footer-rolling\" aria-hidden=\"true\"><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:0ms\">B</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:0ms\">B</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:15ms\">ộ</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:15ms\">ộ</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:30ms\"> </span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:30ms\"> </span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:45ms\">s</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:45ms\">s</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:60ms\">ư</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:60ms\">ư</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:75ms\">u</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:75ms\">u</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:90ms\"> </span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:90ms\"> </span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:105ms\">t</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:105ms\">t</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:120ms\">ậ</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:120ms\">ậ</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:135ms\">p</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:135ms\">p</span></span></span></a><a class=\"ds-footer-link\" href=\"/tai-khoan\" aria-label=\"Tài khoản\"><span class=\"ds-footer-rolling\" aria-hidden=\"true\"><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:0ms\">T</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:0ms\">T</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:15ms\">à</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:15ms\">à</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:30ms\">i</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:30ms\">i</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:45ms\"> </span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:45ms\"> </span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:60ms\">k</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:60ms\">k</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:75ms\">h</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:75ms\">h</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:90ms\">o</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:90ms\">o</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:105ms\">ả</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:105ms\">ả</span></span><span class=\"ds-footer-window\"><span class=\"ds-footer-letter\" style=\"transition-delay:120ms\">n</span><span class=\"ds-footer-letter ds-footer-copy\" style=\"transition-delay:120ms\">n</span></span></span></a></nav><p class=\"ds-footer-note\">Website và dữ liệu sản phẩm dùng cho mục đích minh họa.</p></div>",
+      "css": ".ds-footer-panel{box-sizing:border-box;width:min(calc(100% - 48px),1280px);margin:0 auto 24px;padding:38px 40px 26px;border:1px solid rgb(255 255 255 / 28%);border-radius:32px;background:rgb(255 255 255 / 16%);backdrop-filter:blur(28px);box-shadow:0 18px 50px rgb(9 16 13 / 16%);font-family:\"Soleva Inter\",\"Manrope Variable\",sans-serif;color:white}.ds-footer-brand{font-size:20px;letter-spacing:.12em}.ds-footer-nav{display:flex;flex-wrap:wrap;gap:32px;margin:40px 0 32px}.ds-footer-link{position:relative;display:inline-flex;color:rgb(255 255 255 / 96%);font-size:15px;font-weight:500;white-space:nowrap;text-decoration:none}.ds-footer-rolling{display:inline-flex;align-items:center;overflow:hidden;line-height:1.45}.ds-footer-window{position:relative;display:inline-block;height:1.45em;overflow:hidden}.ds-footer-letter{display:inline-block;line-height:1.45;vertical-align:top;transition:transform .35s cubic-bezier(.215,.61,.355,1)}.ds-footer-copy{position:absolute;inset:0;transform:translateY(-100%)}.ds-footer-link:hover .ds-footer-letter,.ds-footer-link:focus-visible .ds-footer-letter{transform:translateY(100%)}.ds-footer-link:hover .ds-footer-copy,.ds-footer-link:focus-visible .ds-footer-copy{transform:translateY(0)}.ds-footer-link:focus-visible{outline:2px solid #1746e0;outline-offset:5px}.ds-footer-note{border-top:1px solid rgb(255 255 255 / 20%);padding-top:20px;font-size:12px;line-height:1.625;color:rgb(255 255 255 / 75%)}@media(max-width:767px){.ds-footer-panel{width:calc(100% - 32px);margin-bottom:16px;border-radius:28px;padding:30px 24px 22px}.ds-footer-link{font-size:14px}}@media(prefers-reduced-motion:reduce){.ds-footer-letter{transition:none}.ds-footer-link:hover .ds-footer-letter,.ds-footer-link:focus-visible .ds-footer-letter{transform:none}.ds-footer-link .ds-footer-copy{display:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Verdant, translated for SOLEVA",
+    "overview": "The user selected Verdant's visual and motion language for the homepage below SOLEVA's existing cinematic shoe hero. Warm paper, oversized Inter typography, olive accents, circular shoe photographs and translucent rounded cards give the replacement sections their character. Content stays Vietnamese and uses SOLEVA's existing shoe imagery and demonstration catalogue.\n\nThis system has two explicit scopes. Verdant content tokens apply inside `.soleva-verdant` below the homepage hero. The shared floating glass navbar applies through `.site-header.store-glass-header` on every storefront route, including products, cart, checkout and account. This continuous capsule replaces the former separate homepage islands at the user's request. The retained `CinematicIntro`, carousel hook, slides and media keep their existing Manrope typography and GSAP motion. Other storefront content and the admin navigation retain their existing systems. React, Vite, TypeScript, React Router and Tailwind CSS remain the application stack; Next.js is excluded by the user's instruction.\n\nLatest navbar refinement: neutral white-gray glass with fully desaturated backdrop; black/white text and controls; centered maximum width 1280px, height 56px desktop and 52px mobile. Non-home top offsets are 84px/80px.",
+    "keyCharacteristics": [
+      "Oversized, tightly tracked headings with muted second lines.",
+      "Warm paper and olive paired with real shoe photography.",
+      "Glass cards, circular image orbits and generous rounded actions.",
+      "Slow ambient movement, staggered reveals and per-letter link rollovers.",
+      "An unchanged cinematic hero followed by six SOLEVA content sections.",
+      "One continuous frosted floating navbar shared by all storefront routes."
+    ],
+    "rules": [
+      {
+        "name": "The Two Scopes Rule",
+        "body": "Header-prefixed tokens and the shared navbar apply to every storefront route. Verdant content tokens remain scoped to the homepage, and admin navigation remains independent.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** keep Verdant content inside `.soleva-verdant` and apply the shared `.store-glass-header` navbar across every storefront route.",
+      "**Do** preserve the cinematic hero's source, carousel behavior, media, Manrope typography and GSAP motion.",
+      "**Do** keep the chosen Verdant radii, glass surfaces, circular photography, italic statement emphasis and slow motion grammar.",
+      "**Do** use existing local shoe assets, Vietnamese content and actual demonstration catalogue data.",
+      "**Do** retain keyboard labels, visible focus, reduced-motion behavior and mobile layouts.",
+      "**Do** build homepage additions in the existing React and Tailwind stack."
+    ],
+    "donts": [
+      "**Don't** extend homepage content tokens into shopping, checkout, account or admin content; only the shared navbar spans storefront routes.",
+      "**Don't** replace the retained hero or introduce Next.js.",
+      "**Don't** carry Verdant's AI/nature content or fabricated customer proof into SOLEVA.",
+      "**Don't** add a second shared store footer below the homepage's glass footer.",
+      "**Don't** turn decorative horizontal movement into page-level horizontal overflow."
+    ]
+  }
+}

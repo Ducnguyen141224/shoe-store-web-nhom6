@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Footer } from "@/components/store/footer";
@@ -22,14 +22,15 @@ const OrdersAdminPage = lazy(() => import("@/pages/admin/OrdersAdminPage"));
 const ProductsAdminPage = lazy(() => import("@/pages/admin/ProductsAdminPage"));
 
 function StoreLayout() {
+  const isHome = useLocation().pathname === "/";
   return (
-    <div className="site-shell">
+    <div className={isHome ? "site-shell soleva-landing-shell" : "site-shell"}>
       <NavigationScroll />
       <Header />
       <main id="main-content">
         <Outlet />
       </main>
-      <Footer />
+      {!isHome && <Footer />}
     </div>
   );
 }
