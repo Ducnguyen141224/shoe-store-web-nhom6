@@ -1,12 +1,49 @@
 # Khung backend SOLEVA
 
-Project Java Maven dùng Java 21, package gốc `iuh.fit.soleva`.
+Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.soleva`.
 
 - Group ID: `iuh.fit`.
 - Artifact ID: `soleva-backend`.
 - Version: `0.0.1-SNAPSHOT`.
 
-Hiện chỉ có `pom.xml`, cấu trúc package và các file `.gitkeep` để Git lưu thư mục trống. Chưa có file Java, class khởi động, API, cấu hình database, Spring Boot dependency hoặc Maven Wrapper. Backend chưa thể chạy như một ứng dụng web.
+Đã khai báo dependencies Spring Boot trong `pom.xml`, cấu trúc package và các file `.gitkeep` để Git lưu thư mục trống. Chưa có file Java, class khởi động, API, cấu hình kết nối database, migration hoặc Maven Wrapper. Backend chưa thể chạy như một ứng dụng web.
+
+## Dependencies
+
+Spring Boot parent quản lý phiên bản Spring, Hibernate, JDBC, Flyway, Lombok, Testcontainers và các plugin Maven để các thành viên dùng chung một bộ phiên bản. Những thư viện ngoài BOM được ghim phiên bản trong `properties`; không dùng `LATEST`, khoảng phiên bản hoặc dependency snapshot.
+
+Riêng `commons-lang3.version` được ghi đè thành 3.21.0 vì BOM đang chọn bản 3.17.0 cho dependency gián tiếp; bản mới đã bao gồm các sửa lỗi sau đó của Apache, theo [release notes Commons Lang](https://commons.apache.org/proper/commons-lang/changes.html). Không thêm một dependency trực tiếp chỉ để đổi phiên bản này.
+
+| Nhóm | Dependencies | Mục đích |
+|---|---|---|
+| API | `spring-boot-starter-web`, `spring-boot-starter-validation` | Spring MVC REST, JSON, upload multipart và kiểm tra request |
+| Bảo mật | `spring-boot-starter-security`, `spring-boot-starter-oauth2-client` | Session, phân quyền, CSRF và nền tảng đăng nhập OAuth2/OIDC |
+| Dữ liệu | `spring-boot-starter-data-jpa`, `mssql-jdbc` (runtime) | Repository JPA, Hibernate, transaction và SQL Server |
+| Migration | `flyway-core`, `flyway-sqlserver` (runtime) | Quản lý lịch sử schema SQL Server |
+| Email | `spring-boot-starter-mail` | SMTP cho đăng ký, đơn hàng và đặt lại mật khẩu |
+| Theo dõi | `spring-boot-starter-actuator` | Health check và thông tin vận hành |
+| Tài liệu API | `springdoc-openapi-starter-webmvc-ui` 2.8.17 | OpenAPI và Swagger UI tương thích Boot 3.5 |
+| Mapping | MapStruct 1.6.3, Lombok (optional) | Mapping DTO và giảm mã lặp; compiler có processor và binding 0.2.0 cho hai thư viện |
+| Xuất dữ liệu | Commons CSV 1.14.1, PDFBox 3.0.8 | Xuất danh sách CSV và phiếu đơn hàng PDF |
+| QR | ZXing `core` và `javase` 3.5.4 | Mã hóa nội dung QR và xuất ảnh |
+| Kiểm thử (test scope) | Boot Test, Security Test, Boot Testcontainers, Testcontainers JUnit Jupiter và SQL Server | JUnit, Mockito, AssertJ, MockMvc, kiểm thử quyền và tích hợp database |
+
+JSON, logging, BCrypt, JDBC pool và upload đã có qua các starter; không cần thêm thư viện trùng chức năng. Giỏ dùng HttpSession của servlet container, không cần JWT, Redis hoặc Spring Session. Xuất danh sách theo kế hoạch hiện dùng CSV nên chưa thêm thư viện Excel. Upload lưu file dùng Java NIO; gọi dịch vụ ngoài có thể dùng Spring RestClient đã có trong Web starter.
+
+Dependencies chỉ cung cấp công cụ: OAuth cần đăng ký app/callback và kiểm tra riêng từng nhà cung cấp; ZXing tạo ảnh QR, không tự xác nhận thanh toán hay bảo đảm payload VietQR hợp lệ. PDF tiếng Việt cần nhúng font Unicode có quyền sử dụng. Cấu hình Security/CSRF/CORS, giới hạn upload, bảo vệ Actuator/Swagger và chống CSV formula injection phải được hiện thực ở bước viết mã.
+
+## Kiểm tra Maven
+
+Yêu cầu JDK 21 và Maven 3.6.3 trở lên. Trong `backend/` chạy:
+
+```bash
+mvn verify
+mvn dependency:tree
+```
+
+Khung chưa có source/test nên `verify` kiểm tra cấu hình, giải quyết dependencies và đóng gói JAR thường; không chứng minh API, Security hoặc database đã hoạt động. Testcontainers chỉ cần Docker khi chạy test thực sự tạo container; bước này không khởi chạy SQL Server hay chấp nhận EULA thay nhóm.
+
+Plugin Spring Boot đã được khai báo nhưng `spring-boot.repackage.skip=true` tạm bỏ đóng gói executable JAR vì chưa có main class. Khi thêm class `@SpringBootApplication`, bỏ property này, bổ sung cấu hình môi trường/migration rồi dùng `mvn spring-boot:run` hoặc chạy executable JAR. Không dùng `java -jar` với JAR khung hiện tại.
 
 ## Mở bằng IntelliJ IDEA
 
@@ -64,4 +101,6 @@ Luồng dự kiến: React -> REST controller -> service -> repository -> SQL Se
 
 `core.repository` là tầng truy cập dữ liệu duy nhất cho JPA; không tạo thêm `infrastructure.persistence` để lặp lại CRUD. Spring Boot quản lý DataSource/EntityManager khi hiện thực, không cần lớp tự mở kết nối hoặc `persistence.xml` cho khung này. Giỏ Session dùng `core.model`, không có repository JPA hay bảng cart. Các thư mục `gui`, `demo`, `util` sẽ chỉ được xem xét khi có nhu cầu phù hợp với ứng dụng.
 
-Cấu trúc source/resources tuân theo [quy ước Maven](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html). Khi có Maven, chạy `mvn validate` trong thư mục `backend/` để kiểm tra cấu hình project. Spring Boot và các thư viện nghiệp vụ sẽ được bổ sung khi bắt đầu hiện thực theo `../BACKEND_PLAN.md`.
+Cấu trúc source/resources tuân theo [quy ước Maven](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html). Việc hiện thực tiếp theo theo `../BACKEND_PLAN.md`.
+
+Nguồn đối chiếu phiên bản: [Spring Boot 3.5 và Java](https://docs.spring.io/spring-boot/3.5/system-requirements.html), [springdoc v2 và bảng tương thích](https://springdoc.org/v2/), [module Flyway SQL Server](https://documentation.red-gate.com/flyway/reference/database-driver-reference/sql-server-database), [MapStruct và Lombok](https://mapstruct.org/documentation/stable/reference/html/), [PDFBox](https://pdfbox.apache.org/download.html). Các artifact đã được đối chiếu trên Maven Central trước khi ghim phiên bản.

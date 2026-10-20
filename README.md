@@ -3,7 +3,7 @@
 Website thương mại điện tử bán giày được tổ chức thành hai thư mục ứng dụng trong cùng repository Git:
 
 - `frontend/`: giao diện React, Vite và TypeScript hiện có.
-- `backend/`: khung project Java Maven cho máy chủ, Java 21, package gốc `iuh.fit.soleva`; hiện chỉ có cấu hình Maven và package trống.
+- `backend/`: khung Java Maven, Java 21, package gốc `iuh.fit.soleva`; đã khai báo dependencies Spring Boot 3.5.16 và các package theo tầng, chưa có mã Java.
 
 ## Chạy frontend
 
@@ -66,11 +66,11 @@ Các tuyến đường được khai báo tập trung trong `frontend/src/App.ts
 
 ## Kết nối hệ thống máy chủ sau này
 
-Backend đã có khung Java Maven nhưng chưa có class Java, API, database hoặc cấu hình Spring Boot. Có thể mở `backend/pom.xml` trong IDE với JDK 21. Chi tiết cấu trúc nằm trong `backend/README.md`; kế hoạch triển khai nằm trong `BACKEND_PLAN.md`.
+Backend đã có khung Java Maven và dependencies Spring Boot, Security, JPA, SQL Server, Flyway, Mail, OAuth2, OpenAPI, mapping, CSV/PDF/QR và kiểm thử. Chưa có class Java, API hoặc cấu hình kết nối database. Có thể mở `backend/pom.xml` trong IDE với JDK 21 và Reload Maven. Chi tiết dependencies và kiểm tra `mvn verify` nằm trong `backend/README.md`; kế hoạch triển khai nằm trong `BACKEND_PLAN.md`.
 
 Backend tổ chức theo tầng `core`, `infrastructure`, `presentation`, gần mẫu học trên lớp. Các thành viên vẫn phụ trách chức năng riêng, nhưng đặt lớp vào package tầng dùng chung. React đảm nhiệm giao diện phía client; backend sẽ cung cấp Spring MVC REST API trả JSON. Chi tiết nhiệm vụ nằm trong `PHAN_CONG_NHOM_6.md` và bản Word cùng tên.
 
-Khi bắt đầu hiện thực, bổ sung Spring Boot vào project Maven trong `backend/` để cung cấp API REST. Khi tích hợp frontend, tạo `frontend/src/services` cho các hàm gọi API và dùng biến môi trường `VITE_API_URL` thay vì viết cứng URL. Ví dụ cấu hình trong `frontend/.env.local` khi backend đã sẵn sàng:
+Khi bắt đầu hiện thực, thêm class khởi động Spring Boot, cấu hình môi trường và migration trong `backend/` để cung cấp API REST; bỏ `spring-boot.repackage.skip` khi đã có main class. Khi tích hợp frontend, tạo `frontend/src/services` cho các hàm gọi API và dùng biến môi trường `VITE_API_URL` thay vì viết cứng URL. Ví dụ cấu hình trong `frontend/.env.local` khi backend đã sẵn sàng:
 
 ```env
 VITE_API_URL=http://localhost:8080/api/v1

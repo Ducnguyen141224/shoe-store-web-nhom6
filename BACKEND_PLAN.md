@@ -2,6 +2,8 @@
 
 Ngày khảo sát: 14/10/2026. Cập nhật cấu trúc: 15/10/2026. Trạng thái: khung Java Maven và package theo tầng `core`, `infrastructure`, `presentation`; chưa hiện thực backend.
 
+Cập nhật dependencies 20/10/2026: `backend/pom.xml` dùng Spring Boot 3.5.16, Java 21; đã thêm thư viện API, bảo mật, OAuth2, JPA/SQL Server, Flyway, email, Actuator, OpenAPI, mapping, CSV/PDF/QR và kiểm thử. Chưa thêm class Java, migration hay kết nối database; các mục hiện trạng khảo sát bên dưới ghi nhận thời điểm khảo sát ban đầu. Danh mục và cách kiểm tra hiện tại nằm trong `backend/README.md`.
+
 Mục tiêu đã được người dùng xác nhận: hoàn chỉnh các chức năng trên giao diện hiện tại, kể cả phần mở rộng, đồng thời đáp ứng yêu cầu bài tập lớn. Các quyết định có chữ “đề xuất” bên dưới là phương án thiết kế, chưa phải nghiệp vụ đã được người dùng phê duyệt. Chưa tạo Java, SQL migration, cấu hình kết nối hay sửa mã frontend trong đợt khảo sát này.
 
 ## 1. Căn cứ và hiện trạng
@@ -72,7 +74,7 @@ Tách giai đoạn là để kiểm chứng từng luồng; không coi các ch�
 
 ## 3. Kiến trúc đề xuất
 
-Một ứng dụng Spring Boot tổ chức theo tầng, một SQL Server và frontend React độc lập. Repository gồm `frontend/` và `backend/`; khung Java Maven trong `backend/` sẽ được bổ sung Spring Boot ở giai đoạn triển khai. Package gốc `iuh.fit.soleva` có ba nhóm `core`, `infrastructure`, `presentation`, theo hướng gần mẫu học trên lớp đã được người dùng chọn. Những chức năng như tài khoản, catalog, giỏ, đơn, thanh toán là nhóm nghiệp vụ để phân công, không phải package cấp gốc riêng.
+Một ứng dụng Spring Boot tổ chức theo tầng, một SQL Server và frontend React độc lập. Repository gồm `frontend/` và `backend/`; khung Java Maven trong `backend/` đã có dependencies Spring Boot, sẽ bổ sung class khởi động và nghiệp vụ ở giai đoạn triển khai. Package gốc `iuh.fit.soleva` có ba nhóm `core`, `infrastructure`, `presentation`, theo hướng gần mẫu học trên lớp đã được người dùng chọn. Những chức năng như tài khoản, catalog, giỏ, đơn, thanh toán là nhóm nghiệp vụ để phân công, không phải package cấp gốc riêng.
 
 `core` chứa entity/DTO/model và các tầng service/repository. `infrastructure` chứa config/security/mail/storage/mapper. `presentation` chứa REST controller và xử lý lỗi HTTP. Controller gọi service; service xử lý quy tắc và transaction, gọi repository và các dịch vụ kỹ thuật cần thiết. `core.repository` dùng Spring Data JPA, không có tầng persistence thứ hai lặp CRUD. Giỏ Session nằm trong `core.model`, không tạo bảng hoặc repository cho giỏ.
 
@@ -116,10 +118,10 @@ Không cần microservices, Kafka, Elasticsearch hay Redis cho quy mô bài tậ
 ### Nền tảng kỹ thuật
 
 - Đề xuất Java 21 và Maven Wrapper. Máy khảo sát có Java 21.0.4; cần xác nhận javac/JAVA_HOME và cập nhật bản vá JDK khi triển khai. Chưa tìm thấy mvn hoặc docker trong PATH ở lần kiểm tra này; Maven Wrapper giúp không phụ thuộc Maven cài toàn máy.
-- Spring Boot bản GA tương thích Java 21; chốt và ghim số phiên bản cụ thể ở giai đoạn khởi tạo sau khi đối chiếu yêu cầu giảng viên, JDBC, thư viện OpenAPI và migration. Không dùng snapshot hay latest động.
+- Đã chốt Spring Boot 3.5.16 tương thích Java 21; parent quản lý các thư viện nền tảng, springdoc 2.8.17 theo bảng tương thích Boot 3.5. Không dùng dependency snapshot hay latest động. Plugin repackage tạm bỏ qua đến khi có main class.
 - Spring Web MVC, Security, Data JPA, Validation, Mail, Microsoft JDBC Driver; test bằng Spring Boot Test/Security Test và SQL Server riêng.
-- Flyway cho migration có thứ tự; xác minh module hỗ trợ SQL Server theo phiên bản được chọn. JPA validate schema, không dùng auto-update để thay lịch sử migration.
-- OpenAPI là hợp đồng API; chỉ chọn thư viện sinh Swagger tương thích phiên bản Boot đã chốt.
+- Đã thêm `flyway-core` và `flyway-sqlserver` theo BOM để hỗ trợ migration SQL Server; chưa có migration. Khi hiện thực cấu hình JPA validate schema, không dùng auto-update để thay lịch sử migration.
+- OpenAPI là hợp đồng API; đã thêm springdoc WebMVC UI để sinh Swagger sau khi có controller. Testcontainers SQL Server nằm ở test scope, chỉ dùng khi có Docker; không thêm H2 thay thế SQL Server.
 - Đã thấy sqlcmd và các dịch vụ SQL Server trên máy, nhưng chưa kết nối hay xác nhận database, instance, port, credential hoặc quyền của tài khoản ứng dụng.
 
 Tài liệu chính thức đã đối chiếu: [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html), [Microsoft JDBC compatibility](https://learn.microsoft.com/en-us/sql/connect/jdbc/system-requirements-for-the-jdbc-driver), [Flyway SQL Server](https://documentation.red-gate.com/flyway/reference/database-driver-reference/sql-server-database). Đây là nguồn để khóa dependency ở bước triển khai, không phải yêu cầu tự động nâng tất cả công nghệ.
@@ -475,7 +477,7 @@ Dataset dev tối thiểu: các vai trò, danh mục, màu/size, sản phẩm dr
 
 | Quyết định | Phương án đề xuất | Thời điểm cần |
 |---|---|---|
-| Java/Boot cụ thể | Java 21, Boot GA tương thích, ghim dependency | Trước giai đoạn 1 |
+| Java/Boot cụ thể | Đã chốt Java 21, Boot 3.5.16 và dependencies trong pom.xml | Đã cấu hình 20/10/2026; chưa hiện thực ứng dụng |
 | SQL Server | Database riêng cho SOLEVA và DB test riêng; xác nhận instance/port/account | Trước migration |
 | Trừ tồn | Trừ ngay tạo đơn, hoàn khi hủy, QR có timeout | Trước giai đoạn 4–5 |
 | Chính sách sửa đơn | Trước giao hàng và chưa PAID; giữ unitPrice, tính lại coupon/ship snapshot | Trước giai đoạn 5–6 |
