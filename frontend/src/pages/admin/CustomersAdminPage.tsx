@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { DataTable } from "@/components/admin/data-table";
+import { AdminSelect } from "@/components/admin/admin-select";
 import { Button } from "@/components/ui/button";
 
 type Customer = { 
@@ -166,7 +167,7 @@ export default function CustomersPage() {
   ];
 
   return (
-    <>
+    <div className="admin-management-page admin-customers-page">
       {toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-lg shadow-xl flex items-center gap-2 text-sm animate-in fade-in slide-in-from-bottom-5">
           <CheckCircle2 size={16} className="text-emerald-400" />
@@ -175,10 +176,6 @@ export default function CustomersPage() {
       )}
 
       <header className="admin-page-head flex-col gap-4 sm:flex-row">
-        <div>
-          <h1>Quản lý khách hàng</h1>
-          <p>Hồ sơ người dùng, phân nhóm và lịch sử tương tác dịch vụ.</p>
-        </div>
         <div className="flex max-w-full flex-wrap gap-2">
           <Button variant="outline" onClick={() => showToast("Đã xuất danh sách khách hàng thành công!")} className="gap-2 text-xs font-bold h-10">
             <Download size={15} /> Xuất CSV
@@ -214,7 +211,7 @@ export default function CustomersPage() {
       </div>
 
       <section className="admin-section">
-        <div className="admin-toolbar flex flex-wrap gap-3">
+        <div className="admin-toolbar admin-customer-filters">
           <label className="admin-filter-search flex-1 min-w-[240px]">
             <Search size={17} aria-hidden="true" />
             <span className="sr-only">Tìm khách hàng</span>
@@ -225,18 +222,12 @@ export default function CustomersPage() {
               placeholder="Tìm tên, email hoặc số điện thoại..." 
             />
           </label>
-          <select 
+          <AdminSelect
             aria-label="Lọc trạng thái khách hàng"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 border border-gray-200 rounded px-3 text-sm"
-          >
-            <option>Tất cả trạng thái</option>
-            <option>Mới</option>
-            <option>Hoạt động</option>
-            <option>VIP</option>
-            <option>Tạm khóa</option>
-          </select>
+            onValueChange={setStatusFilter}
+            options={["Tất cả trạng thái", "Mới", "Hoạt động", "VIP", "Tạm khóa"]}
+          />
         </div>
 
         <DataTable 
@@ -427,19 +418,19 @@ export default function CustomersPage() {
               </div>
               <div className="field">
                 <label htmlFor="customer-city">Tỉnh / Thành phố</label>
-                <select id="customer-city" defaultValue="sg">
-                  <option value="sg">TP. Hồ Chí Minh</option>
-                  <option value="hn">Hà Nội</option>
-                  <option value="dn">Đà Nẵng</option>
-                </select>
+                <AdminSelect id="customer-city" defaultValue="sg" options={[
+                  { value: "sg", label: "TP. Hồ Chí Minh" },
+                  { value: "hn", label: "Hà Nội" },
+                  { value: "dn", label: "Đà Nẵng" },
+                ]} />
               </div>
               <div className="field">
                 <label htmlFor="customer-district">Quận / Huyện</label>
-                <select id="customer-district" defaultValue="gv">
-                  <option value="gv">Gò Vấp</option>
-                  <option value="1">Quận 1</option>
-                  <option value="3">Quận 3</option>
-                </select>
+                <AdminSelect id="customer-district" defaultValue="gv" options={[
+                  { value: "gv", label: "Gò Vấp" },
+                  { value: "1", label: "Quận 1" },
+                  { value: "3", label: "Quận 3" },
+                ]} />
               </div>
             </div>
           </fieldset>
@@ -449,15 +440,12 @@ export default function CustomersPage() {
             <div className="admin-form-grid">
               <div className="field">
                 <label htmlFor="customer-group">Nhóm / Phân hạng</label>
-                <select 
+                <AdminSelect
                   id="customer-group"
                   value={formGroup}
-                  onChange={(e) => setFormGroup(e.target.value as "Mới" | "Hoạt động" | "VIP")}
-                >
-                  <option value="Mới">Mới</option>
-                  <option value="Hoạt động">Hoạt động</option>
-                  <option value="VIP">VIP</option>
-                </select>
+                  onValueChange={value => setFormGroup(value as "Mới" | "Hoạt động" | "VIP")}
+                  options={["Mới", "Hoạt động", "VIP"]}
+                />
               </div>
               <div className="field">
                 <label className="remember-row mt-6 flex items-center gap-2 text-sm font-medium">
@@ -485,6 +473,6 @@ export default function CustomersPage() {
           </div>
         </form>
       </section>
-    </>
+    </div>
   );
 }

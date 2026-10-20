@@ -14,6 +14,7 @@ import {
 import { useMemo, useRef, useState } from "react";
 
 import { DataTable } from "@/components/admin/data-table";
+import { AdminSelect } from "@/components/admin/admin-select";
 import { ProductVariantBuilder } from "@/components/admin/product-variant-builder";
 import { ProductMedia } from "@/components/store/product-media";
 import { Button } from "@/components/ui/button";
@@ -22,14 +23,18 @@ import type { Product } from "@/types/product";
 
 export default function AdminProductsPage() {
   const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("Tất cả danh mục");
+  const [statusFilter, setStatusFilter] = useState("Tất cả trạng thái");
   const [productCode, setProductCode] = useState("");
   const productNameRef = useRef<HTMLInputElement>(null);
   const rows = useMemo(
     () =>
       products.filter((product) =>
-        product.name.toLocaleLowerCase("vi").includes(query.toLocaleLowerCase("vi")),
+        product.name.toLocaleLowerCase("vi").includes(query.toLocaleLowerCase("vi")) &&
+        (categoryFilter === "Tất cả danh mục" || product.category === categoryFilter) &&
+        (statusFilter === "Tất cả trạng thái" || (product.stock > 0 ? "Đang bán" : "Hết hàng") === statusFilter),
       ),
-    [query],
+    [query, categoryFilter, statusFilter],
   );
 
   const activeProducts = products.filter((product) => product.stock > 0).length;
@@ -82,13 +87,13 @@ export default function AdminProductsPage() {
       label: "Thao tác",
       render: (row: Product) => (
         <div className="row-actions">
-          <button aria-label={`Xem ${row.name}`}>
+          <button aria-label={`Xem ${row.name}`} title={`Xem ${row.name}`}>
             <Eye size={16} aria-hidden="true" />
           </button>
-          <button aria-label={`Sửa ${row.name}`}>
+          <button aria-label={`Sửa ${row.name}`} title={`Sửa ${row.name}`}>
             <Pencil size={16} aria-hidden="true" />
           </button>
-          <button aria-label={`Xóa ${row.name}`} className="danger-action">
+          <button aria-label={`Xóa ${row.name}`} title={`Xóa ${row.name}`} className="danger-action">
             <Trash2 size={16} aria-hidden="true" />
           </button>
         </div>
@@ -100,10 +105,6 @@ export default function AdminProductsPage() {
     <Dialog.Root>
       <div className="admin-management-page admin-products-page">
         <header className="admin-page-head admin-management-head">
-          <div>
-            <h1>Quản lý sản phẩm</h1>
-            <p>Theo dõi danh mục, giá bán và tồn kho trong cùng một không gian làm việc.</p>
-          </div>
           <Dialog.Trigger asChild>
             <button className="admin-primary-action">
               <Plus size={17} aria-hidden="true" />
@@ -147,30 +148,23 @@ export default function AdminProductsPage() {
                 />
               </span>
             </label>
-            <label className="admin-control">
+            <div className="admin-control">
               <span>Danh mục</span>
-              <select aria-label="Lọc danh mục">
-                <option>Tất cả danh mục</option>
-                <option>Giày chạy bộ</option>
-                <option>Giày thể thao</option>
-                <option>Giày thời trang</option>
-              </select>
-            </label>
-            <label className="admin-control">
+              <AdminSelect aria-label="Lọc danh mục" value={categoryFilter} onValueChange={setCategoryFilter}
+                options={["Tất cả danh mục", "Giày chạy bộ", "Giày thể thao", "Giày thời trang"]} />
+            </div>
+            <div className="admin-control">
               <span>Trạng thái</span>
-              <select aria-label="Lọc trạng thái">
-                <option>Tất cả trạng thái</option>
-                <option>Đang bán</option>
-                <option>Hết hàng</option>
-              </select>
-            </label>
+              <AdminSelect aria-label="Lọc trạng thái" value={statusFilter} onValueChange={setStatusFilter}
+                options={["Tất cả trạng thái", "Đang bán", "Hết hàng"]} />
+            </div>
           </div>
 
           <DataTable rows={rows} columns={columns} getKey={(row) => row.id} />
           {rows.length === 0 && (
             <div className="admin-empty">
               <p>Không có sản phẩm phù hợp.</p>
-              <button onClick={() => setQuery("")}>Xóa từ khóa</button>
+              <button onClick={() => { setQuery(""); setCategoryFilter("Tất cả danh mục"); setStatusFilter("Tất cả trạng thái"); }}>Xóa bộ lọc</button>
             </div>
           )}
         </section>
@@ -220,19 +214,11 @@ export default function AdminProductsPage() {
                     </div>
                     <div className="field">
                       <label htmlFor="product-category">Danh mục</label>
-                      <select id="product-category">
-                        <option>Giày chạy bộ</option>
-                        <option>Giày thể thao</option>
-                        <option>Giày thời trang</option>
-                      </select>
+                      <AdminSelect id="product-category" options={["Giày chạy bộ", "Giày thể thao", "Giày thời trang"]} />
                     </div>
                     <div className="field">
                       <label htmlFor="product-status">Trạng thái</label>
-                      <select id="product-status">
-                        <option>Đang bán</option>
-                        <option>Bản nháp</option>
-                        <option>Ngừng bán</option>
-                      </select>
+                      <AdminSelect id="product-status" options={["Đang bán", "Bản nháp", "Ngừng bán"]} />
                     </div>
                     <div className="field admin-span">
                       <label htmlFor="product-description">Mô tả</label>

@@ -1,6 +1,7 @@
 import { Eye, Search, Clock3, Truck, Download, ChevronUp, PackageCheck, WalletCards } from "lucide-react";
 import { useState, useMemo } from "react";
 import { DataTable } from "@/components/admin/data-table";
+import { AdminSelect } from "@/components/admin/admin-select";
 import { formatPrice, orders } from "@/data/products";
 import type { DemoOrder } from "@/types/product";
 import { ProductMedia } from "@/components/store/product-media";
@@ -46,19 +47,13 @@ export default function AdminOrdersPage() {
     { key: "items", label: "Sản phẩm", render: (row: DemoOrder) => `${row.items} món` }, 
     { key: "total", label: "Tổng tiền", render: (row: DemoOrder) => <span className="price">{formatPrice(row.total)}</span> }, 
     { key: "status", label: "Trạng thái", render: (row: DemoOrder) => (
-      <select 
+      <AdminSelect
         className={`order-status-select ${statusClass[row.status]}`} 
         value={row.status}
-        onChange={event => setOrderList(current => current.map(order => order.code === row.code ? { ...order, status: event.target.value as DemoOrder["status"] } : order))}
+        onValueChange={value => setOrderList(current => current.map(order => order.code === row.code ? { ...order, status: value as DemoOrder["status"] } : order))}
         aria-label={`Cập nhật trạng thái đơn ${row.code}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <option>Chờ xác nhận</option>
-        <option>Đã xác nhận</option>
-        <option>Đang giao hàng</option>
-        <option>Hoàn thành</option>
-        <option>Đã hủy</option>
-      </select>
+        options={["Chờ xác nhận", "Đã xác nhận", "Đang giao hàng", "Hoàn thành", "Đã hủy"]}
+      />
     )}, 
     { key: "actions", label: "Chi tiết", render: (row: DemoOrder) => (
       <div className="row-actions">
@@ -80,10 +75,6 @@ export default function AdminOrdersPage() {
   return (
     <div className="admin-management-page admin-orders-page">
       <header className="admin-page-head admin-management-head">
-        <div>
-          <h1>Quản lý đơn hàng</h1>
-          <p>Theo dõi, lọc, và cập nhật trạng thái giao hàng.</p>
-        </div>
         <button type="button" className="admin-primary-action">
           <Download size={17} aria-hidden="true" /> Xuất danh sách
         </button>
@@ -112,21 +103,15 @@ export default function AdminOrdersPage() {
               <input type="search" aria-label="Tìm đơn hàng" placeholder="Mã đơn hoặc tên khách hàng" value={query} onChange={event => setQuery(event.target.value)} />
             </span>
           </label>
-          <label className="admin-control">
+          <div className="admin-control">
             <span>Trạng thái</span>
-          <select 
+          <AdminSelect
             aria-label="Lọc trạng thái đơn hàng"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option>Tất cả trạng thái</option>
-            <option>Chờ xác nhận</option>
-            <option>Đã xác nhận</option>
-            <option>Đang giao hàng</option>
-            <option>Hoàn thành</option>
-            <option>Đã hủy</option>
-          </select>
-          </label>
+            onValueChange={setStatusFilter}
+            options={["Tất cả trạng thái", "Chờ xác nhận", "Đã xác nhận", "Đang giao hàng", "Hoàn thành", "Đã hủy"]}
+          />
+          </div>
           <label className="admin-control">
             <span>Ngày đặt</span>
             <input type="date" aria-label="Lọc theo ngày" value={dateFilter} onChange={event => setDateFilter(event.target.value)} />

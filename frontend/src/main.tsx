@@ -6,6 +6,7 @@ import "@fontsource-variable/manrope";
 import { App } from "@/App";
 import { Providers } from "@/components/providers";
 import "@/index.css";
+import "@/components/admin/admin-workspace.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

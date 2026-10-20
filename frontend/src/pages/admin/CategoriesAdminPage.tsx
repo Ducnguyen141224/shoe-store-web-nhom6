@@ -42,10 +42,10 @@ export default function CategoriesPage() {
       label: "Thao tác",
       render: (row: Category) => (
         <div className="row-actions">
-          <button aria-label={`Sửa ${row.name}`}>
+          <button aria-label={`Sửa ${row.name}`} title={`Sửa ${row.name}`}>
             <Pencil size={16} aria-hidden="true" />
           </button>
-          <button aria-label={`Xóa ${row.name}`} className="danger-action">
+          <button aria-label={`Xóa ${row.name}`} title={`Xóa ${row.name}`} className="danger-action">
             <Trash2 size={16} aria-hidden="true" />
           </button>
         </div>
@@ -56,10 +56,6 @@ export default function CategoriesPage() {
   return (
     <div className="admin-management-page admin-categories-page">
       <header className="admin-page-head admin-management-head">
-        <div>
-          <h1>Danh mục</h1>
-          <p>Tổ chức cấu trúc sản phẩm và kiểm soát nội dung đang hiển thị tại cửa hàng.</p>
-        </div>
         <button className="admin-primary-action">
           <Plus size={17} aria-hidden="true" />
           Thêm danh mục
