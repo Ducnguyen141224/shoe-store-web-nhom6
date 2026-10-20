@@ -6,7 +6,7 @@ Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.
 - Artifact ID: `soleva-backend`.
 - Version: `0.0.1-SNAPSHOT`.
 
-Đã khai báo dependencies Spring Boot trong `pom.xml`, cấu trúc package và các file `.gitkeep` để Git lưu thư mục trống. Chưa có file Java, class khởi động, API, cấu hình kết nối database, migration hoặc Maven Wrapper. Backend chưa thể chạy như một ứng dụng web.
+Đã khai báo dependencies Spring Boot trong `pom.xml`, cấu trúc package và các file `.gitkeep` để Git lưu thư mục trống. Cấu hình kết nối MariaDB mẫu nằm trong `src/main/resources/application.properties`. Chưa có file Java, class khởi động, API, migration hoặc Maven Wrapper nên backend chưa thể chạy như một ứng dụng web.
 
 ## Dependencies
 
@@ -18,15 +18,15 @@ Riêng `commons-lang3.version` được ghi đè thành 3.21.0 vì BOM đang ch�
 |---|---|---|
 | API | `spring-boot-starter-web`, `spring-boot-starter-validation` | Spring MVC REST, JSON, upload multipart và kiểm tra request |
 | Bảo mật | `spring-boot-starter-security`, `spring-boot-starter-oauth2-client` | Session, phân quyền, CSRF và nền tảng đăng nhập OAuth2/OIDC |
-| Dữ liệu | `spring-boot-starter-data-jpa`, `mssql-jdbc` (runtime) | Repository JPA, Hibernate, transaction và SQL Server |
-| Migration | `flyway-core`, `flyway-sqlserver` (runtime) | Quản lý lịch sử schema SQL Server |
+| Dữ liệu | `spring-boot-starter-data-jpa`, `mariadb-java-client` (runtime) | Repository JPA, Hibernate, transaction và MariaDB |
+| Migration | `flyway-core`, `flyway-mysql` (runtime) | Quản lý lịch sử schema MariaDB |
 | Email | `spring-boot-starter-mail` | SMTP cho đăng ký, đơn hàng và đặt lại mật khẩu |
 | Theo dõi | `spring-boot-starter-actuator` | Health check và thông tin vận hành |
 | Tài liệu API | `springdoc-openapi-starter-webmvc-ui` 2.8.17 | OpenAPI và Swagger UI tương thích Boot 3.5 |
 | Mapping | MapStruct 1.6.3, Lombok (optional) | Mapping DTO và giảm mã lặp; compiler có processor và binding 0.2.0 cho hai thư viện |
 | Xuất dữ liệu | Commons CSV 1.14.1, PDFBox 3.0.8 | Xuất danh sách CSV và phiếu đơn hàng PDF |
 | QR | ZXing `core` và `javase` 3.5.4 | Mã hóa nội dung QR và xuất ảnh |
-| Kiểm thử (test scope) | Boot Test, Security Test, Boot Testcontainers, Testcontainers JUnit Jupiter và SQL Server | JUnit, Mockito, AssertJ, MockMvc, kiểm thử quyền và tích hợp database |
+| Kiểm thử (test scope) | Boot Test, Security Test, Boot Testcontainers, Testcontainers JUnit Jupiter và MariaDB | JUnit, Mockito, AssertJ, MockMvc, kiểm thử quyền và tích hợp database |
 
 JSON, logging, BCrypt, JDBC pool và upload đã có qua các starter; không cần thêm thư viện trùng chức năng. Giỏ dùng HttpSession của servlet container, không cần JWT, Redis hoặc Spring Session. Xuất danh sách theo kế hoạch hiện dùng CSV nên chưa thêm thư viện Excel. Upload lưu file dùng Java NIO; gọi dịch vụ ngoài có thể dùng Spring RestClient đã có trong Web starter.
 
@@ -41,13 +41,30 @@ mvn verify
 mvn dependency:tree
 ```
 
-Khung chưa có source/test nên `verify` kiểm tra cấu hình, giải quyết dependencies và đóng gói JAR thường; không chứng minh API, Security hoặc database đã hoạt động. Testcontainers chỉ cần Docker khi chạy test thực sự tạo container; bước này không khởi chạy SQL Server hay chấp nhận EULA thay nhóm.
+Khung chưa có source/test nên `verify` kiểm tra cấu hình, giải quyết dependencies và đóng gói JAR thường; không chứng minh API, Security hoặc database đã hoạt động. Testcontainers chỉ cần Docker khi chạy test thực sự tạo container; bước này không khởi chạy MariaDB.
 
 Plugin Spring Boot đã được khai báo nhưng `spring-boot.repackage.skip=true` tạm bỏ đóng gói executable JAR vì chưa có main class. Khi thêm class `@SpringBootApplication`, bỏ property này, bổ sung cấu hình môi trường/migration rồi dùng `mvn spring-boot:run` hoặc chạy executable JAR. Không dùng `java -jar` với JAR khung hiện tại.
 
 ## Mở bằng IntelliJ IDEA
 
 Mở `backend/pom.xml` và chọn mở dưới dạng project Maven, hoặc liên kết file này trong cửa sổ Maven của repository hiện có. Chọn Project SDK là JDK 21. Source root là `src/main/java`; test source root là `src/test/java`.
+
+## Cấu hình MariaDB
+
+`application.properties` không lưu mật khẩu hoặc địa chỉ production. Trước khi chạy backend, đặt các biến môi trường sau:
+
+| Biến | Bắt buộc | Giá trị mặc định | Ý nghĩa |
+|---|---|---|---|
+| `DB_URL` | Không khi chạy local | `jdbc:mariadb://localhost:3306/soleva` | JDBC URL đầy đủ; khi dùng MariaDB Cloud thêm tham số TLS theo thông tin nhà cung cấp, ví dụ `?sslMode=verify-full` |
+| `DB_USERNAME` | Không khi chạy local | `soleva` | Tài khoản ứng dụng có quyền tối thiểu trên schema SOLEVA |
+| `DB_PASSWORD` | Có | Không có | Mật khẩu database; không commit vào Git |
+| `DB_MAX_POOL_SIZE` | Không | `10` | Số kết nối tối đa trong HikariCP |
+| `DB_MIN_IDLE` | Không | `0` | Cho phép dịch vụ cloud thu hồi kết nối nhàn rỗi |
+| `DB_IDLE_TIMEOUT_MS` | Không | `60000` | Thời gian giữ kết nối nhàn rỗi |
+| `DB_CONNECTION_TIMEOUT_MS` | Không | `30000` | Thời gian chờ lấy kết nối |
+| `FLYWAY_ENABLED` | Không | `false` | Chỉ bật sau khi đã baseline schema MariaDB có sẵn và bổ sung migration |
+
+Schema hiện có được Hibernate kiểm tra bằng `ddl-auto=validate`; ứng dụng không tự tạo hoặc sửa bảng. Nếu import dữ liệu từ SQL Server, cần chuyển schema và câu SQL sang cú pháp MariaDB, kiểm tra kiểu Unicode `utf8mb4`, khóa ngoại, `IDENTITY`/`AUTO_INCREMENT`, hàm ngày giờ và dữ liệu trước khi bật Flyway. Dùng database riêng cho development/test, không chạy migration hoặc seed phá dữ liệu thật.
 
 ## Cấu trúc
 
@@ -85,7 +102,7 @@ Khung dùng ba nhóm package theo tầng, gần cấu trúc học trên lớp. M
 | `core.entity` | Entity JPA như User, Product, ProductVariant, Order và OrderItem |
 | `core.dto` | Request/response của tài khoản, catalog, giỏ và đơn hàng |
 | `core.model` | Model không ánh xạ database, ví dụ Cart/CartItem lưu trong HttpSession |
-| `core.repository` | Interface Spring Data JPA truy cập SQL Server |
+| `core.repository` | Interface Spring Data JPA truy cập MariaDB |
 | `core.service` | Validation nghiệp vụ, tính tiền, tồn kho, đặt hàng và transaction |
 | `infrastructure.config` | Cấu hình ứng dụng, DataSource theo môi trường, CORS và các bean dùng chung |
 | `infrastructure.security` | Spring Security, xác thực Session, CSRF và phân quyền |
@@ -97,10 +114,10 @@ Khung dùng ba nhóm package theo tầng, gần cấu trúc học trên lớp. M
 
 Nhóm vẫn phân công theo chức năng, nhưng các lớp được đặt trong package tầng chung. Ví dụ các lớp ProductController và OrderController đều thuộc `presentation.controller`, còn ProductService và OrderService thuộc `core.service`. Đây chỉ là ví dụ đặt tên để hướng dẫn; chưa tạo những lớp này.
 
-Luồng dự kiến: React -> REST controller -> service -> repository -> SQL Server. React đảm nhiệm giao diện phía client; Spring MVC REST API trả JSON. Đây là kiến trúc phân lớp với frontend riêng, không có bước Spring ViewResolver render trang React. Trong báo cáo ghi rõ “React kết hợp Spring MVC REST API, backend tổ chức theo tầng”.
+Luồng dự kiến: React -> REST controller -> service -> repository -> MariaDB. React đảm nhiệm giao diện phía client; Spring MVC REST API trả JSON. Đây là kiến trúc phân lớp với frontend riêng, không có bước Spring ViewResolver render trang React. Trong báo cáo ghi rõ “React kết hợp Spring MVC REST API, backend tổ chức theo tầng”.
 
 `core.repository` là tầng truy cập dữ liệu duy nhất cho JPA; không tạo thêm `infrastructure.persistence` để lặp lại CRUD. Spring Boot quản lý DataSource/EntityManager khi hiện thực, không cần lớp tự mở kết nối hoặc `persistence.xml` cho khung này. Giỏ Session dùng `core.model`, không có repository JPA hay bảng cart. Các thư mục `gui`, `demo`, `util` sẽ chỉ được xem xét khi có nhu cầu phù hợp với ứng dụng.
 
 Cấu trúc source/resources tuân theo [quy ước Maven](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html). Việc hiện thực tiếp theo theo `../BACKEND_PLAN.md`.
 
-Nguồn đối chiếu phiên bản: [Spring Boot 3.5 và Java](https://docs.spring.io/spring-boot/3.5/system-requirements.html), [springdoc v2 và bảng tương thích](https://springdoc.org/v2/), [module Flyway SQL Server](https://documentation.red-gate.com/flyway/reference/database-driver-reference/sql-server-database), [MapStruct và Lombok](https://mapstruct.org/documentation/stable/reference/html/), [PDFBox](https://pdfbox.apache.org/download.html). Các artifact đã được đối chiếu trên Maven Central trước khi ghim phiên bản.
+Nguồn đối chiếu phiên bản: [Spring Boot 3.5 và Java](https://docs.spring.io/spring-boot/3.5/system-requirements.html), [MariaDB Connector/J](https://mariadb.com/docs/connectors/mariadb-connector-j/about-mariadb-connector-j), [Flyway MariaDB](https://documentation.red-gate.com/flyway/reference/database-driver-reference/mariadb), [Testcontainers MariaDB](https://java.testcontainers.org/modules/databases/mariadb/), [springdoc v2 và bảng tương thích](https://springdoc.org/v2/), [MapStruct và Lombok](https://mapstruct.org/documentation/stable/reference/html/), [PDFBox](https://pdfbox.apache.org/download.html). Các phiên bản do Spring Boot BOM quản lý được giữ đồng bộ với Spring Boot 3.5.16.

@@ -2,7 +2,7 @@
 
 **Đề tài:** Website giới thiệu và bán giày dép SOLEVA. **Nhóm:** 6. **Ngày lập:** 14/10/2026. **Cập nhật cấu trúc:** 15/10/2026.
 
-Nhóm phát triển website bán giày dép SOLEVA với frontend React và backend Java Spring Boot, Maven, SQL Server. Mỗi thành viên phụ trách 8 nhóm đầu việc, gồm backend, tích hợp giao diện và kiểm thử phần mình. Nguyễn Văn Đức ưu tiên luồng mua hàng và xử lý đơn hàng. Các đầu việc dưới đây là kế hoạch thực hiện, không phải kết quả đã hoàn thành.
+Nhóm phát triển website bán giày dép SOLEVA với frontend React và backend Java Spring Boot, Maven, MariaDB. Mỗi thành viên phụ trách 8 nhóm đầu việc, gồm backend, tích hợp giao diện và kiểm thử phần mình. Nguyễn Văn Đức ưu tiên luồng mua hàng và xử lý đơn hàng. Các đầu việc dưới đây là kế hoạch thực hiện, không phải kết quả đã hoàn thành.
 
 Backend tổ chức theo tầng core, infrastructure và presentation. Các thành viên phụ trách chức năng riêng nhưng dùng chung package tầng; React đảm nhiệm giao diện client, backend cung cấp Spring MVC REST API trả JSON.
 
@@ -79,7 +79,7 @@ Backend tổ chức theo tầng core, infrastructure và presentation. Các thà
 
 | Mã | Ưu tiên | Nhiệm vụ | Kết quả và tiêu chí kiểm tra |
 | --- | --- | --- | --- |
-| A01 | P0 | Nền tảng và cấu hình chung | Bổ sung Spring Boot vào khung Maven, cấu hình môi trường SQL Server/CORS và lỗi API chuẩn. Thống nhất migration với cả nhóm; không commit mật khẩu, secret hay URL production vào component. |
+| A01 | P0 | Nền tảng và cấu hình chung | Bổ sung Spring Boot vào khung Maven, cấu hình môi trường MariaDB/CORS và lỗi API chuẩn. Thống nhất migration với cả nhóm; không commit mật khẩu, secret hay URL production vào component. |
 | A02 | P0 | Đăng ký tài khoản | Nhận họ tên, email, điện thoại, địa chỉ và mật khẩu/xác nhận. Validate server, email chuẩn hóa duy nhất, băm mật khẩu; đăng ký chỉ tạo CUSTOMER và ghi yêu cầu email. |
 | A03 | P0 | Đăng nhập đăng xuất Session | Xác thực bằng Spring Security, me endpoint, cookie và CSRF đúng. Login đổi session ID nhưng giữ giỏ; logout/hết phiên dọn cache cá nhân và lấy token phù hợp. |
 | A04 | P0 | Phân quyền và bảo vệ tài khoản | Guest/Customer không truy cập API Admin; ADMIN được mua hàng. Khóa tài khoản phải ảnh hưởng phiên cũ; frontend guard hỗ trợ điều hướng nhưng server vẫn kiểm tra quyền. |
@@ -100,7 +100,7 @@ Backend tổ chức theo tầng core, infrastructure và presentation. Các thà
 
 | Mã | Ưu tiên | Nhiệm vụ | Kết quả và tiêu chí kiểm tra |
 | --- | --- | --- | --- |
-| M01 | P0 | Giỏ hàng trong HttpSession | Guest và khách đăng nhập dùng giỏ Session phía server, không tạo bảng cart trong SQL Server. Reload giữ giỏ khi phiên còn hạn; hai trình duyệt có giỏ độc lập. |
+| M01 | P0 | Giỏ hàng trong HttpSession | Guest và khách đăng nhập dùng giỏ Session phía server, không tạo bảng cart trong MariaDB. Reload giữ giỏ khi phiên còn hạn; hai trình duyệt có giỏ độc lập. |
 | M02 | P0 | Thêm sửa xóa mặt hàng | Dòng giỏ nhận diện bằng variantId; tăng số lượng đúng, đặt quantity nguyên dương và xóa dòng. Kiểm tra cartVersion để tránh hai tab ghi đè; API trả giỏ mới sau mutation. |
 | M03 | P0 | Kiểm tra khả dụng trong giỏ | Đọc lại trạng thái sản phẩm/variant và tồn khi sửa giỏ. Hết hàng, ngừng bán hoặc đã xóa phải có thông báo rõ; client không được tự gửi giá/tổng có hiệu lực. |
 | M04 | P0 | Tổng tiền và trải nghiệm checkout | Giỏ gọi pricing chung của Đức để hiển thị cùng subtotal/discount/ship/total với checkout. Đăng nhập giữ giỏ Guest; xử lý hết Session và lỗi mạng không báo đặt hàng thành công giả. |
@@ -126,11 +126,11 @@ Backend tổ chức theo tầng core, infrastructure và presentation. Các thà
 | T03 | P0 | Thanh toán COD | Tách paymentMethod/paymentStatus khỏi orderStatus. Ghi nhận COD chưa thu tiền và xác nhận thu tiền theo quyền; tổng và phương thức hiển thị đúng trên đơn/phiếu PDF. |
 | T04 | P1 | Chuyển khoản QR và đối soát | QR/hướng dẫn lấy số tiền, tài khoản nhận và mã tham chiếu từ server. Admin xác nhận theo giao dịch thực; khách bấm đã chuyển không tự PAID; xử lý timeout/đến muộn phối hợp Đức. |
 | T05 | P1 | Hoàn tiền và lịch sử thanh toán | Đơn đã trả tiền bị hủy tạo REFUND_PENDING và ghi bằng chứng hoàn tiền. Chống xác nhận trùng/sai số tiền; chuyển khoản đến sau hủy được ghi nhận để xử lý, không tự hồi sinh đơn. |
-| T06 | P1 | Dashboard và báo cáo | KPI, doanh thu ngày, top sản phẩm và đơn gần đây lấy từ SQL Server. Thống nhất doanh thu theo đơn hoàn thành/đã trả và hoàn tiền; lọc thời gian cùng múi giờ, không dùng số minh họa. |
+| T06 | P1 | Dashboard và báo cáo | KPI, doanh thu ngày, top sản phẩm và đơn gần đây lấy từ MariaDB. Thống nhất doanh thu theo đơn hoàn thành/đã trả và hoàn tiền; lọc thời gian cùng múi giờ, không dùng số minh họa. |
 | T07 | P1 | Xuất dữ liệu và PDF đơn hàng | CSV khách hàng/đơn theo bộ lọc và quyền; giữ tiếng Việt, xử lý CSV formula injection. PDF dùng snapshot và font Unicode, thể hiện là phiếu đơn hàng của website. |
-| T08 | P0 | Tích hợp và kiểm thử kho thanh toán | Nối dashboard, payment, export và tồn vào API. Test trên SQL Server riêng: thiếu tồn, concurrent purchase, hủy lặp, payment/refund trùng, sai quyền và KPI không tính nhầm đơn hủy. |
+| T08 | P0 | Tích hợp và kiểm thử kho thanh toán | Nối dashboard, payment, export và tồn vào API. Test trên MariaDB riêng: thiếu tồn, concurrent purchase, hủy lặp, payment/refund trùng, sai quyền và KPI không tính nhầm đơn hủy. |
 
-**Bàn giao:** API/service tồn, payment và báo cáo; migration stock movement/payment/refund; thống kê SQL Server; export/PDF; test tranh chấp tồn và đối soát.
+**Bàn giao:** API/service tồn, payment và báo cáo; migration stock movement/payment/refund; thống kê MariaDB; export/PDF; test tranh chấp tồn và đối soát.
 
 **Phối hợp:** Cung cấp service tồn cho Nguyên/Đức và kết quả thanh toán cho order. Thành ghi nhận tiền/hoàn tiền; Đức điều phối trạng thái đơn và hoàn tồn để tránh hai nơi cùng xử lý một lần hủy.
 
@@ -162,12 +162,12 @@ Backend tổ chức theo tầng core, infrastructure và presentation. Các thà
 - Dùng chung một repository; nhánh theo chức năng, PR nhỏ. Người khác review trước khi merge. Không tự đổi DTO, enum hoặc tên cột chung mà chưa thống nhất.
 - Kiểm tra chéo theo vòng: Đức -> Nguyên -> Nguyễn Văn Nam -> Ông Nhựt Nam -> Thành -> Đức. Mỗi người tự test trước; người review xác minh contract và trường hợp lỗi.
 - Frontend tái dùng component hiện có, gọi API qua service/TanStack Query và VITE_API_URL; không fallback mock khi API lỗi.
-- Kiểm thử tích hợp transaction/lock/unique trên SQL Server test độc lập. Không dùng dữ liệu thật để reset schema hoặc chạy seed phá dữ liệu.
+- Kiểm thử tích hợp transaction/lock/unique trên MariaDB test độc lập. Không dùng dữ liệu thật để reset schema hoặc chạy seed phá dữ liệu.
 - Các phần phụ thuộc dịch vụ ngoài được làm sau P0/P1 ổn định: OAuth do Văn Nam phụ trách; QR tự động do Thành phụ trách, phối hợp Đức; nội dung footer do Nguyên và newsletter do Ông Nhựt Nam hoàn thiện theo phạm vi đang có.
 
 ## Checklist bàn giao cho từng thành viên
 
-- [ ] API và quy tắc nghiệp vụ hoạt động với dữ liệu SQL Server hoặc Session đúng phạm vi.
+- [ ] API và quy tắc nghiệp vụ hoạt động với dữ liệu MariaDB hoặc Session đúng phạm vi.
 - [ ] Migration/seed, kiểu DTO và hướng dẫn cấu hình đã bàn giao.
 - [ ] Giao diện tương ứng gọi API thật, có loading/empty/error/disabled.
 - [ ] Test thành công, lỗi, phân quyền và trường hợp đồng thời liên quan đã chạy.

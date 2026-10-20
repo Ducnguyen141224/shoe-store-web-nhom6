@@ -2,9 +2,9 @@
 
 Ngày khảo sát: 14/10/2026. Cập nhật cấu trúc: 15/10/2026. Trạng thái: khung Java Maven và package theo tầng `core`, `infrastructure`, `presentation`; chưa hiện thực backend.
 
-Cập nhật dependencies 20/10/2026: `backend/pom.xml` dùng Spring Boot 3.5.16, Java 21; đã thêm thư viện API, bảo mật, OAuth2, JPA/SQL Server, Flyway, email, Actuator, OpenAPI, mapping, CSV/PDF/QR và kiểm thử. Chưa thêm class Java, migration hay kết nối database; các mục hiện trạng khảo sát bên dưới ghi nhận thời điểm khảo sát ban đầu. Danh mục và cách kiểm tra hiện tại nằm trong `backend/README.md`.
+Cập nhật database 20/10/2026: `backend/pom.xml` dùng Spring Boot 3.5.16, Java 21; đã thêm thư viện API, bảo mật, OAuth2, JPA/MariaDB, Flyway, email, Actuator, OpenAPI, mapping, CSV/PDF/QR và kiểm thử. Cấu hình kết nối mẫu dùng biến môi trường trong `backend/src/main/resources/application.properties`; chưa thêm class Java hoặc migration. Danh mục và cách kiểm tra hiện tại nằm trong `backend/README.md`.
 
-Mục tiêu đã được người dùng xác nhận: hoàn chỉnh các chức năng trên giao diện hiện tại, kể cả phần mở rộng, đồng thời đáp ứng yêu cầu bài tập lớn. Các quyết định có chữ “đề xuất” bên dưới là phương án thiết kế, chưa phải nghiệp vụ đã được người dùng phê duyệt. Chưa tạo Java, SQL migration, cấu hình kết nối hay sửa mã frontend trong đợt khảo sát này.
+Mục tiêu đã được người dùng xác nhận: hoàn chỉnh các chức năng trên giao diện hiện tại, kể cả phần mở rộng, đồng thời đáp ứng yêu cầu bài tập lớn. Các quyết định có chữ “đề xuất” bên dưới là phương án thiết kế, chưa phải nghiệp vụ đã được người dùng phê duyệt. Chưa tạo Java, SQL migration hay sửa mã frontend trong đợt cập nhật database này.
 
 ## 1. Căn cứ và hiện trạng
 
@@ -18,15 +18,15 @@ Nguồn nghiệp vụ trong workspace:
 - `docs/uml/soleva-domain-model.puml`.
 - `docs/diagrams/usecases-uml/*.puml`.
 
-Tại thời điểm khảo sát ban đầu chưa thấy ứng dụng Spring Boot, pom.xml, Gradle, entity Java, SQL schema hay API contract trong workspace. Theo yêu cầu tiếp theo, đã tạo `backend/pom.xml` và các package trống; chưa có mã Java hay Spring Boot dependency. Backend ở repository khác, nếu có, cần được đối chiếu trước khi hiện thực.
+Tại thời điểm khảo sát ban đầu chưa thấy ứng dụng Spring Boot, pom.xml, Gradle, entity Java, SQL schema hay API contract trong workspace. Theo yêu cầu tiếp theo, đã tạo `backend/pom.xml`, khai báo dependencies Spring Boot/MariaDB và tạo các package trống; chưa có mã Java. Backend ở repository khác, nếu có, cần được đối chiếu trước khi hiện thực.
 
 Frontend dùng React/Vite/TypeScript và đã được chuyển vào `frontend/` theo yêu cầu ngày 14/10/2026. `backend/` có khung Java Maven, Java 21 và package gốc `iuh.fit.soleva`; các package được giữ trong Git bằng `.gitkeep`, chưa hiện thực ứng dụng Spring Boot. `QueryClientProvider` đã có; chưa có service layer gọi API, useQuery/useMutation cho nghiệp vụ. Tài liệu và sơ đồ thể hiện thiết kế dự kiến, không chứng minh chức năng backend đã chạy.
 
-Kiểm tra nền ngày 14/10/2026: `npm run typecheck` và `npm run lint` hoàn thành không báo lỗi. Đây là kiểm tra tĩnh frontend, không phải kiểm chứng backend hay chạy thử các chức năng trên trình duyệt. Hai dịch vụ MSSQLSERVER và MSSQL$MSSQLSERVER01 đang Running; SQLBrowser đang Stopped. Chưa xác minh kết nối ứng dụng tới instance nào.
+Kiểm tra nền ngày 14/10/2026: `npm run typecheck` và `npm run lint` hoàn thành không báo lỗi. Đây là kiểm tra tĩnh frontend, không phải kiểm chứng backend hay chạy thử các chức năng trên trình duyệt. Chưa xác minh kết nối tới MariaDB local hoặc MariaDB Cloud; cần chuẩn bị database development và database test riêng trước khi hiện thực.
 
 | Khu vực | Hiện trạng đọc được | Việc cần thực hiện |
 |---|---|---|
-| Sản phẩm | 12 mẫu trong frontend/src/data/products.ts, lọc/sắp xếp tại trình duyệt | Catalog trong SQL Server, phân trang và bộ lọc tại API |
+| Sản phẩm | 12 mẫu trong frontend/src/data/products.ts, lọc/sắp xếp tại trình duyệt | Catalog trong MariaDB, phân trang và bộ lọc tại API |
 | Biến thể | Product chứa colors, sizes, unavailableSizes, stock tổng; admin có bộ sinh ma trận màu–size | variantId/SKU và tồn kho riêng từng tổ hợp; dữ liệu builder phải được gửi lên server |
 | Xác thực | Route thực dùng AuthPage → NeumorphicAuth; submit chỉ chờ rồi chuyển trang | Đăng ký/đăng nhập/đăng xuất thật; bổ sung trường đăng ký theo đề tài |
 | Phân quyền | App.tsx chưa có bảo vệ route admin/tài khoản/checkout | Bảo vệ API bằng Spring Security, route guard hỗ trợ trải nghiệm |
@@ -74,20 +74,20 @@ Tách giai đoạn là để kiểm chứng từng luồng; không coi các ch�
 
 ## 3. Kiến trúc đề xuất
 
-Một ứng dụng Spring Boot tổ chức theo tầng, một SQL Server và frontend React độc lập. Repository gồm `frontend/` và `backend/`; khung Java Maven trong `backend/` đã có dependencies Spring Boot, sẽ bổ sung class khởi động và nghiệp vụ ở giai đoạn triển khai. Package gốc `iuh.fit.soleva` có ba nhóm `core`, `infrastructure`, `presentation`, theo hướng gần mẫu học trên lớp đã được người dùng chọn. Những chức năng như tài khoản, catalog, giỏ, đơn, thanh toán là nhóm nghiệp vụ để phân công, không phải package cấp gốc riêng.
+Một ứng dụng Spring Boot tổ chức theo tầng, một MariaDB và frontend React độc lập. Repository gồm `frontend/` và `backend/`; khung Java Maven trong `backend/` đã có dependencies Spring Boot, sẽ bổ sung class khởi động và nghiệp vụ ở giai đoạn triển khai. Package gốc `iuh.fit.soleva` có ba nhóm `core`, `infrastructure`, `presentation`, theo hướng gần mẫu học trên lớp đã được người dùng chọn. Những chức năng như tài khoản, catalog, giỏ, đơn, thanh toán là nhóm nghiệp vụ để phân công, không phải package cấp gốc riêng.
 
 `core` chứa entity/DTO/model và các tầng service/repository. `infrastructure` chứa config/security/mail/storage/mapper. `presentation` chứa REST controller và xử lý lỗi HTTP. Controller gọi service; service xử lý quy tắc và transaction, gọi repository và các dịch vụ kỹ thuật cần thiết. `core.repository` dùng Spring Data JPA, không có tầng persistence thứ hai lặp CRUD. Giỏ Session nằm trong `core.model`, không tạo bảng hoặc repository cho giỏ.
 
 React đảm nhiệm giao diện client; Spring MVC REST API trả JSON, không render trang React qua ViewResolver. Báo cáo mô tả chính xác “React kết hợp Spring MVC REST API, backend tổ chức theo tầng”. Khung hiện tại mới có package trống, chưa có implementation để kiểm chứng MVC. Tham khảo cây package và trách nhiệm cụ thể trong `backend/README.md`.
 
-Luồng xử lý: React → service API → Spring Security → Controller → Service có transaction → Repository/JPA → SQL Server. Controller nhận/trả DTO; không trả entity JPA trực tiếp. Quyền sở hữu dữ liệu được kiểm tra ở service. Gửi mail, lưu ảnh và thanh toán đi qua các adapter riêng.
+Luồng xử lý: React → service API → Spring Security → Controller → Service có transaction → Repository/JPA → MariaDB. Controller nhận/trả DTO; không trả entity JPA trực tiếp. Quyền sở hữu dữ liệu được kiểm tra ở service. Gửi mail, lưu ảnh và thanh toán đi qua các adapter riêng.
 
 ```mermaid
 flowchart LR
     UI[React và TanStack Query] --> API[Spring Security và REST API]
     API --> SVC[Service nghiệp vụ]
     SVC --> SESSION[Giỏ hàng HttpSession]
-    SVC --> DB[(SQL Server)]
+    SVC --> DB[(MariaDB)]
     DB --> MAIL[Worker email outbox]
     MAIL --> SMTP[SMTP]
     SVC --> FILES[Lưu ảnh]
@@ -119,12 +119,12 @@ Không cần microservices, Kafka, Elasticsearch hay Redis cho quy mô bài tậ
 
 - Đề xuất Java 21 và Maven Wrapper. Máy khảo sát có Java 21.0.4; cần xác nhận javac/JAVA_HOME và cập nhật bản vá JDK khi triển khai. Chưa tìm thấy mvn hoặc docker trong PATH ở lần kiểm tra này; Maven Wrapper giúp không phụ thuộc Maven cài toàn máy.
 - Đã chốt Spring Boot 3.5.16 tương thích Java 21; parent quản lý các thư viện nền tảng, springdoc 2.8.17 theo bảng tương thích Boot 3.5. Không dùng dependency snapshot hay latest động. Plugin repackage tạm bỏ qua đến khi có main class.
-- Spring Web MVC, Security, Data JPA, Validation, Mail, Microsoft JDBC Driver; test bằng Spring Boot Test/Security Test và SQL Server riêng.
-- Đã thêm `flyway-core` và `flyway-sqlserver` theo BOM để hỗ trợ migration SQL Server; chưa có migration. Khi hiện thực cấu hình JPA validate schema, không dùng auto-update để thay lịch sử migration.
-- OpenAPI là hợp đồng API; đã thêm springdoc WebMVC UI để sinh Swagger sau khi có controller. Testcontainers SQL Server nằm ở test scope, chỉ dùng khi có Docker; không thêm H2 thay thế SQL Server.
-- Đã thấy sqlcmd và các dịch vụ SQL Server trên máy, nhưng chưa kết nối hay xác nhận database, instance, port, credential hoặc quyền của tài khoản ứng dụng.
+- Spring Web MVC, Security, Data JPA, Validation, Mail và MariaDB Connector/J; test bằng Spring Boot Test/Security Test và MariaDB riêng.
+- Đã thêm `flyway-core` và `flyway-mysql` theo BOM để hỗ trợ migration MariaDB; chưa có migration. JPA dùng `ddl-auto=validate`, không tự cập nhật schema. Flyway mặc định tắt đến khi baseline database có sẵn.
+- OpenAPI là hợp đồng API; đã thêm springdoc WebMVC UI để sinh Swagger sau khi có controller. Testcontainers MariaDB nằm ở test scope, chỉ dùng khi có Docker; không thêm H2 thay thế MariaDB.
+- Chưa kết nối hoặc xác nhận host, port, credential, TLS và quyền của tài khoản MariaDB. Cấu hình mẫu nhận toàn bộ thông tin nhạy cảm qua biến môi trường.
 
-Tài liệu chính thức đã đối chiếu: [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html), [Microsoft JDBC compatibility](https://learn.microsoft.com/en-us/sql/connect/jdbc/system-requirements-for-the-jdbc-driver), [Flyway SQL Server](https://documentation.red-gate.com/flyway/reference/database-driver-reference/sql-server-database). Đây là nguồn để khóa dependency ở bước triển khai, không phải yêu cầu tự động nâng tất cả công nghệ.
+Tài liệu chính thức đã đối chiếu: [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html), [MariaDB Connector/J](https://mariadb.com/docs/connectors/mariadb-connector-j/about-mariadb-connector-j), [Flyway MariaDB](https://documentation.red-gate.com/flyway/reference/database-driver-reference/mariadb), [Testcontainers MariaDB](https://java.testcontainers.org/modules/databases/mariadb/). Các phiên bản do Spring Boot BOM quản lý được giữ đồng bộ với Spring Boot 3.5.16.
 
 ## 4. Xác thực và Session
 
@@ -421,7 +421,7 @@ Hero, video, mô hình 3D, animation và nội dung thiết kế cố định c�
 
 | Giai đoạn | Công việc chính | Điều kiện đạt | Effort dự kiến |
 |---|---|---|---|
-| 0 | Chốt decision log, contract DTO/API, ERD, trạng thái, instance SQL Server, dependency matrix | Không còn mâu thuẫn Session/giá/variant/xóa; có tiêu chí nghiệm thu | 1–2 ngày |
+| 0 | Chốt decision log, contract DTO/API, ERD, trạng thái, MariaDB local/cloud, dependency matrix | Không còn mâu thuẫn Session/giá/variant/xóa; có tiêu chí nghiệm thu | 1–2 ngày |
 | 1 | Khởi tạo backend, Maven Wrapper, cấu hình môi trường, migration, seed dev, lỗi chuẩn, OpenAPI | Máy sạch khởi tạo DB và chạy được, không có secret trong Git | 1–2 ngày |
 | 2 | Role/user, Session/CSRF, register/login/logout/me, email outbox; nối form thật | Guest giữ giỏ khi login; Admin bị bảo vệ; mail đăng ký chạy | 2–4 ngày |
 | 3 | Category/product/color/size/variant/image; admin CRUD và storefront query | Tạo mẫu giày từ admin rồi xem/chọn đúng biến thể trên storefront | 3–5 ngày |
@@ -430,7 +430,7 @@ Hero, video, mô hình 3D, animation và nội dung thiết kế cố định c�
 | 6 | Admin sửa quantity, trạng thái, hủy, mua lại; khách hàng CRUD/khóa/reset | Đủ F10–F16 theo phạm vi, có test ràng buộc và concurrent update | 3–4 ngày |
 | 7 | QR/đối soát/hoàn tiền, quên/đổi mật khẩu/email, OAuth theo credential | Mỗi luồng có success/failure/timeout; không xác nhận thanh toán từ client | 3–6 ngày cộng thời gian bên ngoài |
 | 8 | Wishlist/review/newsletter/content/contact, dashboard/search/export/PDF | Mọi nút thuộc phạm vi có hành vi thật và dữ liệu lưu đúng | 3–5 ngày |
-| 9 | E2E, regression, SQL Server concurrency, tài liệu chạy/backup, đối chiếu báo cáo | Toàn bộ checklist nghiệm thu đạt, có bằng chứng test | 2–4 ngày |
+| 9 | E2E, regression, MariaDB concurrency, tài liệu chạy/backup, đối chiếu báo cáo | Toàn bộ checklist nghiệm thu đạt, có bằng chứng test | 2–4 ngày |
 
 Tổng effort tham khảo: 23–41 ngày công. Nhóm chia chức năng sau khi contract chung ổn định, triển khai các lớp trong package tầng dùng chung; không cộng cơ học số người để suy ra thời gian thực tế. Cần dự phòng cho tích hợp, review và dịch vụ ngoài.
 
@@ -454,7 +454,7 @@ Mỗi giai đoạn phải tích hợp màn hình tương ứng và demo luồng 
 | Engagement | Wishlist trùng/gộp Guest; review không mua/chưa hoàn thành; newsletter duplicate/unsubscribe; contact spam limit |
 | File/report | File giả MIME/quá lớn/path traversal; ảnh còn dùng trong snapshot; export đúng filter/quyền; tiếng Việt PDF; CSV formula injection; KPI không gồm đơn sai điều kiện |
 
-Unit test cho quy tắc giá/trạng thái/validation; integration test cho repository, transaction, Security và API; E2E cho luồng React. Integration quan trọng phải dùng SQL Server test database độc lập vì H2 không chứng minh được hành vi lock, collation, unique và cú pháp SQL Server. Nếu có Docker có thể chọn Testcontainers; không bắt buộc cài Docker chỉ để theo kế hoạch này. Không dùng database chứa dữ liệu thật để chạy test reset schema.
+Unit test cho quy tắc giá/trạng thái/validation; integration test cho repository, transaction, Security và API; E2E cho luồng React. Integration quan trọng phải dùng MariaDB test database độc lập vì H2 không chứng minh được hành vi lock, collation, unique và cú pháp MariaDB. Nếu có Docker có thể chọn Testcontainers; không bắt buộc cài Docker chỉ để theo kế hoạch này. Không dùng database chứa dữ liệu thật để chạy test reset schema.
 
 Dataset dev tối thiểu: các vai trò, danh mục, màu/size, sản phẩm draft/active/inactive, variant còn/hết/ít tồn, coupon hợp lệ/hết hạn/hết lượt, đơn đủ trạng thái, khách chưa/có đơn. Seed không tự chạy lại phá dữ liệu; tài khoản admin khởi tạo qua cấu hình dev an toàn, không mật khẩu mặc định commit vào source.
 
@@ -463,14 +463,14 @@ Dataset dev tối thiểu: các vai trò, danh mục, màu/size, sản phẩm dr
 - Dữ liệu sản phẩm/khách/đơn/catalog/dashboard đang hiển thị lấy từ backend; API lỗi hiển thị lỗi thực.
 - Guest duyệt/chọn variant/thêm/sửa/xóa giỏ và refresh được trong phiên; login vẫn giữ giỏ.
 - Đăng ký tạo account và gửi email; đăng nhập/đăng xuất/khóa/reset đổi trạng thái thực.
-- Checkout dùng tổng server, tạo đơn SQL Server đúng, snapshot đúng, gửi email và dọn giỏ đúng thời điểm.
+- Checkout dùng tổng server, tạo đơn MariaDB đúng, snapshot đúng, gửi email và dọn giỏ đúng thời điểm.
 - Khách xem được đơn của mình, hủy theo rule, mua lại theo giá/tồn hiện tại, review có xác thực mua hàng.
 - Admin CRUD và xóa theo ràng buộc đề tài; sửa quantity trong đơn tính lại giá và tồn chính xác.
 - SKU không trùng, không âm tồn, không oversell khi chạy đồng thời; không đơn trùng khi retry.
 - Wishlist/voucher/QR/newsletter/report/export/PDF và các liên kết/chức năng phụ trợ trong phạm vi đều có hành vi hoàn chỉnh.
 - Tích hợp phụ thuộc OAuth/SMTP/ngân hàng chỉ đánh dấu hoàn thành sau khi kiểm chứng với cấu hình thật hoặc sandbox được mô tả rõ.
 - Không lộ mật khẩu/hash/credential; không có request client được quyền tự đặt userId, role, giá hoặc PAID.
-- Có hướng dẫn cấu hình SQL Server, chạy hai ứng dụng, seed/test, email, storage, backup/restore và kịch bản demo.
+- Có hướng dẫn cấu hình MariaDB, chạy hai ứng dụng, seed/test, email, storage, backup/restore và kịch bản demo.
 - Báo cáo/ERD/use case cập nhật đúng thiết kế đã thực hiện; không trình bày kế hoạch như kết quả đã hoàn thành.
 
 ## 13. Quyết định còn cần chốt trước các giai đoạn liên quan
@@ -478,7 +478,7 @@ Dataset dev tối thiểu: các vai trò, danh mục, màu/size, sản phẩm dr
 | Quyết định | Phương án đề xuất | Thời điểm cần |
 |---|---|---|
 | Java/Boot cụ thể | Đã chốt Java 21, Boot 3.5.16 và dependencies trong pom.xml | Đã cấu hình 20/10/2026; chưa hiện thực ứng dụng |
-| SQL Server | Database riêng cho SOLEVA và DB test riêng; xác nhận instance/port/account | Trước migration |
+| MariaDB | Database riêng cho SOLEVA và DB test riêng; xác nhận host/port/TLS/account | Trước migration |
 | Trừ tồn | Trừ ngay tạo đơn, hoàn khi hủy, QR có timeout | Trước giai đoạn 4–5 |
 | Chính sách sửa đơn | Trước giao hàng và chưa PAID; giữ unitPrice, tính lại coupon/ship snapshot | Trước giai đoạn 5–6 |
 | Giá và phí | VND, giá chung theo Product, phí hiện tại đưa vào cấu hình | Trước quote/pricing |

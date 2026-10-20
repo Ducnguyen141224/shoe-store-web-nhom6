@@ -66,7 +66,7 @@ Các tuyến đường được khai báo tập trung trong `frontend/src/App.ts
 
 ## Kết nối hệ thống máy chủ sau này
 
-Backend đã có khung Java Maven và dependencies Spring Boot, Security, JPA, SQL Server, Flyway, Mail, OAuth2, OpenAPI, mapping, CSV/PDF/QR và kiểm thử. Chưa có class Java, API hoặc cấu hình kết nối database. Có thể mở `backend/pom.xml` trong IDE với JDK 21 và Reload Maven. Chi tiết dependencies và kiểm tra `mvn verify` nằm trong `backend/README.md`; kế hoạch triển khai nằm trong `BACKEND_PLAN.md`.
+Backend đã có khung Java Maven và dependencies Spring Boot, Security, JPA, MariaDB, Flyway, Mail, OAuth2, OpenAPI, mapping, CSV/PDF/QR và kiểm thử. Chưa có class Java hoặc API. Cấu hình kết nối MariaDB dùng biến môi trường trong `backend/src/main/resources/application.properties`. Có thể mở `backend/pom.xml` trong IDE với JDK 21 và Reload Maven. Chi tiết dependencies và kiểm tra `mvn verify` nằm trong `backend/README.md`; kế hoạch triển khai nằm trong `BACKEND_PLAN.md`.
 
 Backend tổ chức theo tầng `core`, `infrastructure`, `presentation`, gần mẫu học trên lớp. Các thành viên vẫn phụ trách chức năng riêng, nhưng đặt lớp vào package tầng dùng chung. React đảm nhiệm giao diện phía client; backend sẽ cung cấp Spring MVC REST API trả JSON. Chi tiết nhiệm vụ nằm trong `PHAN_CONG_NHOM_6.md` và bản Word cùng tên.
 
