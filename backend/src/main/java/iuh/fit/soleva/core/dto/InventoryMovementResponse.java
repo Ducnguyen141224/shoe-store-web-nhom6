@@ -1,6 +1,5 @@
 package iuh.fit.soleva.core.dto;
 
-import iuh.fit.soleva.core.entity.InventoryMovementType;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -15,13 +14,24 @@ public class InventoryMovementResponse {
     private Long id;
     private Long variantId;
     private Long orderId;
-    private String orderCode;
-    private Integer quantityDelta;
-    private InventoryMovementType movementType;
-    private Integer previousStock;
-    private Integer newStock;
-    private String operationKey;
+    /** delta_quantity: âm = trừ kho, dương = cộng kho */
+    private Integer deltaQuantity;
     private String reason;
-    private String operatedBy;
-    private LocalDateTime createdAt;
+    private String operationKey;
+    /** FK → users.id */
+    private Long actorId;
+    private LocalDateTime occurredAt;
+
+    // Helper aliases for backwards compatibility
+    public Integer getDelta() {
+        return deltaQuantity;
+    }
+
+    public Integer getQuantityDelta() {
+        return deltaQuantity;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return occurredAt;
+    }
 }

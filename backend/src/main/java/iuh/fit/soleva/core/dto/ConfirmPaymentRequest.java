@@ -10,10 +10,21 @@ import lombok.*;
 @Builder
 public class ConfirmPaymentRequest {
 
-    @NotBlank(message = "Mã đối soát / tham chiếu giao dịch không được để trống")
-    private String transactionReference;
+    /** Mã tham chiếu giao dịch đối soát (mã chuyển khoản ngân hàng hoặc biên lai COD) */
+    @NotBlank(message = "Mã tham chiếu giao dịch không được để trống")
+    private String reference;
+
+    /** FK → users.id của Admin/Shipper đã xác nhận */
+    private Long confirmedBy;
 
     private String note;
 
-    private String confirmedBy;
+    // Helper alias
+    public String getTransactionReference() {
+        return reference;
+    }
+
+    public void setTransactionReference(String transactionReference) {
+        this.reference = transactionReference;
+    }
 }

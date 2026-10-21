@@ -18,13 +18,15 @@ public class StockRestoreRequest {
     @NotNull(message = "orderId không được để trống")
     private Long orderId;
 
-    @NotBlank(message = "orderCode không được để trống")
     private String orderCode;
 
     @NotBlank(message = "operationKey không được để trống")
     private String operationKey;
 
     private String reason;
+
+    /** actorId = userId của người thực hiện; null nếu do hệ thống tự động hoàn kho */
+    private Long actorId;
 
     @NotEmpty(message = "Danh sách sản phẩm cần hoàn kho không được rỗng")
     @Valid

@@ -27,9 +27,9 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.getPaymentByOrderId(orderId));
     }
 
-    @GetMapping("/order-code/{orderCode}")
-    public ResponseEntity<PaymentResponse> getPaymentByOrderCode(@PathVariable String orderCode) {
-        return ResponseEntity.ok(paymentService.getPaymentByOrderCode(orderCode));
+    @GetMapping("/reference/{reference}")
+    public ResponseEntity<PaymentResponse> getPaymentByReference(@PathVariable String reference) {
+        return ResponseEntity.ok(paymentService.getPaymentByReference(reference));
     }
 
     @PostMapping("/{paymentId}/confirm")
@@ -48,17 +48,17 @@ public class PaymentController {
     @PostMapping("/refund")
     public ResponseEntity<RefundResponse> requestRefund(
             @Valid @RequestBody CreateRefundRequest request,
-            @RequestHeader(value = "X-Operator-User", required = false, defaultValue = "ADMIN") String operator
+            @RequestHeader(value = "X-Operator-Id", required = false) Long operatorId
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.requestRefund(request, operator));
+        return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.requestRefund(request, operatorId));
     }
 
     @PostMapping("/refund/{refundId}/confirm")
     public ResponseEntity<RefundResponse> confirmRefund(
             @PathVariable Long refundId,
-            @RequestParam(required = false) String proofImageUrl,
-            @RequestHeader(value = "X-Operator-User", required = false, defaultValue = "ADMIN") String operator
+            @RequestParam(required = false) String reference,
+            @RequestHeader(value = "X-Operator-Id", required = false) Long operatorId
     ) {
-        return ResponseEntity.ok(paymentService.confirmRefund(refundId, operator, proofImageUrl));
+        return ResponseEntity.ok(paymentService.confirmRefund(refundId, operatorId, reference));
     }
 }

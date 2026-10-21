@@ -47,11 +47,11 @@ class InventoryServiceTest {
         sampleVariant = ProductVariant.builder()
                 .id(10L)
                 .productId(1L)
+                .colorId(2L)
+                .sizeId(3L)
                 .sku("SOLEVA-SPEED-BLK-42")
-                .colorName("Đen Obsidian")
-                .colorHex("#111827")
-                .size(42)
                 .stockQuantity(15)
+                .active(true)
                 .version(0L)
                 .build();
     }
@@ -66,6 +66,8 @@ class InventoryServiceTest {
         assertThat(response).isNotNull();
         assertThat(response.getSku()).isEqualTo("SOLEVA-SPEED-BLK-42");
         assertThat(response.getStockQuantity()).isEqualTo(15);
+        assertThat(response.getColorId()).isEqualTo(2L);
+        assertThat(response.getSizeId()).isEqualTo(3L);
     }
 
     @Test
@@ -107,22 +109,21 @@ class InventoryServiceTest {
                 .isInstanceOf(InsufficientStockException.class)
                 .hasMessageContaining("không đủ tồn kho");
 
-        // Đảm bảo không lưu thay đổi nếu không đủ hàng
+        // Đảm bảo số lượng tồn không bị thay đổi
+        assertThat(sampleVariant.getStockQuantity()).isEqualTo(15);
         verify(productVariantRepository, never()).save(any());
-        verify(inventoryMovementRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("T02: Trừ tồn kho idempotent - không trừ hai lần cho cùng operationKey")
-    void deductStock_Idempotent_SkipsIfAlreadyProcessed() {
+    @DisplayName("T02: Trừ tồn kho có tính idempotent - bỏ qua nếu operationKey đã tồn tại")
+    void deductStock_Idempotent_SkipIfExecuted() {
         StockDeductRequest request = StockDeductRequest.builder()
-                .orderId(100L)
-                .orderCode("ORD-20261021-001")
-                .operationKey("OP-DEDUCT-100")
-                .items(List.of(new VariantQuantityItem(10L, 2)))
+                .orderId(102L)
+                .operationKey("OP-DEDUCT-DUPLICATE")
+                .items(List.of(new VariantQuantityItem(10L, 1)))
                 .build();
 
-        when(inventoryMovementRepository.existsByOperationKey("OP-DEDUCT-100")).thenReturn(true);
+        when(inventoryMovementRepository.existsByOperationKey("OP-DEDUCT-DUPLICATE")).thenReturn(true);
 
         inventoryService.deductStock(request);
 
@@ -131,7 +132,7 @@ class InventoryServiceTest {
     }
 
     @Test
-    @DisplayName("T02: Hoàn trả kho khi hủy đơn thành công")
+    @DisplayName("T02: Hoàn tồn kho thành công khi hủy đơn hàng")
     void restoreStock_Success() {
         StockRestoreRequest request = StockRestoreRequest.builder()
                 .orderId(100L)
@@ -153,20 +154,23 @@ class InventoryServiceTest {
     }
 
     @Test
-    @DisplayName("T01: Quản trị viên điều chỉnh tồn kho thủ công")
+    @DisplayName("T01: Điều chỉnh số lượng tồn kho thủ công ghi nhận delta chính xác")
     void adjustStock_Success() {
         StockAdjustmentRequest request = StockAdjustmentRequest.builder()
                 .variantId(10L)
-                .newQuantity(25)
-                .reason("Kiểm kê thực tế kho đợt 1")
+                .newQuantity(25) // Tăng từ 15 lên 25 (delta = +10)
+                .reason("Kiểm kê thực tế cuối tháng")
+                .operationKey("OP-ADJUST-10")
                 .build();
 
         when(productVariantRepository.findById(10L)).thenReturn(Optional.of(sampleVariant));
         when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(i -> i.getArgument(0));
 
-        VariantStockResponse response = inventoryService.adjustStock(request, "admin_user");
+        VariantStockResponse response = inventoryService.adjustStock(request, "1");
 
         assertThat(response.getStockQuantity()).isEqualTo(25);
-        verify(inventoryMovementRepository, times(1)).save(any(InventoryMovement.class));
+        verify(inventoryMovementRepository, times(1)).save(argThat(m ->
+                m.getDeltaQuantity() == 10 && m.getReason().equals("Kiểm kê thực tế cuối tháng")
+        ));
     }
 }

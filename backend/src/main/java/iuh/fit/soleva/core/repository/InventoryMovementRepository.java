@@ -18,9 +18,7 @@ public interface InventoryMovementRepository extends JpaRepository<InventoryMove
 
     Optional<InventoryMovement> findByOperationKey(String operationKey);
 
-    List<InventoryMovement> findByVariantIdOrderByCreatedAtDesc(Long variantId);
+    List<InventoryMovement> findByVariantIdOrderByOccurredAtDesc(Long variantId);
 
     List<InventoryMovement> findByOrderId(Long orderId);
-
-    List<InventoryMovement> findByOrderCode(String orderCode);
 }

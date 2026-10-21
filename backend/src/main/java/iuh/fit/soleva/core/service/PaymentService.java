@@ -44,38 +44,41 @@ public class PaymentService {
 
     /**
      * Khởi tạo giao dịch thanh toán khi khách đặt hàng thành công (T03).
-     * Tách biệt paymentMethod và paymentStatus khỏi orderStatus.
+     * Tách biệt payment.method và payment.status khỏi orders.status.
      */
     @Transactional
     public PaymentResponse createPayment(CreatePaymentRequest request) {
-        // Kiểm tra idempotency: nếu đơn hàng đã có bản ghi payment thì trả về bản ghi cũ
+        // Kiểm tra idempotency: nếu đơn hàng đã có bản ghi payment thì trả về bản ghi hiện tại
         Payment existing = paymentRepository.findByOrderId(request.getOrderId()).orElse(null);
         if (existing != null) {
             log.info("Đơn hàng [{}] đã có bản ghi thanh toán [ID: {}]. Trả về bản ghi hiện tại.",
-                    request.getOrderCode(), existing.getId());
+                    request.getOrderId(), existing.getId());
             return paymentMapper.toPaymentResponse(existing);
         }
 
-        String initialRef;
-        if (request.getPaymentMethod() == PaymentMethod.COD) {
-            initialRef = "COD-" + request.getOrderCode();
-        } else {
-            initialRef = "QR-" + request.getOrderCode();
+        String orderDisplay = request.getOrderCode() != null ? request.getOrderCode() : "ORD-" + request.getOrderId();
+        String initialRef = request.getReference();
+        if (initialRef == null || initialRef.isBlank()) {
+            if (request.getMethod() == PaymentMethod.COD) {
+                initialRef = "COD-" + orderDisplay;
+            } else {
+                initialRef = "QR-" + orderDisplay;
+            }
         }
 
         Payment payment = Payment.builder()
                 .orderId(request.getOrderId())
-                .orderCode(request.getOrderCode())
                 .amount(request.getAmount())
-                .paymentMethod(request.getPaymentMethod())
-                .paymentStatus(PaymentStatus.PENDING) // COD chưa thu tiền, QR chưa đối soát
-                .transactionReference(initialRef)
-                .note(request.getNote())
+                .currency(request.getCurrency() != null ? request.getCurrency() : "VND")
+                .method(request.getMethod())
+                .status(PaymentStatus.PENDING) // COD chưa thu tiền, QR chưa đối soát
+                .reference(initialRef)
+                .dueAt(request.getDueAt() != null ? request.getDueAt() : LocalDateTime.now().plusHours(24))
                 .build();
 
         Payment saved = paymentRepository.save(payment);
         log.info("Khởi tạo thanh toán thành công: Đơn [{}], Số tiền [{}], Phương thức [{}]",
-                request.getOrderCode(), request.getAmount(), request.getPaymentMethod());
+                request.getOrderId(), request.getAmount(), request.getMethod());
         return paymentMapper.toPaymentResponse(saved);
     }
 
@@ -88,28 +91,27 @@ public class PaymentService {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch thanh toán với ID: " + paymentId));
 
-        if (payment.getPaymentStatus() == PaymentStatus.COMPLETED) {
+        if (payment.getStatus() == PaymentStatus.COMPLETED) {
             log.warn("Giao dịch thanh toán [{}] đã ở trạng thái COMPLETED trước đó.", paymentId);
             return paymentMapper.toPaymentResponse(payment);
         }
 
-        if (payment.getPaymentStatus() == PaymentStatus.CANCELLED || payment.getPaymentStatus() == PaymentStatus.REFUNDED) {
+        if (payment.getStatus() == PaymentStatus.CANCELLED || payment.getStatus() == PaymentStatus.REFUNDED) {
             throw new InvalidPaymentStateException("Không thể xác nhận thanh toán cho giao dịch đã hủy hoặc đã hoàn tiền.");
         }
 
-        payment.setPaymentStatus(PaymentStatus.COMPLETED);
-        payment.setPaidAt(LocalDateTime.now());
-        if (request.getTransactionReference() != null && !request.getTransactionReference().isBlank()) {
-            payment.setTransactionReference(request.getTransactionReference());
+        payment.setStatus(PaymentStatus.COMPLETED);
+        payment.setConfirmedAt(LocalDateTime.now());
+        if (request.getReference() != null && !request.getReference().isBlank()) {
+            payment.setReference(request.getReference());
         }
-        if (request.getNote() != null) {
-            payment.setNote(request.getNote());
+        if (request.getConfirmedBy() != null) {
+            payment.setConfirmedBy(request.getConfirmedBy());
         }
-        payment.setConfirmedBy(request.getConfirmedBy() != null ? request.getConfirmedBy() : "ADMIN");
 
         Payment saved = paymentRepository.save(payment);
-        log.info("Xác nhận thanh toán thành công cho đơn [{}], người duyệt: [{}]",
-                payment.getOrderCode(), payment.getConfirmedBy());
+        log.info("Xác nhận thanh toán thành công cho đơn [{}], người duyệt ID: [{}]",
+                payment.getOrderId(), payment.getConfirmedBy());
         return paymentMapper.toPaymentResponse(saved);
     }
 
@@ -118,8 +120,7 @@ public class PaymentService {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch thanh toán: " + paymentId));
 
-        payment.setPaymentStatus(PaymentStatus.FAILED);
-        payment.setNote(reason);
+        payment.setStatus(PaymentStatus.FAILED);
         return paymentMapper.toPaymentResponse(paymentRepository.save(payment));
     }
 
@@ -131,9 +132,9 @@ public class PaymentService {
     }
 
     @Transactional(readOnly = true)
-    public PaymentResponse getPaymentByOrderCode(String orderCode) {
-        Payment payment = paymentRepository.findByOrderCode(orderCode)
-                .orElseThrow(() -> new ResourceNotFoundException("Chưa có thông tin thanh toán cho mã đơn: " + orderCode));
+    public PaymentResponse getPaymentByReference(String reference) {
+        Payment payment = paymentRepository.findByReference(reference)
+                .orElseThrow(() -> new ResourceNotFoundException("Chưa có thông tin thanh toán cho mã tham chiếu: " + reference));
         return paymentMapper.toPaymentResponse(payment);
     }
 
@@ -145,7 +146,8 @@ public class PaymentService {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch thanh toán: " + paymentId));
 
-        String transferContent = "SOLEVA " + payment.getOrderCode();
+        String orderDisplay = payment.getReference() != null ? payment.getReference() : "ORD-" + payment.getOrderId();
+        String transferContent = "SOLEVA " + orderDisplay;
         long amountLong = payment.getAmount().longValue();
 
         String encodedContent = URLEncoder.encode(transferContent, StandardCharsets.UTF_8);
@@ -156,8 +158,11 @@ public class PaymentService {
         );
 
         return QrPaymentInfoResponse.builder()
-                .orderCode(payment.getOrderCode())
+                .paymentId(payment.getId())
+                .orderId(payment.getOrderId())
+                .orderCode(orderDisplay)
                 .amount(payment.getAmount())
+                .currency(payment.getCurrency())
                 .bankName(bankName)
                 .bankBin(bankBin)
                 .accountNumber(accountNumber)
@@ -172,30 +177,40 @@ public class PaymentService {
      * Yêu cầu hoàn tiền khi đơn hàng đã thanh toán bị hủy (T05).
      */
     @Transactional
-    public RefundResponse requestRefund(CreateRefundRequest request, String operator) {
-        Payment payment = paymentRepository.findByOrderId(request.getOrderId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thanh toán của đơn hàng: " + request.getOrderId()));
+    public RefundResponse requestRefund(CreateRefundRequest request, Long actorId) {
+        Payment payment = paymentRepository.findById(request.getPaymentId())
+                .orElseGet(() -> {
+                    if (request.getOrderId() != null) {
+                        return paymentRepository.findByOrderId(request.getOrderId())
+                                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thanh toán của đơn hàng: " + request.getOrderId()));
+                    }
+                    throw new ResourceNotFoundException("Không tìm thấy thanh toán với ID: " + request.getPaymentId());
+                });
 
-        if (payment.getPaymentStatus() != PaymentStatus.COMPLETED) {
+        if (payment.getStatus() != PaymentStatus.COMPLETED) {
             throw new InvalidPaymentStateException("Chỉ đơn hàng đã thanh toán thành công mới được yêu cầu hoàn tiền.");
         }
 
-        payment.setPaymentStatus(PaymentStatus.REFUND_PENDING);
+        payment.setStatus(PaymentStatus.REFUND_PENDING);
         paymentRepository.save(payment);
+
+        String opKey = request.getOperationKey();
+        if (opKey == null || opKey.isBlank()) {
+            opKey = "REFUND-P" + payment.getId() + "-" + System.currentTimeMillis();
+        }
 
         Refund refund = Refund.builder()
                 .paymentId(payment.getId())
-                .orderId(payment.getOrderId())
-                .orderCode(payment.getOrderCode())
+                .operationKey(opKey)
                 .amount(request.getAmount())
                 .reason(request.getReason())
-                .proofImageUrl(request.getProofImageUrl())
+                .reference(request.getReference())
                 .status(RefundStatus.PENDING)
-                .processedBy(operator != null ? operator : "ADMIN")
+                .confirmedBy(actorId != null ? actorId : request.getConfirmedBy())
                 .build();
 
         Refund saved = refundRepository.save(refund);
-        log.info("Tạo yêu cầu hoàn tiền đơn [{}], số tiền: [{}]", payment.getOrderCode(), request.getAmount());
+        log.info("Tạo yêu cầu hoàn tiền đơn [{}], số tiền: [{}]", payment.getOrderId(), request.getAmount());
         return paymentMapper.toRefundResponse(saved);
     }
 
@@ -203,25 +218,27 @@ public class PaymentService {
      * Xác nhận đã chuyển khoản hoàn tiền thành công (T05).
      */
     @Transactional
-    public RefundResponse confirmRefund(Long refundId, String operator, String proofImageUrl) {
+    public RefundResponse confirmRefund(Long refundId, Long confirmedBy, String reference) {
         Refund refund = refundRepository.findById(refundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bản ghi hoàn tiền: " + refundId));
 
         refund.setStatus(RefundStatus.COMPLETED);
-        refund.setCompletedAt(LocalDateTime.now());
-        refund.setProcessedBy(operator);
-        if (proofImageUrl != null) {
-            refund.setProofImageUrl(proofImageUrl);
+        refund.setConfirmedAt(LocalDateTime.now());
+        if (confirmedBy != null) {
+            refund.setConfirmedBy(confirmedBy);
+        }
+        if (reference != null && !reference.isBlank()) {
+            refund.setReference(reference);
         }
         Refund savedRefund = refundRepository.save(refund);
 
         Payment payment = paymentRepository.findById(refund.getPaymentId()).orElse(null);
         if (payment != null) {
-            payment.setPaymentStatus(PaymentStatus.REFUNDED);
+            payment.setStatus(PaymentStatus.REFUNDED);
             paymentRepository.save(payment);
         }
 
-        log.info("Hoàn tiền thành công cho đơn [{}], hoàn tất bởi [{}]", refund.getOrderCode(), operator);
+        log.info("Hoàn tiền thành công cho payment [{}], hoàn tất bởi actor ID [{}]", refund.getPaymentId(), confirmedBy);
         return paymentMapper.toRefundResponse(savedRefund);
     }
 }

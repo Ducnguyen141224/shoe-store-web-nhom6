@@ -13,11 +13,11 @@ public class VariantStockResponse {
 
     private Long id;
     private Long productId;
+    private Long colorId;
+    private Long sizeId;
     private String sku;
-    private String colorName;
-    private String colorHex;
-    private Integer size;
     private Integer stockQuantity;
+    private boolean active;
     private Long version;
     private LocalDateTime updatedAt;
 }

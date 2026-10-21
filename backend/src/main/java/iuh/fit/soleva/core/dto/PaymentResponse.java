@@ -16,14 +16,33 @@ public class PaymentResponse {
 
     private Long id;
     private Long orderId;
-    private String orderCode;
+    private PaymentMethod method;
     private BigDecimal amount;
-    private PaymentMethod paymentMethod;
-    private PaymentStatus paymentStatus;
-    private String transactionReference;
-    private LocalDateTime paidAt;
-    private String note;
-    private String confirmedBy;
+    private String currency;
+    private PaymentStatus status;
+    private Integer paymentRevision;
+    private String reference;
+    private LocalDateTime dueAt;
+    private Long confirmedBy;
+    private LocalDateTime confirmedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private Long version;
+
+    // Helper aliases for backwards compatibility
+    public PaymentMethod getPaymentMethod() {
+        return method;
+    }
+
+    public PaymentStatus getPaymentStatus() {
+        return status;
+    }
+
+    public String getTransactionReference() {
+        return reference;
+    }
+
+    public LocalDateTime getPaidAt() {
+        return confirmedAt;
+    }
 }

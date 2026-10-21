@@ -14,15 +14,21 @@ import java.math.BigDecimal;
 @Builder
 public class CreateRefundRequest {
 
-    @NotNull(message = "orderId không được để trống")
+    @NotNull(message = "paymentId không được để trống")
+    private Long paymentId;
+
     private Long orderId;
+
+    @NotBlank(message = "operationKey không được để trống")
+    private String operationKey;
 
     @NotNull(message = "Số tiền hoàn không được để trống")
     @DecimalMin(value = "0.01", message = "Số tiền hoàn phải lớn hơn 0")
     private BigDecimal amount;
 
-    @NotBlank(message = "Lý do hoàn tiền không được để trống")
     private String reason;
 
-    private String proofImageUrl;
+    private String reference;
+
+    private Long confirmedBy;
 }

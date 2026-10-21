@@ -7,13 +7,20 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Hoàn tiền theo thiết kế ERD dbdiagram.io:
+ * refunds (id, payment_id, operation_key, amount, status, reason, reference, confirmed_by, confirmed_at, created_at)
+ */
 @Entity
 @Table(
         name = "refunds",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_refund_operation_key", columnNames = {"operation_key"})
+        },
         indexes = {
-                @Index(name = "idx_refund_order", columnList = "order_id"),
                 @Index(name = "idx_refund_payment", columnList = "payment_id"),
-                @Index(name = "idx_refund_status", columnList = "status")
+                @Index(name = "idx_refund_status", columnList = "status"),
+                @Index(name = "idx_refund_confirmed_by", columnList = "confirmed_by")
         }
 )
 @Getter
@@ -27,35 +34,60 @@ public class Refund {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** FK → payments.id */
     @Column(name = "payment_id", nullable = false)
     private Long paymentId;
 
-    @Column(name = "order_id", nullable = false)
-    private Long orderId;
+    /** Khóa thao tác duy nhất để chống yêu cầu/xác nhận hoàn tiền trùng lặp */
+    @Column(name = "operation_key", nullable = false, length = 128)
+    private String operationKey;
 
-    @Column(name = "order_code", nullable = false, length = 64)
-    private String orderCode;
-
-    @Column(name = "amount", nullable = false, precision = 12, scale = 2)
+    @Column(name = "amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal amount;
-
-    @Column(name = "reason", length = 500)
-    private String reason;
-
-    @Column(name = "proof_image_url", length = 500)
-    private String proofImageUrl;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 32)
     private RefundStatus status;
 
-    @Column(name = "processed_by", length = 64)
-    private String processedBy;
+    @Column(name = "reason", length = 500)
+    private String reason;
+
+    /** Mã tham chiếu giao dịch chuyển tiền hoàn (mã chuyển khoản ngân hàng) */
+    @Column(name = "reference", length = 140)
+    private String reference;
+
+    /** FK → users.id của Admin thực hiện/xác nhận hoàn tiền */
+    @Column(name = "confirmed_by")
+    private Long confirmedBy;
+
+    /** Thời điểm xác nhận hoàn tiền thành công */
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "completed_at")
-    private LocalDateTime completedAt;
+    // Helper aliases for compatibility
+    public LocalDateTime getCompletedAt() {
+        return confirmedAt;
+    }
+
+    public void setCompletedAt(LocalDateTime completedAt) {
+        this.confirmedAt = completedAt;
+    }
+
+    public String getProcessedBy() {
+        return confirmedBy != null ? confirmedBy.toString() : null;
+    }
+
+    public void setProcessedBy(String processedBy) {
+        if (processedBy != null) {
+            try {
+                this.confirmedBy = Long.valueOf(processedBy);
+            } catch (NumberFormatException e) {
+                // Ignore or keep null
+            }
+        }
+    }
 }

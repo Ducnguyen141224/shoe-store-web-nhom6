@@ -13,9 +13,11 @@ import java.util.Optional;
 @Repository
 public interface RefundRepository extends JpaRepository<Refund, Long> {
 
-    List<Refund> findByOrderId(Long orderId);
-
     Optional<Refund> findByPaymentId(Long paymentId);
+
+    Optional<Refund> findByOperationKey(String operationKey);
+
+    boolean existsByOperationKey(String operationKey);
 
     List<Refund> findByStatus(RefundStatus status);
 

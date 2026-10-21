@@ -13,30 +13,34 @@ export type RefundStatus = "PENDING" | "COMPLETED" | "REJECTED";
 export type Payment = {
   id: number;
   orderId: number;
-  orderCode: string;
+  method: PaymentMethod;
   amount: number;
-  paymentMethod: PaymentMethod;
-  paymentStatus: PaymentStatus;
-  transactionReference?: string;
-  paidAt?: string;
-  note?: string;
-  confirmedBy?: string;
+  currency: string;
+  status: PaymentStatus;
+  paymentRevision: number;
+  reference?: string;
+  dueAt?: string;
+  confirmedBy?: number;
+  confirmedAt?: string;
   createdAt: string;
   updatedAt?: string;
+  version: number;
 };
 
 export type CreatePaymentPayload = {
   orderId: number;
-  orderCode: string;
   amount: number;
-  paymentMethod: PaymentMethod;
+  currency?: string;
+  method: PaymentMethod;
+  reference?: string;
+  dueAt?: string;
   note?: string;
 };
 
 export type ConfirmPaymentPayload = {
-  transactionReference: string;
+  reference: string;
+  confirmedBy?: number;
   note?: string;
-  confirmedBy?: string;
 };
 
 export type QrPaymentInfo = {
@@ -52,22 +56,23 @@ export type QrPaymentInfo = {
 };
 
 export type CreateRefundPayload = {
-  orderId: number;
+  paymentId: number;
+  operationKey: string;
   amount: number;
-  reason: string;
-  proofImageUrl?: string;
+  reason?: string;
+  reference?: string;
+  confirmedBy?: number;
 };
 
 export type Refund = {
   id: number;
   paymentId: number;
-  orderId: number;
-  orderCode: string;
+  operationKey: string;
   amount: number;
-  reason?: string;
-  proofImageUrl?: string;
   status: RefundStatus;
-  processedBy?: string;
+  reason?: string;
+  reference?: string;
+  confirmedBy?: number;
+  confirmedAt?: string;
   createdAt: string;
-  completedAt?: string;
 };

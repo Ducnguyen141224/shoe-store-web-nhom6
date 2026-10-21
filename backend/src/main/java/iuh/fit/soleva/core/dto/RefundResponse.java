@@ -15,13 +15,21 @@ public class RefundResponse {
 
     private Long id;
     private Long paymentId;
-    private Long orderId;
-    private String orderCode;
+    private String operationKey;
     private BigDecimal amount;
-    private String reason;
-    private String proofImageUrl;
     private RefundStatus status;
-    private String processedBy;
+    private String reason;
+    private String reference;
+    private Long confirmedBy;
+    private LocalDateTime confirmedAt;
     private LocalDateTime createdAt;
-    private LocalDateTime completedAt;
+
+    // Helper aliases for compatibility
+    public String getProcessedBy() {
+        return confirmedBy != null ? confirmedBy.toString() : null;
+    }
+
+    public LocalDateTime getCompletedAt() {
+        return confirmedAt;
+    }
 }

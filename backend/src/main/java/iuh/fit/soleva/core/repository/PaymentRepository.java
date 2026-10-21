@@ -18,23 +18,21 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Optional<Payment> findByOrderId(Long orderId);
 
-    Optional<Payment> findByOrderCode(String orderCode);
+    Optional<Payment> findByReference(String reference);
 
-    Optional<Payment> findByTransactionReference(String transactionReference);
+    List<Payment> findByStatus(PaymentStatus status);
 
-    List<Payment> findByPaymentStatus(PaymentStatus paymentStatus);
-
-    List<Payment> findByPaymentMethod(PaymentMethod paymentMethod);
+    List<Payment> findByMethod(PaymentMethod method);
 
     /**
      * Tổng doanh thu thực tế từ tất cả các đơn hàng đã thanh toán thành công (COMPLETED)
      */
-    @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.paymentStatus = iuh.fit.soleva.core.entity.PaymentStatus.COMPLETED")
+    @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.status = iuh.fit.soleva.core.entity.PaymentStatus.COMPLETED")
     BigDecimal sumTotalRevenue();
 
     /**
      * Tổng doanh thu trong một khoảng thời gian xác định
      */
-    @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.paymentStatus = iuh.fit.soleva.core.entity.PaymentStatus.COMPLETED AND p.paidAt >= :start AND p.paidAt <= :end")
+    @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.status = iuh.fit.soleva.core.entity.PaymentStatus.COMPLETED AND p.confirmedAt >= :start AND p.confirmedAt <= :end")
     BigDecimal sumRevenueBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 }

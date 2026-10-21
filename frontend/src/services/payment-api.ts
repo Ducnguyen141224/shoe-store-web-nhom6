@@ -20,8 +20,8 @@ export const paymentApi = {
     return apiClient<Payment>(`/api/payments/order/${orderId}`);
   },
 
-  getPaymentByOrderCode(orderCode: string): Promise<Payment> {
-    return apiClient<Payment>(`/api/payments/order-code/${encodeURIComponent(orderCode)}`);
+  getPaymentByReference(reference: string): Promise<Payment> {
+    return apiClient<Payment>(`/api/payments/reference/${encodeURIComponent(reference)}`);
   },
 
   confirmPayment(paymentId: number, payload: ConfirmPaymentPayload): Promise<Payment> {
@@ -35,26 +35,30 @@ export const paymentApi = {
     return apiClient<QrPaymentInfo>(`/api/payments/${paymentId}/qr-info`);
   },
 
-  requestRefund(payload: CreateRefundPayload, operator = "ADMIN"): Promise<Refund> {
+  requestRefund(payload: CreateRefundPayload, operatorId?: number): Promise<Refund> {
+    const headers: Record<string, string> = {};
+    if (operatorId != null) {
+      headers["X-Operator-Id"] = String(operatorId);
+    }
     return apiClient<Refund>("/api/payments/refund", {
       method: "POST",
-      headers: {
-        "X-Operator-User": operator,
-      },
+      headers,
       body: JSON.stringify(payload),
     });
   },
 
-  confirmRefund(refundId: number, proofImageUrl?: string, operator = "ADMIN"): Promise<Refund> {
+  confirmRefund(refundId: number, reference?: string, operatorId?: number): Promise<Refund> {
     const params = new URLSearchParams();
-    if (proofImageUrl) params.append("proofImageUrl", proofImageUrl);
+    if (reference) params.append("reference", reference);
     const queryString = params.toString() ? `?${params.toString()}` : "";
+    const headers: Record<string, string> = {};
+    if (operatorId != null) {
+      headers["X-Operator-Id"] = String(operatorId);
+    }
 
     return apiClient<Refund>(`/api/payments/refund/${refundId}/confirm${queryString}`, {
       method: "POST",
-      headers: {
-        "X-Operator-User": operator,
-      },
+      headers,
     });
   },
 };

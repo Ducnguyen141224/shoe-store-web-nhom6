@@ -19,7 +19,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
 
     List<ProductVariant> findByProductId(Long productId);
 
-    Optional<ProductVariant> findByProductIdAndColorNameAndSize(Long productId, String colorName, Integer size);
+    Optional<ProductVariant> findByProductIdAndColorIdAndSizeId(Long productId, Long colorId, Long sizeId);
 
     /**
      * Khóa dòng ghi PESSIMISTIC_WRITE theo thứ tự id tăng dần (ORDER BY v.id ASC)

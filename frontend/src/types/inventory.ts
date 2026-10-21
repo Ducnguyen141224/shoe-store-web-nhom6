@@ -8,11 +8,11 @@ export type InventoryMovementType =
 export type VariantStock = {
   id: number;
   productId: number;
+  colorId: number;
+  sizeId: number;
   sku: string;
-  colorName: string;
-  colorHex?: string;
-  size: number;
   stockQuantity: number;
+  active: boolean;
   version: number;
   updatedAt?: string;
 };
@@ -38,21 +38,18 @@ export type StockCheckResult = {
 export type StockAdjustmentPayload = {
   variantId: number;
   newQuantity: number;
-  reason: string;
+  reason?: string;
   operationKey?: string;
+  actorId?: number;
 };
 
 export type InventoryMovement = {
   id: number;
   variantId: number;
   orderId?: number;
-  orderCode?: string;
-  quantityDelta: number;
-  movementType: InventoryMovementType;
-  previousStock: number;
-  newStock: number;
-  operationKey: string;
+  deltaQuantity: number;
   reason?: string;
-  operatedBy?: string;
-  createdAt: string;
+  operationKey: string;
+  actorId?: number;
+  occurredAt: string;
 };

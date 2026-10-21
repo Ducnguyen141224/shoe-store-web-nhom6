@@ -2,7 +2,6 @@ package iuh.fit.soleva.core.service;
 
 import iuh.fit.soleva.core.dto.*;
 import iuh.fit.soleva.core.entity.InventoryMovement;
-import iuh.fit.soleva.core.entity.InventoryMovementType;
 import iuh.fit.soleva.core.entity.ProductVariant;
 import iuh.fit.soleva.core.repository.InventoryMovementRepository;
 import iuh.fit.soleva.core.repository.ProductVariantRepository;
@@ -84,7 +83,7 @@ public class InventoryService {
      * 2. Gom nhóm và sắp xếp variantId tăng dần để khóa hàng (PESSIMISTIC_WRITE) có thứ tự,
      *    loại trừ triệt để nguy cơ deadlock khi nhiều đơn mua đồng thời.
      * 3. Kiểm tra số lượng tồn khả dụng, nếu thiếu lập tức quăng InsufficientStockException để rollback.
-     * 4. Ghi nhận InventoryMovement với type PURCHASE_DEDUCTION.
+     * 4. Ghi nhận InventoryMovement với delta_quantity âm.
      */
     @Transactional
     public void deductStock(StockDeductRequest request) {
@@ -141,20 +140,16 @@ public class InventoryService {
             InventoryMovement movement = InventoryMovement.builder()
                     .variantId(variantId)
                     .orderId(request.getOrderId())
-                    .orderCode(request.getOrderCode())
-                    .quantityDelta(-reqQty)
-                    .movementType(InventoryMovementType.PURCHASE_DEDUCTION)
-                    .previousStock(previousStock)
-                    .newStock(newStock)
+                    .deltaQuantity(-reqQty)
                     .operationKey(itemOpKey)
-                    .reason("Trừ tồn cho đơn hàng " + request.getOrderCode())
-                    .operatedBy("SYSTEM")
+                    .reason("Trừ tồn cho đơn hàng " + (request.getOrderCode() != null ? request.getOrderCode() : request.getOrderId()))
+                    .actorId(request.getActorId())
                     .build();
             inventoryMovementRepository.save(movement);
         }
 
         log.info("Trừ kho thành công cho đơn hàng [{}], tổng biến thể: {}",
-                request.getOrderCode(), quantityByVariant.size());
+                request.getOrderId(), quantityByVariant.size());
     }
 
     /**
@@ -188,7 +183,7 @@ public class InventoryService {
             ProductVariant variant = variantMap.get(variantId);
 
             if (variant == null) {
-                log.warn("Không tìm thấy biến thể [{}] khi hoàn kho cho đơn [{}]", variantId, request.getOrderCode());
+                log.warn("Không tìm thấy biến thể [{}] khi hoàn kho cho đơn [{}]", variantId, request.getOrderId());
                 continue;
             }
 
@@ -201,19 +196,15 @@ public class InventoryService {
             InventoryMovement movement = InventoryMovement.builder()
                     .variantId(variantId)
                     .orderId(request.getOrderId())
-                    .orderCode(request.getOrderCode())
-                    .quantityDelta(restoreQty)
-                    .movementType(InventoryMovementType.ORDER_CANCEL_RESTORE)
-                    .previousStock(previousStock)
-                    .newStock(newStock)
+                    .deltaQuantity(restoreQty)
                     .operationKey(itemOpKey)
-                    .reason(request.getReason() != null ? request.getReason() : "Hoàn tồn đơn hủy " + request.getOrderCode())
-                    .operatedBy("SYSTEM")
+                    .reason(request.getReason() != null ? request.getReason() : ("Hoàn tồn đơn hủy " + (request.getOrderCode() != null ? request.getOrderCode() : request.getOrderId())))
+                    .actorId(request.getActorId())
                     .build();
             inventoryMovementRepository.save(movement);
         }
 
-        log.info("Hoàn tồn kho thành công cho đơn hàng [{}]", request.getOrderCode());
+        log.info("Hoàn tồn kho thành công cho đơn hàng [{}]", request.getOrderId());
     }
 
     /**
@@ -235,26 +226,30 @@ public class InventoryService {
                 ? request.getOperationKey()
                 : "MANUAL-" + variant.getId() + "-" + System.currentTimeMillis();
 
+        Long actorId = request.getActorId();
+        if (actorId == null && operator != null) {
+            try {
+                actorId = Long.valueOf(operator);
+            } catch (NumberFormatException ignored) {}
+        }
+
         InventoryMovement movement = InventoryMovement.builder()
                 .variantId(variant.getId())
-                .quantityDelta(delta)
-                .movementType(InventoryMovementType.MANUAL_ADJUSTMENT)
-                .previousStock(previousStock)
-                .newStock(newStock)
+                .deltaQuantity(delta)
                 .operationKey(opKey)
                 .reason(request.getReason())
-                .operatedBy(operator != null ? operator : "ADMIN")
+                .actorId(actorId)
                 .build();
         inventoryMovementRepository.save(movement);
 
-        log.info("Điều chỉnh tồn kho biến thể [{}] từ [{}] sang [{}] bởi [{}]",
-                variant.getSku(), previousStock, newStock, operator);
+        log.info("Điều chỉnh tồn kho biến thể [{}] từ [{}] sang [{}] bởi actor [{}]",
+                variant.getSku(), previousStock, newStock, actorId);
         return inventoryMapper.toVariantStockResponse(saved);
     }
 
     @Transactional(readOnly = true)
     public List<InventoryMovementResponse> getMovementHistory(Long variantId) {
-        return inventoryMovementRepository.findByVariantIdOrderByCreatedAtDesc(variantId).stream()
+        return inventoryMovementRepository.findByVariantIdOrderByOccurredAtDesc(variantId).stream()
                 .map(inventoryMapper::toMovementResponse)
                 .collect(Collectors.toList());
     }
