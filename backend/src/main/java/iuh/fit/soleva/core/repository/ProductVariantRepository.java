@@ -32,4 +32,10 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
 
     @Query("SELECT COALESCE(SUM(v.stockQuantity), 0) FROM ProductVariant v WHERE v.productId = :productId")
     Integer sumStockByProductId(@Param("productId") Long productId);
+
+    @Query("SELECT COALESCE(SUM(v.stockQuantity), 0) FROM ProductVariant v WHERE v.active = true")
+    Integer sumTotalStock();
+
+    @Query("SELECT v FROM ProductVariant v WHERE v.active = true AND v.stockQuantity < :threshold ORDER BY v.stockQuantity ASC")
+    List<ProductVariant> findLowStockVariants(@Param("threshold") int threshold);
 }

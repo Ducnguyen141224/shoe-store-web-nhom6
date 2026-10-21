@@ -6,6 +6,7 @@ import { formatPrice, orders } from "@/data/products";
 import type { DemoOrder } from "@/types/product";
 import { ProductMedia } from "@/components/store/product-media";
 import { Button } from "@/components/ui/button";
+import { reportApi } from "@/services/report-api";
 
 const statusClass: Record<string, string> = { 
   "Chờ xác nhận": "status-pending", 
@@ -21,6 +22,35 @@ export default function AdminOrdersPage() {
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [orderList, setOrderList] = useState(orders);
   const [dateFilter, setDateFilter] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExportOrders = async () => {
+    setIsExporting(true);
+    try {
+      await reportApi.downloadOrdersCsv(statusFilter !== "Tất cả trạng thái" ? statusFilter : undefined);
+    } catch {
+      const csv = [
+        "Mã đơn,Khách hàng,Ngày đặt,Số món,Tổng tiền,Trạng thái",
+        ...filteredOrders.map(o => [o.code, o.customer, o.date, o.items, o.total, o.status].join(","))
+      ].join("\r\n");
+      const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "soleva-orders-list.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handlePrintPdf = async (orderCode: string) => {
+    try {
+      await reportApi.downloadOrderPdf(1);
+    } catch {
+      alert(`Đang xem đơn mẫu [${orderCode}]. Vui lòng khởi động backend để tạo PDF động.`);
+    }
+  };
 
   const overview = [
     { icon: PackageCheck, label: "Tổng đơn", value: orderList.length, note: "Trong danh sách" },
@@ -75,8 +105,16 @@ export default function AdminOrdersPage() {
   return (
     <div className="admin-management-page admin-orders-page">
       <header className="admin-page-head admin-management-head">
-        <button type="button" className="admin-primary-action">
-          <Download size={17} aria-hidden="true" /> Xuất danh sách
+        <button
+          type="button"
+          className="admin-primary-action"
+          onClick={handleExportOrders}
+          disabled={isExporting}
+          aria-label="Xuất danh sách đơn hàng sang CSV"
+          title="Xuất CSV danh sách đơn hàng (Đã lọc)"
+        >
+          <Download size={17} aria-hidden="true" />
+          {isExporting ? "Đang xuất..." : "Xuất danh sách"}
         </button>
       </header>
 
@@ -195,7 +233,12 @@ export default function AdminOrdersPage() {
                         </div>
                       </div>
                       
-                      <Button variant="cobalt" className="w-full">
+                      <Button
+                        variant="cobalt"
+                        className="w-full"
+                        onClick={() => handlePrintPdf(order.code)}
+                        aria-label={`In hóa đơn PDF cho đơn ${order.code}`}
+                      >
                         In hóa đơn (PDF)
                       </Button>
                     </div>
