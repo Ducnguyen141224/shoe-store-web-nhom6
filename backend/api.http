@@ -1,0 +1,93 @@
+@baseUrl = http://localhost:8080/api/v1
+
+### 1. Health
+GET {{baseUrl}}/health
+
+### 2. Get CSRF; HTTP Client must keep response cookies enabled.
+GET {{baseUrl}}/auth/csrf
+
+> {% client.global.set("csrf", response.body.token); %}
+
+### 3. Inspect the real variant IDs and quantities before adding.
+GET {{baseUrl}}/products
+
+### 4. Fresh local seed has variant 1 available. PUT is absolute quantity.
+PUT {{baseUrl}}/cart/items/1
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{"quantity":1,"expectedCartVersion":0}
+
+### 5. Fetch current version before further mutations.
+GET {{baseUrl}}/cart
+
+### 6. Guest wishlist (product 1 in local seed).
+PUT {{baseUrl}}/wishlist/1
+X-CSRF-TOKEN: {{csrf}}
+
+### 7. Register: supply your own variables when the HTTP client asks.
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{"fullName":"Local Test","email":"{{email}}","password":"{{password}}"}
+
+### 8. Login is form-urlencoded. Get CSRF again after this request.
+POST {{baseUrl}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+X-CSRF-TOKEN: {{csrf}}
+
+email={{email}}&password={{password}}
+
+### 9. Refresh CSRF after login, keeping the rotated JSESSIONID.
+GET {{baseUrl}}/auth/csrf
+
+> {% client.global.set("csrf", response.body.token); %}
+
+### 10. Identity and server cart.
+GET {{baseUrl}}/auth/me
+
+### 11. Apply coupon; version 1 if no other mutations since step 4.
+PUT {{baseUrl}}/cart/coupon
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{"code":"SOLEVA10","expectedCartVersion":1}
+
+### 12. Quote
+POST {{baseUrl}}/checkout/quote
+X-CSRF-TOKEN: {{csrf}}
+
+> {% client.global.set("quoteToken", response.body.quoteToken); %}
+
+### 13. Create COD order. Reuse the same key AND payload only when retrying.
+POST {{baseUrl}}/orders
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+Idempotency-Key: {{orderRequestKey}}
+
+{"quoteToken":"{{quoteToken}}","recipient":"Local Test","phone":"0901234567","address":"Local test address","paymentMethod":"COD"}
+
+### 14. Account orders
+GET {{baseUrl}}/me/orders
+
+### 15. Newsletter: mail stays in outbox unless SMTP enabled.
+POST {{baseUrl}}/newsletter/subscriptions
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{"email":"{{email}}","consent":true}
+
+### 16. Contact
+POST {{baseUrl}}/contact-messages
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf}}
+
+{"fullName":"Local Test","email":"{{email}}","subject":"Hỏi size","message":"Mình cần tư vấn size giày."}
+
+### 17. Local/admin mail preview: login as your bootstrapped admin first.
+GET {{baseUrl}}/dev/mail
+
+### 18. Logout (clears session cart). Get new CSRF before future mutations.
+POST {{baseUrl}}/auth/logout
+X-CSRF-TOKEN: {{csrf}}
