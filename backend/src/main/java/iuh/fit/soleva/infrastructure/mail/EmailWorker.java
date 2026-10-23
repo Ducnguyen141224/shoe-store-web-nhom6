@@ -1,0 +1,74 @@
+package iuh.fit.soleva.infrastructure.mail;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnProperty(name = "app.mail.enabled", havingValue = "true")
+public class EmailWorker {
+    private final EmailDeliveryStore store;
+    private final JavaMailSender mail;
+    private final ObjectMapper mapper;
+    private final TokenPayloadCipher cipher;
+    private final String sender;
+
+    public EmailWorker(EmailDeliveryStore store, JavaMailSender mail, ObjectMapper mapper,
+                       TokenPayloadCipher cipher, @Value("${app.mail.from:}") String sender) {
+        if (sender.isBlank()) throw new IllegalArgumentException("SMTP_FROM is required when mail is enabled");
+        this.store = store;
+        this.mail = mail;
+        this.mapper = mapper;
+        this.cipher = cipher;
+        this.sender = sender;
+    }
+
+    @Scheduled(fixedDelayString = "${app.mail.poll-ms:10000}")
+    public void deliver() {
+        for (EmailDeliveryStore.Delivery delivery : store.claimDue()) {
+            try {
+                JsonNode payload = mapper.readTree(delivery.payload());
+                SimpleMailMessage message = new SimpleMailMessage();
+                message.setFrom(sender);
+                message.setTo(delivery.recipientEmail());
+                message.setSubject(subject(delivery.templateCode()));
+                message.setText(body(delivery.templateCode(), payload));
+                mail.send(message);
+                store.sent(delivery.id());
+            } catch (Exception error) {
+                store.failed(delivery.id(), error);
+            }
+        }
+    }
+
+    private String subject(String template) {
+        return switch (template) {
+            case "REGISTRATION" -> "Chào mừng bạn đến với SOLEVA";
+            case "ORDER_CONFIRMATION" -> "SOLEVA xác nhận đơn hàng";
+            case "RESET_PASSWORD" -> "Tạo hoặc đặt lại mật khẩu SOLEVA";
+            case "ACCEPT_INVITATION" -> "Lời mời tạo tài khoản SOLEVA";
+            case "CHANGE_EMAIL" -> "Xác nhận email mới cho SOLEVA";
+            default -> throw new IllegalArgumentException("Unknown email template");
+        };
+    }
+
+    private String body(String template, JsonNode data) {
+        String name = data.path("fullName").asText();
+        return switch (template) {
+            case "REGISTRATION" -> "Xin chào " + name + ",\n\nTài khoản SOLEVA của bạn đã được tạo thành công.\n";
+            case "ORDER_CONFIRMATION" -> "Xin chào " + name + ",\n\nĐơn " +
+                    data.path("orderCode").asText() + " đã được ghi nhận. Tổng: " +
+                    data.path("totalAmount").asText() + " VND.\n";
+            case "RESET_PASSWORD", "ACCEPT_INVITATION", "CHANGE_EMAIL" ->
+                    "Xin chào " + name + ",\n\nMở liên kết sau để hoàn tất yêu cầu của bạn:\n" +
+                            cipher.decrypt(data.path("encryptedLink").asText()) +
+                            "\n\nNếu bạn không yêu cầu thao tác này, hãy bỏ qua email.\n";
+            default -> throw new IllegalArgumentException("Unknown email template");
+        };
+    }
+}
