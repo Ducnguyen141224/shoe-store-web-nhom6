@@ -1,4 +1,7 @@
 import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '@/services/order-api';
 import './neumorphic-auth.css';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
@@ -19,6 +22,9 @@ type RegisterValues = z.infer<typeof registerSchema>;
 export function NeumorphicAuth({ defaultMode }: { defaultMode: "login" | "register" }) {
   const isLogin = defaultMode === "login";
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [loginError, setLoginError] = useState("");
+  const [registerError, setRegisterError] = useState("");
 
   const {
     register: loginRegister,
@@ -32,14 +38,19 @@ export function NeumorphicAuth({ defaultMode }: { defaultMode: "login" | "regist
     formState: { errors: registerErrors, isSubmitting: isRegisterSubmitting }
   } = useForm<RegisterValues>({ resolver: zodResolver(registerSchema) });
 
-  const onLogin = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    navigate('/');
+  const onLogin = async (values: LoginValues) => {
+    setLoginError("");
+    try {
+      await api("/auth/login", { method: "POST", body: new URLSearchParams(values) });
+      queryClient.clear();
+      navigate('/thanh-toan');
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : "Không đăng nhập được.");
+    }
   };
 
   const onRegister = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    navigate('/dang-nhap');
+    setRegisterError("Chức năng đăng ký đang được hoàn thiện. Vui lòng sử dụng tài khoản đã được cấp.");
   };
 
   const toggleMode = () => {
@@ -54,6 +65,7 @@ export function NeumorphicAuth({ defaultMode }: { defaultMode: "login" | "regist
         <div className="neu-container neu-a-container" id="a-container">
           <form className="neu-form" id="a-form" onSubmit={handleRegisterSubmit(onRegister)}>
             <h2 className="neu-form_title neu-title">Tạo Tài Khoản</h2>
+            {registerError && <p role="alert" className="neu-error">{registerError}</p>}
             <div className="neu-form_icons">
               <a className="neu-form_icon-btn"><i className="fa-brands fa-facebook-f"></i></a>
               <a className="neu-form_icon-btn"><i className="fa-brands fa-linkedin-in"></i></a>
@@ -74,6 +86,7 @@ export function NeumorphicAuth({ defaultMode }: { defaultMode: "login" | "regist
         <div className="neu-container neu-b-container" id="b-container">
           <form className="neu-form" id="b-form" onSubmit={handleLoginSubmit(onLogin)}>
             <h2 className="neu-form_title neu-title">Đăng Nhập Website</h2>
+            {loginError && <p role="alert" className="neu-error">{loginError}</p>}
             <div className="neu-form_icons">
               <a className="neu-form_icon-btn"><i className="fa-brands fa-facebook-f"></i></a>
               <a className="neu-form_icon-btn"><i className="fa-brands fa-linkedin-in"></i></a>

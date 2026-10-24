@@ -31,8 +31,7 @@
         <commons-lang3.version>3.21.0</commons-lang3.version>
         <pdfbox.version>3.0.8</pdfbox.version>
         <zxing.version>3.5.4</zxing.version>
-        <!-- Remove this property when the Spring Boot application class is added. -->
-        <spring-boot.repackage.skip>true</spring-boot.repackage.skip>
+
     </properties>
 
     <dependencies>

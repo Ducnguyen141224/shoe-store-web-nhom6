@@ -21,7 +21,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((current) => {
       const existing = current.find((item) => item.id === id);
       if (existing) {
-        return current.map((item) => item.id === id ? { ...item, quantity: Math.min(item.quantity + quantity, product.stock) } : item);
+        return current.map((item) => item.id === id ? { ...item, quantity: Math.min(item.quantity + quantity, 999) } : item);
       }
       return [...current, { id, product, size, color, quantity }];
     });
@@ -32,7 +32,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     count: items.reduce((sum, item) => sum + item.quantity, 0),
     subtotal: items.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
     addItem,
-    updateQuantity: (id, quantity) => setItems((current) => current.map((item) => item.id === id ? { ...item, quantity: Math.max(1, Math.min(quantity, item.product.stock)) } : item)),
+    updateQuantity: (id, quantity) => setItems((current) => current.map((item) => item.id === id ? { ...item, quantity: Math.max(1, Math.min(quantity, 999)) } : item)),
     removeItem: (id) => setItems((current) => current.filter((item) => item.id !== id)),
     clear: () => setItems([]),
   }), [items]);

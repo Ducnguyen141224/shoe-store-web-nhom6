@@ -1,0 +1,41 @@
+package iuh.fit.soleva.presentation.controller;
+import iuh.fit.soleva.core.dto.OrderMutationRequest;
+import iuh.fit.soleva.core.service.OrderWorkflowService;
+import iuh.fit.soleva.infrastructure.security.UserIdPrincipal;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/admin/orders")
+@RequiredArgsConstructor
+public class AdminOrderController {
+    private final OrderWorkflowService workflow;
+    @GetMapping
+    public OrderWorkflowService.OrderPage list(@AuthenticationPrincipal UserIdPrincipal principal,
+            @RequestParam(defaultValue="") String q, @RequestParam(defaultValue="") String status,
+            @RequestParam(defaultValue="") String date,
+            @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
+        return workflow.list(principal.getUserId(),true,q,status,date,page,size);
+    }
+    @GetMapping("/{id}")
+    public OrderWorkflowService.OrderView detail(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal) {
+        return workflow.detail(id,principal.getUserId(),true);
+    }
+    @PatchMapping("/{id}/items/{itemId}")
+    public OrderWorkflowService.OrderView edit(@PathVariable long id, @PathVariable long itemId,
+            @AuthenticationPrincipal UserIdPrincipal principal, @Valid @RequestBody OrderMutationRequest.Quantity request) {
+        return workflow.edit(id,itemId,request.quantity(),request.version(),principal.getUserId());
+    }
+    @PostMapping("/{id}/transitions")
+    public OrderWorkflowService.OrderView transition(@PathVariable long id,
+            @AuthenticationPrincipal UserIdPrincipal principal, @Valid @RequestBody OrderMutationRequest.Transition request) {
+        return workflow.transition(id,request.status(),request.reason(),request.version(),principal.getUserId());
+    }
+    @PostMapping("/{id}/cancel")
+    public OrderWorkflowService.OrderView cancel(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
+            @Valid @RequestBody OrderMutationRequest.Cancel request) {
+        return workflow.cancel(id,principal.getUserId(),true,request.reason(),request.version());
+    }
+}
