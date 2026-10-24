@@ -1,0 +1,461 @@
+{
+  "info": {
+    "name": "SOLEVA — N03 N04 (demo riêng)",
+    "description": "Chạy backend profile dev, đặt biến password bằng mật khẩu Admin đang dùng, rồi chạy request từ 01 tới 12. Collection tạo danh mục/sản phẩm demo mới và giữ lại để bạn xem. Không sửa dữ liệu có sẵn; frontend giữ nguyên. Các ID và CSRF được lấy tự động từ response. Publish sẽ báo thiếu primaryImage cho tới khi bổ sung ảnh N06.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      {
+        "key": "username",
+        "value": "{{username}}",
+        "type": "string"
+      },
+      {
+        "key": "password",
+        "value": "{{password}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "username",
+      "value": "admin"
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "csrfToken",
+      "value": ""
+    },
+    {
+      "key": "demoSuffix",
+      "value": ""
+    },
+    {
+      "key": "categoryId",
+      "value": ""
+    },
+    {
+      "key": "productId",
+      "value": ""
+    },
+    {
+      "key": "productVersion",
+      "value": ""
+    },
+    {
+      "key": "whiteId",
+      "value": ""
+    },
+    {
+      "key": "blackId",
+      "value": ""
+    },
+    {
+      "key": "size40Id",
+      "value": ""
+    },
+    {
+      "key": "size41Id",
+      "value": ""
+    },
+    {
+      "key": "blackVariantId",
+      "value": ""
+    },
+    {
+      "key": "blackVariantVersion",
+      "value": ""
+    },
+    {
+      "key": "whiteVariantId",
+      "value": ""
+    },
+    {
+      "key": "whiteVariantVersion",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 — Lấy CSRF token",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/auth/csrf",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Token OK\", function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) pm.collectionVariables.set(\"csrfToken\", pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 — Lấy ID màu và size từ API",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/catalog/attributes"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Catalog OK\", function () { pm.response.to.have.status(200); });",
+              "const r = pm.response.json();",
+              "const wanted = {",
+              "  whiteId: r.colors.find(x => x.code === \"WHITE\"),",
+              "  blackId: r.colors.find(x => x.code === \"BLACK\"),",
+              "  size40Id: r.sizes.find(x => x.code === \"EU-40\"),",
+              "  size41Id: r.sizes.find(x => x.code === \"EU-41\")",
+              "};",
+              "Object.keys(wanted).forEach(function (key) {",
+              "  pm.test(key + \" exists\", function () { pm.expect(wanted[key]).to.be.an(\"object\"); });",
+              "  if (wanted[key]) pm.collectionVariables.set(key, wanted[key].id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 — Tạo danh mục demo mới",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/categories",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"DEMO-N34-{{demoSuffix}}\",\n  \"name\": \"Danh mục demo N03 N04\",\n  \"slug\": \"demo-n34-{{demoSuffix}}\",\n  \"active\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"demoSuffix\", Date.now().toString() + \"-\" + Math.floor(Math.random() * 100000));",
+              "[\"categoryId\", \"productId\", \"productVersion\", \"blackVariantId\", \"whiteVariantId\"].forEach(function (key) { pm.collectionVariables.unset(key); });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Category created\", function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) pm.collectionVariables.set(\"categoryId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 — Tạo sản phẩm nháp",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/products",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"categoryId\": {{categoryId}},\n  \"code\": \"DEMO-P-{{demoSuffix}}\",\n  \"name\": \"Giày demo N03 N04\",\n  \"slug\": \"demo-p-{{demoSuffix}}\",\n  \"description\": \"Sản phẩm demo bộ lọc và biến thể\",\n  \"material\": \"Vải dệt\",\n  \"gender\": \"UNISEX\",\n  \"price\": 890000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Product created\", function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) {",
+              "  const p = pm.response.json();",
+              "  pm.collectionVariables.set(\"productId\", p.id);",
+              "  pm.collectionVariables.set(\"productVersion\", p.version);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 — Tạo đen 40 tồn 5 và trắng 41 tồn 0",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/products/{{productId}}/variants/batch",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productVersion\": {{productVersion}},\n  \"variants\": [\n    {\"colorId\": {{blackId}}, \"sizeId\": {{size40Id}}, \"sku\": \"DEMO-{{demoSuffix}}-BK-40\", \"initialStock\": 5, \"active\": true},\n    {\"colorId\": {{whiteId}}, \"sizeId\": {{size41Id}}, \"sku\": \"DEMO-{{demoSuffix}}-WH-41\", \"initialStock\": 0, \"active\": true}\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Batch created\", function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) {",
+              "  const r = pm.response.json();",
+              "  pm.collectionVariables.set(\"productVersion\", r.productVersion);",
+              "  pm.collectionVariables.set(\"blackVariantId\", r.variants[0].variantId);",
+              "  pm.collectionVariables.set(\"blackVariantVersion\", r.variants[0].version);",
+              "  pm.collectionVariables.set(\"whiteVariantId\", r.variants[1].variantId);",
+              "  pm.collectionVariables.set(\"whiteVariantVersion\", r.variants[1].version);",
+              "  pm.test(\"Initial stock matches\", function () {",
+              "    pm.expect(r.variants[0].availableQuantity).to.eql(5);",
+              "    pm.expect(r.variants[1].availableQuantity).to.eql(0);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 — Xem các variantId và SKU đã lưu",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/admin/products/{{productId}}/variants"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Variants OK\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 — Đen 41 không tồn tại: phải trả rỗng",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/admin/products?categoryId={{categoryId}}&colorIds={{blackId}}&sizeIds={{size41Id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Same variant rule\", function () { pm.response.to.have.status(200); pm.expect(pm.response.json().totalElements).to.eql(0); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 — Đen 40 còn hàng, lọc giới tính giá và sort",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/admin/products?categoryId={{categoryId}}&gender=UNISEX&colorIds={{blackId}}&sizeIds={{size40Id}}&minPrice=500000&maxPrice=1000000&availability=true&sort=price-asc&page=0&size=20"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"One matching product\", function () { pm.response.to.have.status(200); pm.expect(pm.response.json().totalElements).to.eql(1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 — Trắng 41 hết hàng",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/admin/products?categoryId={{categoryId}}&colorIds={{whiteId}}&sizeIds={{size41Id}}&availability=false"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Out of stock variant\", function () { pm.response.to.have.status(200); pm.expect(pm.response.json().totalElements).to.eql(1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 — Ẩn biến thể trắng 41",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/variants/{{whiteVariantId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"active\": false, \"version\": {{whiteVariantVersion}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Variant hidden\", function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) {",
+              "  const r = pm.response.json();",
+              "  pm.collectionVariables.set(\"whiteVariantVersion\", r.variant.version);",
+              "  pm.collectionVariables.set(\"productVersion\", r.productVersion);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 — Lấy version mới nhất của sản phẩm",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/admin/products/{{productId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Product OK\", function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) pm.collectionVariables.set(\"productVersion\", pm.response.json().version);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 — Publish báo thiếu ảnh chính N06",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/products/{{productId}}/publish",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"version\": {{productVersion}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Publish is guarded\", function () {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json().code).to.eql(\"PUBLISH_INCOMPLETE\");",
+              "  pm.expect(pm.response.json().missingFields).to.include(\"primaryImage\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
