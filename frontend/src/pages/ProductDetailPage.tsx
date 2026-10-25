@@ -1,18 +1,14 @@
-import { Navigate, Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/services/http";
+import { storefront, type Detail } from "@/services/catalog";
 import { ProductDetail } from "@/components/store/product-detail";
-import { ProductCard } from "@/components/store/product-card";
-import { findProduct, products } from "@/data/products";
-
+import { Button } from "@/components/ui/button";
 export default function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
-  const product = findProduct(slug ?? "");
-  if (!product) return <Navigate to="/san-pham" replace />;
-  const related = products.filter((item) => item.id !== product.id && item.category === product.category).slice(0, 4);
-  return (
-    <div className="shell detail-page">
-      <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/">Trang chủ</Link><span>/</span><Link to="/san-pham">Sản phẩm</Link><span>/</span><span aria-current="page">{product.name}</span></nav>
-      <ProductDetail product={product} />
-      <section className="related-products" aria-labelledby="related-title"><h2 id="related-title" className="section-title">Có thể bạn cũng thích</h2><div className="product-grid">{related.map((item) => <ProductCard product={item} key={item.id} />)}</div></section>
-    </div>
-  );
+  const query = useQuery({ queryKey: ["catalog", "detail", slug], queryFn: () => apiRequest<Detail>("/products/slug/" + encodeURIComponent(slug ?? "") + "/detail") });
+  if (query.isPending) return <p className="shell page-block" role="status">Đang tải sản phẩm…</p>;
+  if (query.error) return <div className="shell page-block page-error" role="alert"><h1 className="page-title">Chưa tải được sản phẩm</h1><p>{query.error.message}</p><div><Button variant="outline" onClick={() => void query.refetch()}>Thử lại</Button><Link to="/san-pham">Về danh sách</Link></div></div>;
+  return <div className="shell detail-page"><nav className="breadcrumb" aria-label="Đường dẫn"><Link to="/">Trang chủ</Link><span>/</span><Link to="/san-pham">Sản phẩm</Link><span>/</span><span>{query.data.product.name}</span></nav>
+    <ProductDetail key={query.data.product.id} product={storefront(query.data)} /></div>;
 }

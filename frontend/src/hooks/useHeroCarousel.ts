@@ -202,7 +202,7 @@ export function useHeroCarousel(slides: HeroSlide[]) {
         const imageScaleX = decoded.naturalWidth * scale / (bounds.width * geometry.scaleX);
         const imageScaleY = decoded.naturalHeight * scale / (bounds.height * geometry.scaleY);
         const imageX = bounds.width * (1 - imageScaleX) * geometry.positionX;
-        const imageY = bounds.height * (1 - imageScaleY) * 0.5;
+        const imageY = bounds.height * (1 - imageScaleY) * (slides[target].focalY ?? 0.5);
         tile.style.transform = `translate3d(${geometry.x}px, ${geometry.y}px, 0) scale(${geometry.scaleX}, ${geometry.scaleY})`;
         tile.style.borderRadius = `${geometry.radius / geometry.scaleX}px / ${geometry.radius / geometry.scaleY}px`;
         tileImage.style.transform = `translate3d(${imageX}px, ${imageY}px, 0) scale(${imageScaleX}, ${imageScaleY})`;

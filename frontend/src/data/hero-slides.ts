@@ -8,6 +8,7 @@ export interface HeroSlide {
   preview: string;
   previewMobile: string;
   previewPosition: number;
+  focalY?: number;
   alt: string;
   href: string;
 }
@@ -70,12 +71,13 @@ export const heroSlides: HeroSlide[] = [
     category: "GIÀY NAM",
     title: ["Bước ra phố.", "Theo cách bạn."],
     description: "Một đôi giày, nhiều cách thể hiện. Hoàn thiện bản phối mỗi ngày với bộ sưu tập giày nam SOLEVA.",
-    image: "/images/home/hero/hero-campaign-desktop.webp",
-    mobileImage: "/images/home/hero/hero-campaign-mobile.webp",
-    preview: "/images/home/hero/soleva-campaign-preview.webp",
-    previewMobile: "/images/home/hero/soleva-campaign-preview-mobile.webp",
-    previewPosition: 0.8,
-    alt: "Sneaker trắng xanh phối cùng trang phục đen trong không gian kiến trúc hiện đại",
+    image: "/images/home/hero/soleva-city-crosswalk.jpg",
+    mobileImage: "/images/home/hero/soleva-city-crosswalk.jpg",
+    preview: "/images/home/hero/soleva-city-crosswalk.jpg",
+    previewMobile: "/images/home/hero/soleva-city-crosswalk.jpg",
+    previewPosition: 0.5,
+    focalY: 0.68,
+    alt: "Sneaker màu kem đế nâu bước qua vạch sang đường giữa phố",
     href: "/san-pham?gioi-tinh=nam",
   },
 ];

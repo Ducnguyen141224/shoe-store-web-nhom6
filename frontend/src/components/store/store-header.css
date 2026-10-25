@@ -45,9 +45,9 @@
   height: 36px;
   padding: 0 10px;
   border-radius: 20px;
-  color: #3b3b3b;
-  font-size: 12px;
-  font-weight: 500;
+  color: #292929;
+  font-size: 14px;
+  font-weight: 650;
 }
 .site-header.store-glass-header .desktop-nav-link::after { display: none; }
 .site-header.store-glass-header .desktop-nav-link:hover { color: #111111; background: rgb(255 255 255 / 40%); }
@@ -108,7 +108,7 @@
 @media (max-width: 1100px) and (min-width: 900px) {
   .site-header.store-glass-header .header-inner { grid-template-columns: 1fr auto 1fr; gap: 12px; padding-left: 22px; }
   .site-header.store-glass-header .desktop-nav { gap: 0; }
-  .site-header.store-glass-header .desktop-nav-link { padding-inline: 9px; font-size: 12px; }
+  .site-header.store-glass-header .desktop-nav-link { padding-inline: 8px; font-size: 13px; }
   .site-header.store-glass-header .header-actions .wish-link { display: none; }
   .site-header.store-glass-header .header-actions .cart-link { min-width: 44px; width: 44px; height: 44px; padding: 0; }
   .site-header.store-glass-header .cart-label { display: none; }
@@ -130,4 +130,12 @@
 @media (max-width: 374px) {
   .site-header.store-glass-header { width: calc(100% - 24px); }
   .site-header.store-glass-header .header-inner > .brand { font-size: 18px; }
+}
+
+/* Auth pages scroll as one document, so the header cannot cover the form. */
+.site-shell.auth-route-shell { padding-top: 12px; }
+.auth-route-shell .site-header.store-glass-header {
+  position: relative;
+  inset: auto;
+  margin: 0 auto;
 }

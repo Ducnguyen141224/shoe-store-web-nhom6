@@ -1,47 +1,56 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import type { CartItem, Product } from "@/types/product";
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cartApi, type CartLine } from "@/services/cart";
+import type { Product } from "@/types/product";
 
-type CartContextValue = {
-  items: CartItem[];
-  count: number;
-  subtotal: number;
-  addItem: (product: Product, size: number, color: string, quantity?: number) => void;
-  updateQuantity: (id: string, quantity: number) => void;
-  removeItem: (id: string) => void;
-  clear: () => void;
+type Value = {
+  items: CartLine[]; count: number; subtotal: number; version: number; loading: boolean; pending: boolean; error: Error | null;
+  checkoutAllowed: boolean; couponCode: string; problem: string | null; total: string; shipping: string; discount: string;
+  addItem: (product: Product, size: number, color: string, quantity?: number) => Promise<void>;
+  addVariant: (id: string | number, quantity?: number) => Promise<void>;
+  updateQuantity: (id: string, quantity: number) => Promise<void>; removeItem: (id: string) => Promise<void>;
+  applyCoupon: (code: string) => Promise<void>; clearCart: () => Promise<void>; clear: () => void; retry: () => void;
 };
-
-const CartContext = createContext<CartContextValue | null>(null);
-
+const CartContext = createContext<Value | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
-
-  const addItem = (product: Product, size: number, color: string, quantity = 1) => {
-    const id = `${product.id}-${size}-${color}`;
-    setItems((current) => {
-      const existing = current.find((item) => item.id === id);
-      if (existing) {
-        return current.map((item) => item.id === id ? { ...item, quantity: Math.min(item.quantity + quantity, product.stock) } : item);
-      }
-      return [...current, { id, product, size, color, quantity }];
-    });
-  };
-
-  const value = useMemo<CartContextValue>(() => ({
-    items,
-    count: items.reduce((sum, item) => sum + item.quantity, 0),
-    subtotal: items.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
-    addItem,
-    updateQuantity: (id, quantity) => setItems((current) => current.map((item) => item.id === id ? { ...item, quantity: Math.max(1, Math.min(quantity, item.product.stock)) } : item)),
-    removeItem: (id) => setItems((current) => current.filter((item) => item.id !== id)),
-    clear: () => setItems([]),
-  }), [items]);
-
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: ["cart", "detail"], queryFn: cartApi.get, retry: false });
+  const mutation = useMutation({
+    mutationFn: async (operation: () => Promise<unknown>) => { await operation(); },
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: ["cart"] }); },
+    onError: async () => { await client.invalidateQueries({ queryKey: ["cart"] }); }
+  });
+  const clear = useCallback(() => { void client.invalidateQueries({ queryKey: ["cart"] }); }, [client]);
+  const { mutateAsync, isPending, error } = mutation;
+  const cart = query.data;
+  const { refetch } = query;
+  const value = useMemo<Value>(() => {
+    const requireCart = () => { if (!cart) throw new Error("Giỏ hàng chưa tải xong. Vui lòng thử lại."); return cart; };
+    const addVariant = async (id: string | number, quantity = 1) => {
+      const current = requireCart();
+      const existing = current.lines.find(line => line.variantId === String(id));
+      await mutateAsync(() => cartApi.put(String(id), (existing?.quantity ?? 0) + quantity, current.version));
+    };
+    return { items: cart?.lines ?? [], count: cart?.totalQuantity ?? 0, subtotal: Number(cart?.subtotal ?? 0), version: cart?.version ?? 0,
+      total: cart?.totalAmount ?? "0", shipping: cart?.shippingFee ?? "0", discount: cart?.discountAmount ?? "0",
+      checkoutAllowed: cart?.checkoutAllowed ?? false, couponCode: cart?.couponCode ?? "", problem: cart?.problem ?? null,
+      loading: query.isPending, pending: isPending, error: query.error ?? error, clear,
+      retry: () => { void refetch(); }, addVariant,
+      addItem: async (product, size, color, quantity = 1) => {
+        const variant = product.variants?.find(v => v.color.name === color && Number(v.size.label) === size && v.available);
+        if (!variant) throw new Error("Tổ hợp màu và size không còn khả dụng. Hãy chọn lại.");
+        await addVariant(variant.variantId, quantity);
+      },
+      updateQuantity: async (id, quantity) => { const c = requireCart(); await mutateAsync(() => cartApi.put(id, quantity, c.version)); },
+      removeItem: async id => { const c = requireCart(); await mutateAsync(() => cartApi.remove(id, c.version)); },
+      clearCart: async () => { const c = requireCart(); await mutateAsync(() => cartApi.clear(c.version)); },
+      applyCoupon: async code => { const c = requireCart(); await mutateAsync(() => cartApi.coupon(code, c.version)); }
+    };
+  }, [cart, query.isPending, query.error, refetch, isPending, error, mutateAsync, clear]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
-
 export function useCart() {
-  const context = useContext(CartContext);
-  if (!context) throw new Error("useCart must be used inside CartProvider");
-  return context;
+  const value = useContext(CartContext);
+  if (!value) throw new Error("useCart must be used inside CartProvider");
+  return value;
 }

@@ -1,4 +1,6 @@
-# Khung backend SOLEVA
+# Backend SOLEVA
+
+Bản mới gồm catalog, giỏ Session, checkout/đơn hàng, thanh toán/hoàn tiền, kho và chức năng mở rộng. Script schema và nâng cấp nằm trong `database/`.
 
 Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.soleva`.
 
@@ -6,7 +8,9 @@ Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.
 - Artifact ID: `soleva-backend`.
 - Version: `0.0.1-SNAPSHOT`.
 
-Đã khai báo dependencies Spring Boot trong `pom.xml`, cấu trúc package và các file `.gitkeep` để Git lưu thư mục trống. Cấu hình kết nối MariaDB mẫu nằm trong `src/main/resources/application.properties`. Chưa có file Java, class khởi động, API, migration hoặc Maven Wrapper nên backend chưa thể chạy như một ứng dụng web.
+Đã có class khởi động và API REST cho tài khoản, phiên đăng nhập, hồ sơ, quản trị khách hàng và email. Cấu hình kết nối MariaDB nằm trong `src/main/resources/application.properties`. Các API sản phẩm, giỏ và đơn hàng thuộc phần việc khác của nhóm.
+
+Đăng ký bằng email nay cần mã OTP gửi qua SMTP; đăng nhập Google có thể bật bằng Client ID/Secret. Với database đã import, chạy script bổ sung bảng OTP trước khi khởi động bản backend này. Cấu hình qua các biến môi trường SMTP và OAuth trong `src/main/resources/application.properties`.
 
 ## Dependencies
 
@@ -41,9 +45,9 @@ mvn verify
 mvn dependency:tree
 ```
 
-Khung chưa có source/test nên `verify` kiểm tra cấu hình, giải quyết dependencies và đóng gói JAR thường; không chứng minh API, Security hoặc database đã hoạt động. Testcontainers chỉ cần Docker khi chạy test thực sự tạo container; bước này không khởi chạy MariaDB.
+`mvn verify` chạy unit test và MockMvc security test rồi đóng gói executable JAR. Hiện chưa có kiểm thử tích hợp MariaDB; muốn chạy kiểm thử loại đó cần Docker hoặc MariaDB và cấu hình database.
 
-Plugin Spring Boot đã được khai báo nhưng `spring-boot.repackage.skip=true` tạm bỏ đóng gói executable JAR vì chưa có main class. Khi thêm class `@SpringBootApplication`, bỏ property này, bổ sung cấu hình môi trường/migration rồi dùng `mvn spring-boot:run` hoặc chạy executable JAR. Không dùng `java -jar` với JAR khung hiện tại.
+Sau khi tạo schema và đặt biến môi trường, chạy `mvn spring-boot:run` hoặc executable JAR trong `target/`.
 
 ## Mở bằng IntelliJ IDEA
 
@@ -64,7 +68,7 @@ Mở `backend/pom.xml` và chọn mở dưới dạng project Maven, hoặc liê
 | `DB_CONNECTION_TIMEOUT_MS` | Không | `30000` | Thời gian chờ lấy kết nối |
 | `FLYWAY_ENABLED` | Không | `false` | Chỉ bật sau khi đã baseline schema MariaDB có sẵn và bổ sung migration |
 
-Schema hiện có được Hibernate kiểm tra bằng `ddl-auto=validate`; ứng dụng không tự tạo hoặc sửa bảng. Nếu import dữ liệu từ SQL Server, cần chuyển schema và câu SQL sang cú pháp MariaDB, kiểm tra kiểu Unicode `utf8mb4`, khóa ngoại, `IDENTITY`/`AUTO_INCREMENT`, hàm ngày giờ và dữ liệu trước khi bật Flyway. Dùng database riêng cho development/test, không chạy migration hoặc seed phá dữ liệu thật.
+Schema MariaDB đã được nhóm chọn nằm trong `backend/soleva_mariadb.sql`. Chỉ import **một lần vào database trống** theo hướng dẫn đầu file. Bootstrap đã có bảng `registration_challenges`; script `backend/scripts/add-registration-challenges.sql` chỉ dành cho database đã import bản schema cũ. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test.
 
 ## Cấu trúc
 
@@ -95,7 +99,7 @@ backend/
       resources/
 ```
 
-Khung dùng ba nhóm package theo tầng, gần cấu trúc học trên lớp. Mỗi package cuối chỉ có `.gitkeep`; chưa có class Java.
+Backend dùng ba nhóm package theo tầng, gần cấu trúc học trên lớp. Một số package dành cho phần việc khác vẫn còn `.gitkeep`.
 
 | Package | Trách nhiệm khi hiện thực |
 |---|---|
@@ -112,11 +116,11 @@ Khung dùng ba nhóm package theo tầng, gần cấu trúc học trên lớp. M
 | `presentation.controller` | REST controller nhận request, gọi service và trả response |
 | `presentation.exception` | Chuyển exception/validation/security error sang lỗi HTTP thống nhất |
 
-Nhóm vẫn phân công theo chức năng, nhưng các lớp được đặt trong package tầng chung. Ví dụ các lớp ProductController và OrderController đều thuộc `presentation.controller`, còn ProductService và OrderService thuộc `core.service`. Đây chỉ là ví dụ đặt tên để hướng dẫn; chưa tạo những lớp này.
+Nhóm vẫn phân công theo chức năng, nhưng các lớp được đặt trong package tầng chung. Ví dụ `AuthController` thuộc `presentation.controller`, còn `AccountService` thuộc `core.service`.
 
 Luồng dự kiến: React -> REST controller -> service -> repository -> MariaDB. React đảm nhiệm giao diện phía client; Spring MVC REST API trả JSON. Đây là kiến trúc phân lớp với frontend riêng, không có bước Spring ViewResolver render trang React. Trong báo cáo ghi rõ “React kết hợp Spring MVC REST API, backend tổ chức theo tầng”.
 
-`core.repository` là tầng truy cập dữ liệu duy nhất cho JPA; không tạo thêm `infrastructure.persistence` để lặp lại CRUD. Spring Boot quản lý DataSource/EntityManager khi hiện thực, không cần lớp tự mở kết nối hoặc `persistence.xml` cho khung này. Giỏ Session dùng `core.model`, không có repository JPA hay bảng cart. Các thư mục `gui`, `demo`, `util` sẽ chỉ được xem xét khi có nhu cầu phù hợp với ứng dụng.
+`core.repository` là tầng truy cập dữ liệu. Spring Boot quản lý DataSource/EntityManager; không cần lớp tự mở kết nối hoặc `persistence.xml`. Giỏ Session không có bảng cart trong schema đã chọn.
 
 Cấu trúc source/resources tuân theo [quy ước Maven](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html). Việc hiện thực tiếp theo theo `../BACKEND_PLAN.md`.
 

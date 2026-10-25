@@ -1,28 +1,28 @@
-import { useId } from "react";
-import type { DemoOrder } from "@/types/product";
-import { formatPrice } from "@/data/products";
+import { useId, useState } from "react";
+import { formatPrice } from "@/lib/format";
 
-export function DashboardChart({ orders, end, days, mode }: { orders: DemoOrder[]; end: number; days: number; mode: "line" | "bar" }) {
+export function DashboardChart({ days, mode, dailyPoints, metric = "revenue" }: {
+  days: number; mode: "line" | "bar"; dailyPoints: { label: string; value: number }[]; metric?: "revenue" | "orders";
+}) {
   const gradient = useId();
-  const endDate = new Date(end);
-  const start = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() - days + 1);
-  const points = Array.from({ length: days }, (_, index) => {
-    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
-    const value = orders.filter(order => {
-      const [d, m, y] = order.date.split("/").map(Number);
-      const time = new Date(y, m - 1, d).getTime();
-      return time >= start.getTime() && time <= date.getTime();
-    }).reduce((sum, order) => sum + order.total, 0);
-    return { label: date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }), value };
-  });
-  const total = points.at(-1)?.value ?? 0;
-  const maximum = Math.max(...points.map(point => point.value), 1);
-  const coords = points.map((point, index) => ({ ...point, x: 20 + index / (days - 1) * 560, y: 160 - point.value / maximum * 130 }));
-  const line = coords.map(point => `${point.x},${point.y}`).join(" ");
-  return <div className="admin-revenue-chart"><svg viewBox="0 0 600 195" role="img" aria-label={`Giá trị đơn hàng lũy kế trong ${days} ngày, tổng ${formatPrice(total)}`}>
-    <defs><linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".18" /><stop offset="100%" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
-    {[30, 73, 116, 160].map(y => <line key={y} x1="20" x2="580" y1={y} y2={y} className="admin-chart-grid" />)}
-    {mode === "line" ? <><polygon points={`20,160 ${line} 580,160`} fill={`url(#${gradient})`} /><polyline points={line} fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" /><circle cx="580" cy={coords.at(-1)?.y} r="5" fill="var(--admin-panel)" stroke="currentColor" strokeWidth="3" /></> : coords.map(point => <rect key={point.label} x={point.x - 560 / days / 3} y={point.y} width={560 / days * .6} height={160 - point.y} rx="3" fill="currentColor"><title>{point.label}: {formatPrice(point.value)}</title></rect>)}
-    {coords.filter((_, index) => index % Math.ceil(days / 6) === 0 || index === days - 1).map(point => <text key={point.label} x={point.x} y="188" textAnchor="middle">{point.label}</text>)}
-  </svg><span className="admin-chart-caption">Giá trị lũy kế · Dữ liệu minh họa đến {endDate.toLocaleDateString("vi-VN")}</span></div>;
+  const [active, setActive] = useState<number | null>(null);
+  const maximum = Math.max(...dailyPoints.map(p => p.value), 1);
+  const ceiling = metric === "orders" ? Math.ceil(maximum / 4) * 4 : maximum;
+  const coords = dailyPoints.map((p, i) => ({ ...p, x: 62 + i / Math.max(dailyPoints.length - 1, 1) * 612, y: 202 - p.value / ceiling * 162 }));
+  const line = coords.map(p => p.x + "," + p.y).join(" ");
+  const valueText = (value: number) => metric === "orders" ? new Intl.NumberFormat("vi-VN").format(value) + " đơn" : formatPrice(value);
+  const axisText = (value: number) => metric === "orders" ? String(Math.round(value)) : new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 }).format(value) + " ₫";
+  const selected = active === null ? undefined : coords[active];
+  return <div className="sales-revenue-chart">
+    <svg viewBox="0 0 700 245" role="img" aria-label={(metric === "orders" ? "Số đơn" : "Giá trị đơn") + " trong " + days + " ngày"} onPointerLeave={() => setActive(null)}>
+      <defs><linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".22" /><stop offset="100%" stopColor="currentColor" stopOpacity=".015" /></linearGradient></defs>
+      {[0,1,2,3,4].map(i => <g key={i}><line x1="62" x2="674" y1={202-i*40.5} y2={202-i*40.5} className="sales-chart-grid" /><text x="50" y={206-i*40.5} textAnchor="end" className="sales-axis-label">{axisText(ceiling*i/4)}</text></g>)}
+      {mode === "line" ? <><polygon points={"62,202 " + line + " " + (coords.at(-1)?.x ?? 674) + ",202"} fill={"url(#" + gradient + ")"} /><polyline points={line} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" /></> : coords.map(p=><rect key={p.label} x={p.x-612/Math.max(days,1)*.3} y={p.y} width={612/Math.max(days,1)*.6} height={202-p.y} rx="3" fill="currentColor" />)}
+      {coords.filter((_,i)=> i%Math.max(1,Math.ceil(coords.length/6))===0 || i===coords.length-1).map(p=><text key={p.label} x={p.x} y="230" textAnchor="middle" className="sales-axis-label">{p.label.slice(0,5)}</text>)}
+      {coords.map((p,i)=><rect key={p.label} x={Math.max(62,p.x-612/Math.max(coords.length-1,1)/2)} y="28" width={Math.max(8,612/Math.max(coords.length-1,1))} height="180" fill="transparent" onPointerEnter={()=>setActive(i)}><title>{p.label}: {valueText(p.value)}</title></rect>)}
+      {selected && <g pointerEvents="none"><line x1={selected.x} x2={selected.x} y1="32" y2="202" className="sales-chart-marker" /><circle cx={selected.x} cy={selected.y} r="5" fill="currentColor" stroke="var(--admin-panel)" strokeWidth="3" /></g>}
+    </svg>
+    {selected && <p className="sales-chart-tooltip" role="status">{selected.label}<strong>{valueText(selected.value)}</strong></p>}
+    <details className="sales-chart-data"><summary>Xem số liệu theo ngày</summary><div><table><caption>{metric === "revenue" ? "Giá trị đơn hàng" : "Số đơn hàng"} theo ngày</caption><thead><tr><th>Ngày</th><th>{metric === "revenue" ? "Giá trị" : "Số đơn"}</th></tr></thead><tbody>{dailyPoints.map(p=><tr key={p.label}><td>{p.label}</td><td>{valueText(p.value)}</td></tr>)}</tbody></table></div></details>
+  </div>;
 }

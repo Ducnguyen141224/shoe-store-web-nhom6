@@ -1,282 +1,83 @@
-import * as Dialog from "@radix-ui/react-dialog";
-import {
-  Boxes,
-  Eye,
-  PackageCheck,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-  TriangleAlert,
-  Upload,
-  X,
-} from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-
+import { useState } from "react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Boxes, FilePenLine, PackageCheck, PackageX, Pencil, Plus, Search, Trash2, Upload, Power } from "lucide-react";
 import { DataTable } from "@/components/admin/data-table";
 import { AdminSelect } from "@/components/admin/admin-select";
-import { ProductVariantBuilder } from "@/components/admin/product-variant-builder";
+import { ProductEditor } from "@/components/admin/product-editor";
+import { CatalogAttributes } from "@/components/admin/catalog-attributes";
 import { ProductMedia } from "@/components/store/product-media";
 import { Button } from "@/components/ui/button";
-import { formatPrice, products } from "@/data/products";
-import type { Product } from "@/types/product";
+import { apiAsset, apiRequest } from "@/services/http";
+import { json, useCategories, queryString, type CatalogImage, type CatalogProduct, type Page } from "@/services/catalog";
+import { formatPrice } from "@/lib/format";
 
-export default function AdminProductsPage() {
-  const [query, setQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("Tất cả danh mục");
-  const [statusFilter, setStatusFilter] = useState("Tất cả trạng thái");
-  const [productCode, setProductCode] = useState("");
-  const productNameRef = useRef<HTMLInputElement>(null);
-  const rows = useMemo(
-    () =>
-      products.filter((product) =>
-        product.name.toLocaleLowerCase("vi").includes(query.toLocaleLowerCase("vi")) &&
-        (categoryFilter === "Tất cả danh mục" || product.category === categoryFilter) &&
-        (statusFilter === "Tất cả trạng thái" || (product.stock > 0 ? "Đang bán" : "Hết hàng") === statusFilter),
-      ),
-    [query, categoryFilter, statusFilter],
-  );
+function ProductCell({ product }: { product: CatalogProduct }) {
+  const images = useQuery({ queryKey: ["admin-images", product.id], queryFn: () => apiRequest<{ images: CatalogImage[] }>("/admin/products/" + product.id + "/images"), staleTime: 30000 });
+  const image = images.data?.images.find(i => i.primaryImage) ?? images.data?.images[0];
+  return <div className="admin-product-cell">
+    <div className="admin-product-thumbnail">{image ? <ProductMedia index={image.spriteIndex ?? 0} src={apiAsset(image.url)} alt="" /> : <Boxes size={22} aria-hidden="true" />}</div>
+    <div><strong>{product.name}</strong><small>{product.code}</small></div>
+  </div>;
+}
 
-  const activeProducts = products.filter((product) => product.stock > 0).length;
-  const lowStockProducts = products.filter((product) => product.stock < 15).length;
-  const totalStock = products.reduce((total, product) => total + product.stock, 0);
-
+export default function ProductsAdminPage() {
+  const [q, setQ] = useState(""), [categoryId, setCategory] = useState(""), [status, setStatus] = useState(""), [page, setPage] = useState(0);
+  const [editing, setEditing] = useState<CatalogProduct | null | undefined>();
+  const client = useQueryClient(), categories = useCategories(true);
+  const filter = { q, categoryId, lifecycleStatus: status, page };
+  const query = useQuery({ queryKey: ["admin-products", filter], queryFn: () => apiRequest<Page<CatalogProduct>>("/admin/products?" + queryString(filter)) });
+  const counts = useQueries({ queries: ["", "ACTIVE", "DRAFT", "INACTIVE"].map(lifecycleStatus => ({
+    queryKey: ["admin-products", "count", lifecycleStatus],
+    queryFn: () => apiRequest<Page<CatalogProduct>>("/admin/products?" + queryString({ lifecycleStatus, size: 1 })),
+    staleTime: 30000,
+  })) });
   const overview = [
-    { icon: Boxes, label: "Mã sản phẩm", value: products.length, note: "Toàn bộ danh mục" },
-    { icon: PackageCheck, label: "Đang bán", value: activeProducts, note: "Có thể đặt hàng" },
-    { icon: TriangleAlert, label: "Sắp hết", value: lowStockProducts, note: "Dưới 15 sản phẩm" },
-    { icon: Boxes, label: "Tổng tồn kho", value: totalStock, note: "Tất cả biến thể" },
+    { icon: Boxes, label: "Tổng sản phẩm", note: "Toàn bộ danh mục" },
+    { icon: PackageCheck, label: "Đang bán", note: "Đã xuất bản tại cửa hàng" },
+    { icon: FilePenLine, label: "Bản nháp", note: "Đang chuẩn bị thông tin" },
+    { icon: PackageX, label: "Ngừng bán", note: "Tạm ẩn khỏi cửa hàng" },
   ];
-
-  const columns = [
-    {
-      key: "product",
-      label: "Sản phẩm",
-      render: (row: Product) => (
-        <div className="admin-product-cell">
-          <ProductMedia index={row.imageIndex} alt="" />
-          <div>
-            <strong>{row.name}</strong>
-            <small>SVL-{String(row.id).padStart(3, "0")}</small>
-          </div>
-        </div>
-      ),
-    },
-    { key: "category", label: "Danh mục", render: (row: Product) => row.category },
-    {
-      key: "price",
-      label: "Giá",
-      render: (row: Product) => <span className="price">{formatPrice(row.price)}</span>,
-    },
-    {
-      key: "stock",
-      label: "Tồn kho",
-      render: (row: Product) => <span className={row.stock < 15 ? "stock-low" : ""}>{row.stock}</span>,
-    },
-    {
-      key: "status",
-      label: "Trạng thái",
-      render: (row: Product) => (
-        <span className={`status-badge ${row.stock > 0 ? "status-complete" : "status-cancelled"}`}>
-          {row.stock > 0 ? "Đang bán" : "Hết hàng"}
-        </span>
-      ),
-    },
-    {
-      key: "actions",
-      label: "Thao tác",
-      render: (row: Product) => (
-        <div className="row-actions">
-          <button aria-label={`Xem ${row.name}`} title={`Xem ${row.name}`}>
-            <Eye size={16} aria-hidden="true" />
-          </button>
-          <button aria-label={`Sửa ${row.name}`} title={`Sửa ${row.name}`}>
-            <Pencil size={16} aria-hidden="true" />
-          </button>
-          <button aria-label={`Xóa ${row.name}`} title={`Xóa ${row.name}`} className="danger-action">
-            <Trash2 size={16} aria-hidden="true" />
-          </button>
-        </div>
-      ),
-    },
-  ];
-
-  return (
-    <Dialog.Root>
-      <div className="admin-management-page admin-products-page">
-        <header className="admin-page-head admin-management-head">
-          <Dialog.Trigger asChild>
-            <button className="admin-primary-action">
-              <Plus size={17} aria-hidden="true" />
-              Thêm sản phẩm
-            </button>
-          </Dialog.Trigger>
-        </header>
-
-        <dl className="admin-summary-rail" aria-label="Tổng quan sản phẩm">
-          {overview.map(({ icon: Icon, label, value, note }) => (
-            <div className="admin-summary-item" key={label}>
-              <dt>
-                <Icon size={16} aria-hidden="true" />
-                {label}
-              </dt>
-              <dd>{value}</dd>
-              <small>{note}</small>
-            </div>
-          ))}
-        </dl>
-
-        <section className="admin-section admin-data-panel" aria-labelledby="product-list-title">
-          <div className="admin-panel-heading">
-            <div>
-              <h2 id="product-list-title">Kho sản phẩm</h2>
-              <p>Lọc và kiểm tra nhanh các mẫu giày đang có trong hệ thống.</p>
-            </div>
-            <span>{rows.length}/{products.length} kết quả</span>
-          </div>
-
-          <div className="admin-toolbar admin-filter-grid">
-            <label className="admin-control admin-control-search">
-              <span>Tìm kiếm</span>
-              <span className="admin-control-input">
-                <Search size={17} aria-hidden="true" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Tên sản phẩm"
-                />
-              </span>
-            </label>
-            <div className="admin-control">
-              <span>Danh mục</span>
-              <AdminSelect aria-label="Lọc danh mục" value={categoryFilter} onValueChange={setCategoryFilter}
-                options={["Tất cả danh mục", "Giày chạy bộ", "Giày thể thao", "Giày thời trang"]} />
-            </div>
-            <div className="admin-control">
-              <span>Trạng thái</span>
-              <AdminSelect aria-label="Lọc trạng thái" value={statusFilter} onValueChange={setStatusFilter}
-                options={["Tất cả trạng thái", "Đang bán", "Hết hàng"]} />
-            </div>
-          </div>
-
-          <DataTable rows={rows} columns={columns} getKey={(row) => row.id} />
-          {rows.length === 0 && (
-            <div className="admin-empty">
-              <p>Không có sản phẩm phù hợp.</p>
-              <button onClick={() => { setQuery(""); setCategoryFilter("Tất cả danh mục"); setStatusFilter("Tất cả trạng thái"); }}>Xóa bộ lọc</button>
-            </div>
-          )}
-        </section>
+  const refresh = () => { void client.invalidateQueries({ queryKey: ["admin-products"] }); void client.invalidateQueries({ queryKey: ["catalog"] }); };
+  const action = useMutation({ mutationFn: ({ p, operation }: { p: CatalogProduct; operation: string }) => operation === "delete"
+    ? apiRequest("/admin/products/" + p.id + "?version=" + p.version, { method: "DELETE" })
+    : operation === "publish" ? json("/admin/products/" + p.id + "/publish", { version: p.version })
+    : json("/admin/products/" + p.id + "/status", { version: p.version, lifecycleStatus: operation }, "PATCH"), onSuccess: refresh, onError: refresh });
+  const resetFilters = () => { setQ(""); setCategory(""); setStatus(""); setPage(0); };
+  return <div className="admin-management-page admin-products-page">
+    <header className="admin-page-head admin-management-head">
+      <Button className="admin-primary-action" onClick={() => setEditing(null)}><Plus size={17} aria-hidden="true" />Thêm sản phẩm</Button>
+    </header>
+    <dl className="admin-summary-rail" aria-label="Tổng quan sản phẩm">
+      {overview.map(({ icon: Icon, label, note }, index) => <div className="admin-summary-item" key={label}>
+        <dt><Icon size={16} aria-hidden="true" />{label}</dt><dd>{counts[index].data?.totalElements ?? "—"}</dd>
+        <small>{counts[index].error ? "Chưa tải được thống kê" : note}</small>
+      </div>)}
+    </dl>
+    <section className="admin-section admin-data-panel" aria-labelledby="product-list-title">
+      <div className="admin-panel-heading"><div><h2 id="product-list-title">Kho sản phẩm</h2><p>Quản lý thông tin, hình ảnh và biến thể của từng mẫu giày.</p></div><span>{query.data?.totalElements ?? "—"} kết quả</span></div>
+      <div className="admin-toolbar admin-filter-grid">
+        <label className="admin-control admin-control-search"><span>Tìm kiếm</span><span className="admin-control-input"><Search size={17} aria-hidden="true" /><input type="search" placeholder="Tên hoặc mã sản phẩm" value={q} onChange={e => { setQ(e.target.value); setPage(0); }} /></span></label>
+        <div className="admin-control"><span>Danh mục</span><AdminSelect aria-label="Lọc danh mục" value={categoryId || "all"} onValueChange={value => { setCategory(value === "all" ? "" : value); setPage(0); }} options={[{ value: "all", label: "Tất cả danh mục" }, ...(categories.data?.items.map(c => ({ value: String(c.id), label: c.name })) ?? [])]} /></div>
+        <div className="admin-control"><span>Trạng thái</span><AdminSelect aria-label="Lọc trạng thái" value={status || "all"} onValueChange={value => { setStatus(value === "all" ? "" : value); setPage(0); }} options={[{ value: "all", label: "Tất cả trạng thái" }, { value: "ACTIVE", label: "Đang bán" }, { value: "DRAFT", label: "Bản nháp" }, { value: "INACTIVE", label: "Ngừng bán" }]} /></div>
       </div>
-
-      <Dialog.Portal>
-        <Dialog.Overlay className="admin-product-dialog-overlay" />
-        <Dialog.Content
-          className="admin-product-dialog"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            productNameRef.current?.focus();
-          }}
-        >
-          <header className="admin-product-dialog-head">
-            <div>
-              <Dialog.Title>Thêm sản phẩm</Dialog.Title>
-              <Dialog.Description>
-                Khai báo thông tin, hình ảnh và tồn kho theo từng biến thể.
-              </Dialog.Description>
-            </div>
-            <Dialog.Close asChild>
-              <button className="admin-product-dialog-close" aria-label="Đóng form thêm sản phẩm">
-                <X size={20} aria-hidden="true" />
-              </button>
-            </Dialog.Close>
-          </header>
-
-          <form className="admin-product-form admin-product-dialog-form">
-            <div className="admin-product-dialog-body">
-              <div className="admin-product-form-main">
-                <fieldset>
-                  <legend>Thông tin sản phẩm</legend>
-                  <div className="admin-form-grid">
-                    <div className="field admin-span">
-                      <label htmlFor="product-name">Tên sản phẩm</label>
-                      <input ref={productNameRef} id="product-name" />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="product-code">Mã sản phẩm</label>
-                      <input
-                        id="product-code"
-                        value={productCode}
-                        onChange={(event) => setProductCode(event.target.value)}
-                        placeholder="SVL-013"
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="product-category">Danh mục</label>
-                      <AdminSelect id="product-category" options={["Giày chạy bộ", "Giày thể thao", "Giày thời trang"]} />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="product-status">Trạng thái</label>
-                      <AdminSelect id="product-status" options={["Đang bán", "Bản nháp", "Ngừng bán"]} />
-                    </div>
-                    <div className="field admin-span">
-                      <label htmlFor="product-description">Mô tả</label>
-                      <textarea id="product-description" />
-                    </div>
-                  </div>
-                </fieldset>
-
-                <fieldset>
-                  <legend>Giá và thuộc tính</legend>
-                  <div className="admin-form-grid">
-                    <div className="field">
-                      <label htmlFor="product-price">Giá bán</label>
-                      <input id="product-price" type="number" min="0" />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="product-old-price">Giá gốc</label>
-                      <input id="product-old-price" type="number" min="0" />
-                    </div>
-                    <div className="field admin-span">
-                      <label htmlFor="product-material">Chất liệu</label>
-                      <input id="product-material" />
-                    </div>
-                  </div>
-                </fieldset>
-              </div>
-
-              <aside className="admin-product-form-aside" aria-label="Hình ảnh sản phẩm">
-                <fieldset>
-                  <legend>Hình ảnh</legend>
-                  <p className="admin-fieldset-note">Thêm ảnh đại diện và ảnh chi tiết của sản phẩm.</p>
-                  <div className="upload-zone">
-                    <Upload size={24} aria-hidden="true" />
-                    <strong>Kéo ảnh vào đây hoặc chọn tệp</strong>
-                    <span>PNG, JPG hoặc WebP, tối đa 8MB mỗi ảnh</span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      multiple
-                      aria-label="Chọn ảnh sản phẩm"
-                    />
-                  </div>
-                </fieldset>
-              </aside>
-
-              <ProductVariantBuilder baseSku={productCode} />
-            </div>
-
-            <div className="admin-form-actions admin-product-dialog-actions">
-              <Dialog.Close asChild>
-                <Button type="button" variant="ghost">Hủy</Button>
-              </Dialog.Close>
-              <Button type="button" variant="outline">Lưu bản nháp</Button>
-              <Button type="submit" variant="cobalt">Tạo sản phẩm</Button>
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
+      {query.isPending && <p className="admin-catalog-feedback" role="status">Đang tải sản phẩm…</p>}
+      {(query.error || categories.error) && <div className="admin-catalog-feedback" role="alert"><p>{(query.error || categories.error)?.message}</p><Button variant="outline" onClick={() => { void query.refetch(); void categories.refetch(); }}>Thử lại</Button></div>}
+      <DataTable rows={query.data?.items ?? []} getKey={p => p.id} columns={[
+        { key: "product", label: "Sản phẩm", render: p => <ProductCell product={p} /> },
+        { key: "category", label: "Danh mục", render: p => p.category.name },
+        { key: "price", label: "Giá", render: p => <span className="price">{p.price === null ? "Chưa đặt giá" : formatPrice(p.price)}</span> },
+        { key: "status", label: "Trạng thái", render: p => <span className={"status-badge " + ({ ACTIVE: "status-complete", DRAFT: "status-pending", INACTIVE: "status-cancelled" }[p.lifecycleStatus])}>{({ ACTIVE: "Đang bán", DRAFT: "Bản nháp", INACTIVE: "Ngừng bán" }[p.lifecycleStatus])}</span> },
+        { key: "actions", label: "Thao tác", render: p => <div className="row-actions">
+          <button type="button" title={"Chi tiết / Sửa " + p.name} aria-label={"Chi tiết / Sửa " + p.name} onClick={() => setEditing(p)}><Pencil size={16} aria-hidden="true" /></button>
+          <button type="button" title={p.lifecycleStatus === "ACTIVE" ? "Ngừng bán " + p.name : "Xuất bản " + p.name} aria-label={p.lifecycleStatus === "ACTIVE" ? "Ngừng bán " + p.name : "Xuất bản " + p.name} disabled={action.isPending} onClick={() => action.mutate({ p, operation: p.lifecycleStatus === "ACTIVE" ? "INACTIVE" : "publish" })}>{p.lifecycleStatus === "ACTIVE" ? <Power size={16} aria-hidden="true" /> : <Upload size={16} aria-hidden="true" />}</button>
+          <button type="button" className="danger-action" title={"Xóa " + p.name} aria-label={"Xóa " + p.name} disabled={action.isPending} onClick={() => { if (window.confirm("Xóa sản phẩm " + p.name + "? Sản phẩm có lịch sử mua hàng sẽ được máy chủ bảo vệ.")) action.mutate({ p, operation: "delete" }); }}><Trash2 size={16} aria-hidden="true" /></button>
+        </div> }
+      ]} />
+      {query.data && !query.data.items.length && <div className="admin-empty"><p>Không có sản phẩm phù hợp.</p><button type="button" onClick={resetFilters}>Xóa bộ lọc</button></div>}
+      <nav className="admin-catalog-pagination" aria-label="Phân trang sản phẩm"><span>Trang {page + 1} / {Math.max(1, query.data?.totalPages ?? 1)}</span><div><Button size="sm" variant="outline" disabled={!page || query.isFetching} onClick={() => setPage(page - 1)}>Trước</Button><Button size="sm" variant="outline" disabled={query.isFetching || page + 1 >= (query.data?.totalPages ?? 0)} onClick={() => setPage(page + 1)}>Sau</Button></div></nav>
+    </section>
+    {action.error && <p className="admin-catalog-feedback" role="alert">{action.error.message}</p>}
+    {editing !== undefined && <ProductEditor key={editing?.id ?? "new"} product={editing} close={() => setEditing(undefined)} saved={p => { setEditing(p); refresh(); }} />}
+    <CatalogAttributes />
+  </div>;
 }

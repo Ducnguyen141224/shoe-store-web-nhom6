@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX ux_newsletter_confirmation ON newsletter_subscriptions(confirmation_hash);
+CREATE UNIQUE INDEX ux_newsletter_unsubscribe ON newsletter_subscriptions(unsubscribe_hash);

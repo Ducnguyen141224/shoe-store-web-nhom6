@@ -4,21 +4,24 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/components/store/cart-context";
 import { ProductMedia } from "@/components/store/product-media";
-import { formatPrice } from "@/data/products";
+import { formatPrice } from "@/lib/format";
+import { useWishlist } from "@/services/wishlist";
 import type { Product } from "@/types/product";
 
 const badgeLabels = { new: "Mới", bestseller: "Bán chạy", sale: "Giảm giá", standard: "" };
 
 export function ProductCard({ product }: { product: Product }) {
-  const [liked, setLiked] = useState(false);
+  const wishes = useWishlist();
+  const liked = wishes.data?.some(p => String(p.id) === String(product.id)) ?? false;
+  const [message, setMessage] = useState("");
   const [likePopping, setLikePopping] = useState(false);
   const [addedSize, setAddedSize] = useState<number | null>(null);
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
   const [tilt, setTilt] = useState({ x: 0, y: 0, glareX: 50, glareY: 50, isHovered: false });
   const addedTimer = useRef<number | null>(null);
-  const { addItem } = useCart();
+  const { addItem, pending, loading } = useCart();
 
-  const availableSizes = product.sizes.filter((s) => !product.unavailableSizes.includes(s));
+  const availableSizes = product.sizes.filter(s => product.variants?.some(v => v.color.name === product.colors[selectedColorIndex]?.name && Number(v.size.label) === s && v.available));
   const firstSize = availableSizes[0] ?? product.sizes[0];
 
   useEffect(() => () => {
@@ -42,19 +45,21 @@ export function ProductCard({ product }: { product: Product }) {
     setTilt({ x: 0, y: 0, glareX: 50, glareY: 50, isHovered: false });
   };
 
-  const handleLikeClick = (e: React.MouseEvent) => {
+  const handleLikeClick = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setLiked((prev) => !prev);
+    try { await wishes.toggle({ id: product.id, add: !liked }); setMessage(liked ? "Đã bỏ yêu thích." : "Đã lưu yêu thích."); }
+    catch (error) { setMessage((error as Error).message); return; }
     setLikePopping(true);
     setTimeout(() => setLikePopping(false), 450);
   };
 
-  const handleQuickAddSize = (size: number, e: React.MouseEvent) => {
+  const handleQuickAddSize = async (size: number, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const activeColor = product.colors[selectedColorIndex]?.name ?? product.colors[0]?.name;
-    addItem(product, size, activeColor);
+    try { await addItem(product, size, activeColor); setMessage("Đã thêm vào giỏ hàng."); }
+    catch (error) { setMessage((error as Error).message); return; }
     setAddedSize(size);
     if (addedTimer.current) window.clearTimeout(addedTimer.current);
     addedTimer.current = window.setTimeout(() => setAddedSize(null), 1600);
@@ -90,6 +95,7 @@ export function ProductCard({ product }: { product: Product }) {
             liked ? "text-red-500" : "text-gray-600 hover:text-red-500"
           } ${likePopping ? "scale-140 rotate-12" : "hover:scale-110 active:scale-90"}`}
           data-active={liked}
+          disabled={wishes.pending}
           aria-label={liked ? `Bỏ ${product.name} khỏi yêu thích` : `Thêm ${product.name} vào yêu thích`}
           onClick={handleLikeClick}
           type="button"
@@ -129,12 +135,12 @@ export function ProductCard({ product }: { product: Product }) {
             </span>
             <div className="flex items-center justify-center gap-1 flex-wrap text-xs font-semibold">
               {product.sizes.slice(0, 6).map((size) => {
-                const isUnavailable = product.unavailableSizes.includes(size);
+                const isUnavailable = !availableSizes.includes(size);
                 const isJustAdded = addedSize === size;
                 return (
                   <button
                     key={size}
-                    disabled={isUnavailable}
+                    disabled={isUnavailable || pending || loading}
                     onClick={(e) => handleQuickAddSize(size, e)}
                     className={`size-btn min-w-[26px] h-6 px-1 text-[11px] rounded border transition-colors flex items-center justify-center ${
                       isJustAdded
@@ -208,6 +214,7 @@ export function ProductCard({ product }: { product: Product }) {
             size="sm"
             className="quick-add w-full mt-2 h-8 text-xs font-semibold"
             data-added={addedSize !== null}
+            disabled={pending || loading || !availableSizes.length}
             onClick={(e) => handleQuickAddSize(firstSize, e)}
             aria-live="polite"
           >
@@ -221,6 +228,7 @@ export function ProductCard({ product }: { product: Product }) {
               </>
             )}
           </Button>
+          <p className="text-xs mt-2" role="status">{message}</p>
         </div>
       </article>
     </div>

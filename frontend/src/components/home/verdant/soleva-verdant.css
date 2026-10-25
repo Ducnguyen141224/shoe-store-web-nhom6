@@ -64,7 +64,7 @@
 .sv-statement-body { position: relative; margin: 0 auto; max-width: 1390px; padding: 80px 48px 120px; }
 .sv-statement-body::before { content: ''; position: absolute; z-index: 0; inset: 0 7%; border-inline: 1px solid rgb(32 27 27 / 2%); pointer-events: none; }
 .sv-statement-body h2 { position: relative; margin: 0; font-size: clamp(38px, 6vw, 86px); font-weight: 600; line-height: 1.16; letter-spacing: -.035em; text-align: center; text-wrap: pretty; }
-.sv-statement-body h2 > span { font-weight: 300; font-style: italic; color: #5a5751; }
+.sv-statement-body h2 > span { font-weight: 300; font-style: normal; color: #5a5751; }
 
 /* Photograph, parallax and rotating orbits replace the nature imagery with shoes. */
 .sv-process { background: #f3f2eb; border-top: 1px solid var(--sv-line); }
@@ -124,7 +124,7 @@
 .sv-faq-active-line { position: absolute; top: 0; left: 30px; right: 30px; height: 2px; background: linear-gradient(90deg, transparent, var(--sv-orbit), transparent); }
 
 .sv-footer { min-height: 100svh; background: #282c2a; }
-.sv-footer-photo { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 55% center; }
+.sv-footer-photo { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 68%; }
 .sv-footer-shade { position: absolute; z-index: -1; inset: 0; background: linear-gradient(180deg, rgb(9 16 13 / 42%), rgb(9 16 13 / 58%)); }
 .sv-footer-glass { width: min(calc(100% - 48px), 1280px); margin: 0 auto 24px; border: 1px solid rgb(255 255 255 / 28%); border-radius: 32px; padding: 38px 40px 26px; background: rgb(255 255 255 / 16%); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); box-shadow: 0 18px 50px rgb(9 16 13 / 16%); }
 .sv-footer-rule { height: 1px; flex: 1; margin: 0 32px; background: rgb(255 255 255 / 25%); }

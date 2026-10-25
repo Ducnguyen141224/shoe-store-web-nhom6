@@ -1,9 +1,11 @@
 # Dự án SOLEVA
 
+**Bản tích hợp 25/10/2026:** catalog → giỏ Session → checkout/đơn hàng → thu/hoàn tiền và các màn quản trị đã nối API.
+
 Website thương mại điện tử bán giày được tổ chức thành hai thư mục ứng dụng trong cùng repository Git:
 
 - `frontend/`: giao diện React, Vite và TypeScript hiện có.
-- `backend/`: khung Java Maven, Java 21, package gốc `iuh.fit.soleva`; đã khai báo dependencies Spring Boot 3.5.16 và các package theo tầng, chưa có mã Java.
+- `backend/`: Java 21, Spring Boot 3.5.16, package gốc `iuh.fit.soleva`; đã có API tài khoản, phân quyền và email theo cấu trúc tầng.
 
 ## Chạy frontend
 
@@ -64,13 +66,15 @@ README.md              # Hướng dẫn chạy dự án
 
 Các tuyến đường được khai báo tập trung trong `frontend/src/App.tsx` bằng React Router. Khu vực cửa hàng dùng `StoreLayout`; khu vực quản trị dùng `AdminLayout`.
 
-## Kết nối hệ thống máy chủ sau này
+## Kết nối hệ thống máy chủ
 
-Backend đã có khung Java Maven và dependencies Spring Boot, Security, JPA, MariaDB, Flyway, Mail, OAuth2, OpenAPI, mapping, CSV/PDF/QR và kiểm thử. Chưa có class Java hoặc API. Cấu hình kết nối MariaDB dùng biến môi trường trong `backend/src/main/resources/application.properties`. Có thể mở `backend/pom.xml` trong IDE với JDK 21 và Reload Maven. Chi tiết dependencies và kiểm tra `mvn verify` nằm trong `backend/README.md`; kế hoạch triển khai nằm trong `BACKEND_PLAN.md`.
+Thành viên mới xem `backend/README.md` để cấu hình MariaDB và chạy backend.
+
+Backend đã có Spring Boot và API REST cho tài khoản, phân quyền, hồ sơ, quản trị khách hàng và email. Cấu hình MariaDB dùng biến môi trường trong `backend/src/main/resources/application.properties`. Xem `backend/README.md` để chạy và tích hợp API; kế hoạch tổng thể nằm trong `BACKEND_PLAN.md`.
 
 Backend tổ chức theo tầng `core`, `infrastructure`, `presentation`, gần mẫu học trên lớp. Các thành viên vẫn phụ trách chức năng riêng, nhưng đặt lớp vào package tầng dùng chung. React đảm nhiệm giao diện phía client; backend sẽ cung cấp Spring MVC REST API trả JSON. Chi tiết nhiệm vụ nằm trong `PHAN_CONG_NHOM_6.md` và bản Word cùng tên.
 
-Khi bắt đầu hiện thực, thêm class khởi động Spring Boot, cấu hình môi trường và migration trong `backend/` để cung cấp API REST; bỏ `spring-boot.repackage.skip` khi đã có main class. Khi tích hợp frontend, tạo `frontend/src/services` cho các hàm gọi API và dùng biến môi trường `VITE_API_URL` thay vì viết cứng URL. Ví dụ cấu hình trong `frontend/.env.local` khi backend đã sẵn sàng:
+Frontend đã có `frontend/src/services` cho các API tài khoản. Sao chép `frontend/.env.example` thành `frontend/.env.local` trước khi chạy Vite. Bản mẫu dùng proxy cho `/api/v1`; khi triển khai độc lập, đặt `VITE_API_URL` và CORS theo môi trường. Ví dụ:
 
 ```env
 VITE_API_URL=http://localhost:8080/api/v1

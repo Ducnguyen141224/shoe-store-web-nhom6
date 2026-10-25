@@ -7,21 +7,23 @@ export const homeEase = [0.16, 1, 0.3, 1] as const;
 
 export function Reveal({ children, delay = 0, className = "", ...props }: HTMLMotionProps<"div"> & { delay?: number }) {
   const reduced = useReducedMotion();
+  const supportsObserver = typeof window !== "undefined" && "IntersectionObserver" in window;
   const element = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (reduced || !("IntersectionObserver" in window)) { setVisible(true); return; }
+    if (reduced || !supportsObserver) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { setVisible(true); observer.disconnect(); }
     }, { threshold: 0.12 });
     if (element.current) observer.observe(element.current);
     return () => observer.disconnect();
-  }, [reduced]);
+  }, [reduced, supportsObserver]);
+  const shown = visible || reduced || !supportsObserver;
   return (
     <motion.div
       ref={element}
-      initial={reduced ? false : { opacity: 0, y: 28 }}
-      animate={{ opacity: visible || reduced ? 1 : 0, y: visible || reduced ? 0 : 28 }}
+      initial={reduced || !supportsObserver ? false : { opacity: 0, y: 28 }}
+      animate={{ opacity: shown ? 1 : 0, y: shown ? 0 : 28 }}
       transition={{ duration: 0.85, delay, ease: homeEase }}
       className={className}
       {...props}

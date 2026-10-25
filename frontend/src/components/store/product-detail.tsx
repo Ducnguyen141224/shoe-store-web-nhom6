@@ -1,64 +1,89 @@
-import { Check, Heart, Minus, Plus, Ruler, ShoppingBag } from "lucide-react";
+import { Check, Heart, Minus, Plus, ShoppingBag } from "lucide-react";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { useCart } from "@/components/store/cart-context";
 import { ProductMedia } from "@/components/store/product-media";
+import { ProductReviews } from "@/components/store/product-reviews";
 import { Button } from "@/components/ui/button";
-import { formatPrice } from "@/data/products";
+import { formatPrice } from "@/lib/format";
+import { useWishlist } from "@/services/wishlist";
+import { apiAsset, apiRequest } from "@/services/http";
+import type { Detail } from "@/services/catalog";
 import type { Product } from "@/types/product";
 
 export function ProductDetail({ product }: { product: Product }) {
-  const [selectedColor, setSelectedColor] = useState(product.colors[0].name);
+  const [selectedColor, setSelectedColor] = useState(product.colors[0]?.name ?? "");
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
+  const [imageIndex, setImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
-  const [liked, setLiked] = useState(false);
   const [message, setMessage] = useState("");
-  const { addItem } = useCart();
-
-  const handleAdd = () => {
-    if (!selectedSize) {
-      setMessage("Vui lòng chọn size trước khi thêm vào giỏ hàng.");
-      return;
-    }
-    addItem(product, selectedSize, selectedColor, quantity);
-    setMessage(`${product.name}, size ${selectedSize} đã được thêm vào giỏ hàng.`);
+  const wishes = useWishlist();
+  const liked = wishes.data?.some(p => String(p.id) === String(product.id)) ?? false;
+  const { addItem, pending, loading } = useCart();
+  const colorId = product.variants?.find(v => v.color.name === selectedColor)?.color.id;
+  const colorImages = useQuery({ queryKey: ["catalog", "gallery", product.id, colorId], enabled: !!colorId,
+    queryFn: () => apiRequest<Detail>("/products/" + product.id + "/detail?colorId=" + colorId) });
+  const variant = product.variants?.find(v => v.color.name === selectedColor && Number(v.size.label) === selectedSize);
+  const stock = variant?.available ? variant.availableQuantity : 0;
+  const gallery = (colorImages.data?.gallery ?? product.gallery)?.filter(i => !i.colorId || i.colorId === colorId) ?? [];
+  const image = gallery[imageIndex] ?? gallery[0];
+  const add = async () => {
+    if (!selectedSize) { setMessage("Vui lòng chọn size."); return; }
+    try { await addItem(product, selectedSize, selectedColor, quantity); setMessage("Đã thêm vào giỏ hàng."); }
+    catch (error) { setMessage((error as Error).message); }
   };
-
-  return (
+  const like = async () => {
+    try { await wishes.toggle({ id: product.id, add: !liked }); setMessage(liked ? "Đã bỏ yêu thích." : "Đã lưu yêu thích."); }
+    catch (error) { setMessage((error as Error).message); }
+  };
+  return <>
     <div className="product-detail-layout">
       <section className="product-gallery" aria-label="Ảnh sản phẩm">
-        <div className="gallery-main"><ProductMedia index={product.imageIndex} alt={`${product.name}, màu ${selectedColor}, nhìn ngang`} /><span className="gallery-index">1 / 3</span></div>
-        <div className="gallery-thumbs" aria-label="Chọn ảnh"><button aria-label="Ảnh nhìn ngang" data-active="true"><ProductMedia index={product.imageIndex} alt="" /></button><button aria-label="Ảnh chi tiết vật liệu"><ProductMedia index={product.imageIndex} alt="" /></button><button aria-label="Ảnh chi tiết đế"><ProductMedia index={product.imageIndex} alt="" /></button></div>
+        {colorImages.error && <p role="alert">{colorImages.error.message}</p>}
+        <div className="gallery-main"><ProductMedia index={image?.spriteIndex ?? product.imageIndex} src={apiAsset(image?.url) ?? product.imageUrl} alt={image?.altText || product.name} />
+          <span className="gallery-index">{gallery.length ? Math.min(imageIndex + 1, gallery.length) : 1} / {gallery.length || 1}</span></div>
+        <div className="gallery-thumbs" aria-label="Chọn ảnh">{gallery.map((photo, index) => <button key={photo.id} aria-label={`Ảnh ${index + 1}`} aria-pressed={index === imageIndex} data-active={index === imageIndex} onClick={() => setImageIndex(index)}>
+          <ProductMedia index={photo.spriteIndex ?? 0} src={apiAsset(photo.url)} alt={photo.altText} /></button>)}</div>
       </section>
-
       <section className="product-info" aria-labelledby="product-name">
         <p className="technical-label">{product.category} / {product.gender}</p>
         <h1 id="product-name">{product.name}</h1>
-        <div className="detail-price"><span className="price">{formatPrice(product.price)}</span>{product.oldPrice && <span className="old-price">{formatPrice(product.oldPrice)}</span>}{product.oldPrice && <span className="discount-label">-{Math.round((1 - product.price / product.oldPrice) * 100)}%</span>}</div>
+        <div className="detail-price"><span className="price">{formatPrice(variant?.unitPrice ?? product.price)}</span>{product.oldPrice && <span className="old-price">{formatPrice(product.oldPrice)}</span>}</div>
         <p className="body-copy">{product.description}</p>
-
         <div className="variant-group">
-          <div className="variant-head"><strong>Màu sắc</strong><span>{selectedColor}</span></div>
-          <div className="color-options">{product.colors.map((color) => <button type="button" key={color.name} aria-label={`Chọn màu ${color.name}`} aria-pressed={selectedColor === color.name} onClick={() => setSelectedColor(color.name)}><span style={{ background: color.value }} />{selectedColor === color.name && <Check size={13} aria-hidden="true" />}</button>)}</div>
+          <div className="variant-head"><strong>Màu sắc</strong><span>{selectedColor || "Chưa có biến thể"}</span></div>
+          <div className="color-options">{product.colors.map(color => <button type="button" key={color.name} aria-label={`Chọn màu ${color.name}`} aria-pressed={selectedColor === color.name}
+            onClick={() => { setSelectedColor(color.name); setSelectedSize(null); setQuantity(1); setImageIndex(0); setMessage(""); }}>
+            <span style={{ background: color.value }} />{selectedColor === color.name && <Check size={13} aria-hidden="true" />}</button>)}</div>
         </div>
-
         <div className="variant-group">
-          <div className="variant-head"><strong>Chọn size</strong><button className="size-guide"><Ruler size={16} aria-hidden="true" /> Hướng dẫn size</button></div>
-          <div className="size-options">{product.sizes.map((size) => { const disabled = product.unavailableSizes.includes(size); return <button type="button" key={size} disabled={disabled} aria-label={disabled ? `Size ${size} đã hết hàng` : `Chọn size ${size}`} aria-pressed={selectedSize === size} onClick={() => { setSelectedSize(size); setMessage(""); }}>{size}</button>; })}</div>
+          <div className="variant-head"><strong>Chọn size</strong><Link className="size-guide" to="/chinh-sach/size-guide">Hướng dẫn size</Link></div>
+          <div className="size-options">{product.sizes.map(size => {
+            const available = product.variants?.some(v => v.color.name === selectedColor && Number(v.size.label) === size && v.available);
+            return <button type="button" key={size} disabled={!available} aria-label={`Size ${size}${available ? "" : " đã hết hàng"}`} aria-pressed={selectedSize === size}
+              onClick={() => { setSelectedSize(size); setQuantity(1); setMessage(""); }}>{size}</button>;
+          })}</div>
         </div>
-
         <div className="purchase-row">
-          <div className="quantity-control" aria-label="Số lượng"><button aria-label="Giảm số lượng" onClick={() => setQuantity((value) => Math.max(1, value - 1))} disabled={quantity === 1}><Minus size={17} aria-hidden="true" /></button><output aria-live="polite">{quantity}</output><button aria-label="Tăng số lượng" onClick={() => setQuantity((value) => Math.min(product.stock, value + 1))} disabled={quantity === product.stock}><Plus size={17} aria-hidden="true" /></button></div>
-          <span className="stock-note">Còn {product.stock} sản phẩm</span>
+          <div className="quantity-control" aria-label="Số lượng">
+            <button aria-label="Giảm số lượng" onClick={() => setQuantity(v => Math.max(1, v - 1))} disabled={quantity === 1}><Minus size={17} /></button>
+            <output aria-live="polite">{quantity}</output>
+            <button aria-label="Tăng số lượng" onClick={() => setQuantity(v => Math.min(stock, v + 1))} disabled={quantity >= stock}><Plus size={17} /></button>
+          </div><span className="stock-note">{selectedSize ? `Còn ${stock} sản phẩm cho lựa chọn này` : "Chọn màu và size để xem tồn kho"}</span>
         </div>
-        <div className="purchase-actions"><Button variant="cobalt" size="lg" onClick={handleAdd}><ShoppingBag size={19} aria-hidden="true" /> Thêm vào giỏ hàng</Button><Button variant="outline" size="lg" onClick={() => setLiked((value) => !value)} aria-pressed={liked}><Heart size={19} fill={liked ? "currentColor" : "none"} aria-hidden="true" /> {liked ? "Đã lưu" : "Yêu thích"}</Button></div>
-        <p className={message.startsWith("Vui") ? "detail-message error" : "detail-message success"} aria-live="polite">{message}</p>
-
+        <div className="purchase-actions">
+          <Button variant="cobalt" size="lg" onClick={() => void add()} disabled={pending || loading || !stock || quantity > stock}><ShoppingBag size={19} /> Thêm vào giỏ hàng</Button>
+          <Button variant="outline" size="lg" onClick={() => void like()} disabled={wishes.pending} aria-pressed={liked}><Heart size={19} fill={liked ? "currentColor" : "none"} /> {liked ? "Đã lưu" : "Yêu thích"}</Button>
+        </div>
+        <p className="detail-message" role="status">{message}</p>
         <div className="product-accordions">
           <details open><summary>Mô tả</summary><p>{product.description}</p></details>
-          <details><summary>Chất liệu</summary><p>{product.material}. Vệ sinh nhẹ bằng khăn mềm, tránh ngâm nước.</p></details>
-          <details><summary>Giao hàng và đổi trả</summary><p>Miễn phí vận chuyển cho đơn từ 1.500.000đ. Hỗ trợ đổi size trong 14 ngày.</p></details>
+          <details><summary>Chất liệu</summary><p>{product.material}</p></details>
+          <details><summary>Giao hàng và đổi trả</summary><Link to="/chinh-sach/shipping">Xem chính sách giao hàng</Link> · <Link to="/chinh-sach/returns">Đổi trả</Link></details>
         </div>
       </section>
     </div>
-  );
+    <ProductReviews product={product} />
+  </>;
 }

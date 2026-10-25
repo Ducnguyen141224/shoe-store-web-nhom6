@@ -1,11 +1,11 @@
-import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { NewsletterForm } from "@/components/store/newsletter-form";
 
 const columns = [
   ["Mua sắm", [["Sản phẩm", "/san-pham"], ["Giày nam", "/san-pham?gioi-tinh=nam"], ["Giày nữ", "/san-pham?gioi-tinh=nu"], ["Sản phẩm mới", "/san-pham?sap-xep=moi"]]],
-  ["Hỗ trợ", [["Liên hệ", "#"], ["Hướng dẫn mua hàng", "#"], ["Đổi trả", "#"], ["Câu hỏi thường gặp", "#"]]],
-  ["SOLEVA", [["Giới thiệu", "#"], ["Chính sách", "#"], ["Điều khoản", "#"], ["Tuyển dụng", "#"]]],
-  ["Theo dõi", [["Instagram", "#"], ["TikTok", "#"], ["Facebook", "#"]]],
+  ["Hỗ trợ", [["Liên hệ", "/lien-he"], ["Hướng dẫn size", "/chinh-sach/size-guide"], ["Đổi trả", "/chinh-sach/returns"], ["Giao hàng", "/chinh-sach/shipping"]]],
+  ["SOLEVA", [["Giới thiệu", "/chinh-sach/about"], ["Bảo mật", "/chinh-sach/privacy"], ["Điều khoản", "/chinh-sach/terms"]]],
+  ["Tài khoản", [["Hồ sơ", "/tai-khoan"], ["Đơn hàng", "/tai-khoan/don-hang"], ["Yêu thích", "/yeu-thich"]]],
 ] as const;
 
 export function Footer() {
@@ -15,11 +15,7 @@ export function Footer() {
         <div className="footer-brand">
           <div className="brand">SOLEVA</div>
           <p className="body-copy mt-4 text-sm">Giày cho chuyển động thật, được chọn theo cách của bạn.</p>
-          <form className="newsletter">
-            <label className="sr-only" htmlFor="newsletter-email">Email nhận tin</label>
-            <input id="newsletter-email" type="email" placeholder="Email của bạn" />
-            <button type="submit" aria-label="Đăng ký nhận tin"><ArrowRight size={19} aria-hidden="true" /></button>
-          </form>
+          <NewsletterForm />
         </div>
         {columns.map(([title, items]) => (
           <div className="footer-column" key={title}>

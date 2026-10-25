@@ -9,8 +9,8 @@ gsap.registerPlugin(ScrollTrigger);
 
 const editorialCategories = [
   { title: "Nhịp phố", subtitle: "Giày nam. Đường nét gọn, phong cách riêng.", tag: "01 / GIÀY NAM",
-    href: "/san-pham?gioi-tinh=nam", image: "/images/home/hero/hero-campaign-desktop.webp",
-    alt: "Sneaker trắng xanh phối cùng trang phục đường phố", position: "72% center" },
+    href: "/san-pham?gioi-tinh=nam", image: "/images/home/hero/soleva-city-crosswalk.jpg",
+    alt: "Sneaker màu kem đế nâu bước qua vạch sang đường", position: "center 68%" },
   { title: "Tự do từng bước", subtitle: "Giày nữ. Chọn đôi giày theo cách của bạn.", tag: "02 / GIÀY NỮ",
     href: "/san-pham?gioi-tinh=nu", image: "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=900&q=80",
     alt: "Đôi sneaker với các chi tiết màu pastel", position: "center" },

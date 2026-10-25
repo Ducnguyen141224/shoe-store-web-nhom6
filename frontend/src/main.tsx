@@ -7,6 +7,7 @@ import { App } from "@/App";
 import { Providers } from "@/components/providers";
 import "@/index.css";
 import "@/components/admin/admin-workspace.css";
+import "@/page-layouts.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

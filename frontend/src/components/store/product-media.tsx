@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 const positions = ["0% 0%", "100% 0%", "0% 100%", "100% 100%"] as const;
 
 type ProductMediaProps = {
-  index: 0 | 1 | 2 | 3;
+  index: number;
   src?: string;
   alt: string;
   className?: string;

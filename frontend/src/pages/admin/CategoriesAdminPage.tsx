@@ -1,119 +1,42 @@
-import { Eye, EyeOff, FolderTree, Package, Pencil, Plus, Trash2 } from "lucide-react";
-import type { CSSProperties } from "react";
-
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
 import { DataTable } from "@/components/admin/data-table";
-
-type Category = { id: number; name: string; count: number; status: string };
-
-const categories: Category[] = [
-  { id: 1, name: "Giày chạy bộ", count: 42, status: "Đang hiển thị" },
-  { id: 2, name: "Giày thể thao", count: 36, status: "Đang hiển thị" },
-  { id: 3, name: "Giày thời trang", count: 31, status: "Đang hiển thị" },
-  { id: 4, name: "Sandal và dép", count: 19, status: "Ẩn" },
-];
-
-export default function CategoriesPage() {
-  const visibleCategories = categories.filter((category) => category.status !== "Ẩn").length;
-  const hiddenCategories = categories.length - visibleCategories;
-  const totalProducts = categories.reduce((total, category) => total + category.count, 0);
-
-  const overview = [
-    { icon: FolderTree, label: "Tổng danh mục", value: categories.length, note: "Cấu trúc hiện tại" },
-    { icon: Eye, label: "Đang hiển thị", value: visibleCategories, note: "Có trên cửa hàng" },
-    { icon: EyeOff, label: "Đang ẩn", value: hiddenCategories, note: "Không hiển thị" },
-    { icon: Package, label: "Sản phẩm", value: totalProducts, note: "Trong các danh mục" },
-  ];
-
-  const columns = [
-    { key: "id", label: "ID", render: (row: Category) => `#${String(row.id).padStart(3, "0")}` },
-    { key: "name", label: "Tên loại", render: (row: Category) => <strong>{row.name}</strong> },
-    { key: "count", label: "Sản phẩm", render: (row: Category) => row.count },
-    {
-      key: "status",
-      label: "Trạng thái",
-      render: (row: Category) => (
-        <span className={`status-badge ${row.status === "Ẩn" ? "status-pending" : "status-complete"}`}>
-          {row.status}
-        </span>
-      ),
-    },
-    {
-      key: "actions",
-      label: "Thao tác",
-      render: (row: Category) => (
-        <div className="row-actions">
-          <button aria-label={`Sửa ${row.name}`} title={`Sửa ${row.name}`}>
-            <Pencil size={16} aria-hidden="true" />
-          </button>
-          <button aria-label={`Xóa ${row.name}`} title={`Xóa ${row.name}`} className="danger-action">
-            <Trash2 size={16} aria-hidden="true" />
-          </button>
-        </div>
-      ),
-    },
-  ];
-
-  return (
-    <div className="admin-management-page admin-categories-page">
-      <header className="admin-page-head admin-management-head">
-        <button className="admin-primary-action">
-          <Plus size={17} aria-hidden="true" />
-          Thêm danh mục
-        </button>
-      </header>
-
-      <dl className="admin-summary-rail" aria-label="Tổng quan danh mục">
-        {overview.map(({ icon: Icon, label, value, note }) => (
-          <div className="admin-summary-item" key={label}>
-            <dt>
-              <Icon size={16} aria-hidden="true" />
-              {label}
-            </dt>
-            <dd>{value}</dd>
-            <small>{note}</small>
-          </div>
-        ))}
-      </dl>
-
-      <div className="admin-category-workbench">
-        <section className="admin-section admin-data-panel" aria-labelledby="category-list-title">
-          <div className="admin-panel-heading">
-            <div>
-              <h2 id="category-list-title">Cấu trúc danh mục</h2>
-              <p>Danh sách nhóm sản phẩm và trạng thái hiển thị hiện tại.</p>
-            </div>
-            <span>{categories.length} danh mục</span>
-          </div>
-          <DataTable rows={categories} columns={columns} getKey={(row) => row.id} />
-        </section>
-
-        <aside className="admin-insight-panel" aria-labelledby="category-distribution-title">
-          <div>
-            <h2 id="category-distribution-title">Cơ cấu sản phẩm</h2>
-            <p>Tỷ trọng số lượng theo từng danh mục.</p>
-          </div>
-          <div className="category-distribution">
-            {categories.map((category) => {
-              const share = Math.round((category.count / totalProducts) * 100);
-              return (
-                <div className="category-distribution-row" key={category.id}>
-                  <div>
-                    <strong>{category.name}</strong>
-                    <span>{category.count} sản phẩm</span>
-                  </div>
-                  <div
-                    className="category-distribution-track"
-                    style={{ "--category-share": `${share}%` } as CSSProperties}
-                    aria-label={`${category.name}: ${share}%`}
-                  >
-                    <span />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </aside>
-      </div>
-    </div>
-  );
+import { Button } from "@/components/ui/button";
+import { useCategories, json, type Category } from "@/services/catalog";
+import { apiRequest } from "@/services/http";
+type Values = { code: string; name: string; slug: string; description: string; active: boolean };
+export default function CategoriesAdminPage() {
+  const query = useCategories(true), client = useQueryClient();
+  const [editing, setEditing] = useState<Category | null | undefined>(), [search, setSearch] = useState("");
+  const { register, handleSubmit, reset } = useForm<Values>();
+  const refresh = () => { void client.invalidateQueries({ queryKey: ["catalog"] }); };
+  const save = useMutation({ mutationFn: (values: Values) => json("/admin/categories" + (editing ? "/" + editing.id : ""), { code: values.code, name: values.name, slug: values.slug, description: values.description, active: values.active }, editing ? "PUT" : "POST"),
+    onSuccess: () => { setEditing(undefined); refresh(); } });
+  const action = useMutation({ mutationFn: ({ category, remove }: { category: Category; remove: boolean }) => remove
+    ? apiRequest("/admin/categories/" + category.id, { method: "DELETE" })
+    : json("/admin/categories/" + category.id + "/status", { active: !category.active }, "PATCH"), onSuccess: refresh, onError: refresh });
+  const edit = (category: Category | null) => { setEditing(category); reset(category ? { ...category, description: category.description ?? "" } : { code: "", name: "", slug: "", description: "", active: true }); };
+  const rows = query.data?.items.filter(c => (c.name + c.code).toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi"))) ?? [];
+  return <div className="admin-management-page admin-categories-page">
+    <header className="admin-page-head"><Button className="admin-primary-action" onClick={() => edit(null)}>Thêm danh mục</Button></header>
+    <section className="admin-section admin-category-panel"><div className="admin-panel-heading"><div><h2>Danh sách danh mục</h2><p>Nhóm sản phẩm hiển thị tại cửa hàng.</p></div><span>{rows.length} kết quả</span></div><div className="admin-toolbar"><label className="field">Tìm danh mục<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label></div>
+    {query.isPending && <p role="status">Đang tải…</p>}{query.error && <p role="alert">{query.error.message}</p>}
+    {query.data && !rows.length && <p>Chưa có danh mục phù hợp.</p>}
+    <DataTable rows={rows} getKey={c => c.id} columns={[
+      { key: "code", label: "Mã", render: c => c.code }, { key: "name", label: "Tên danh mục", render: c => c.name },
+      { key: "status", label: "Trạng thái", render: c => c.active ? "Đang hiển thị" : "Đang ẩn" },
+      { key: "actions", label: "Thao tác", render: c => <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => edit(c)}>Sửa</Button>
+        <Button variant="outline" disabled={action.isPending} onClick={() => action.mutate({ category: c, remove: false })}>{c.active ? "Ẩn" : "Hiện"}</Button>
+        <Button variant="danger" disabled={action.isPending} onClick={() => { if (window.confirm("Xóa danh mục " + c.name + "?")) action.mutate({ category: c, remove: true }); }}>Xóa</Button></div> }
+    ]} /></section>
+    {editing !== undefined && <form className="admin-form-section admin-form-grid" onSubmit={handleSubmit(v => save.mutate(v))}>
+      <h2 className="admin-span font-bold">{editing ? "Sửa danh mục" : "Thêm danh mục"}</h2>
+      {(["code", "name", "slug"] as const).map((name, i) => <label className="field" key={name}>{["Mã danh mục", "Tên", "Slug"][i]}<input required maxLength={name === "code" ? 64 : 160} {...register(name)} /></label>)}
+      <label className="field">Mô tả<textarea maxLength={2000} {...register("description")} /></label>
+      <label><input type="checkbox" {...register("active")} /> Hiển thị</label>
+      <div className="flex gap-3"><Button type="submit" disabled={save.isPending}>Lưu danh mục</Button><Button type="button" variant="outline" onClick={() => setEditing(undefined)}>Đóng</Button></div>
+    </form>}
+    {(save.error || action.error) && <p role="alert">{(save.error || action.error)?.message}</p>}
+  </div>;
 }

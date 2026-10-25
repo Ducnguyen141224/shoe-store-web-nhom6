@@ -17,6 +17,9 @@ export type Product = {
   stock: number;
   description: string;
   material: string;
+  variants?: import("@/services/catalog").Variant[];
+  gallery?: import("@/services/catalog").CatalogImage[];
+  api?: import("@/services/catalog").CatalogProduct;
 };
 
 export type CartItem = {

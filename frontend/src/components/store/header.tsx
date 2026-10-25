@@ -7,7 +7,7 @@ import { useCart } from "@/components/store/cart-context";
 import "./store-header.css";
 
 const categoryLinks = [
-  ["Tất cả sản phẩm", "/san-pham", "Toàn bộ 12 mẫu giày"],
+  ["Tất cả sản phẩm", "/san-pham", "Khám phá toàn bộ danh mục"],
   ["Giày chạy bộ", "/san-pham?danh-muc=chay-bo", "Nhẹ, êm và linh hoạt"],
   ["Giày thể thao", "/san-pham?danh-muc=the-thao", "Phom chắc cho chuyển động"],
   ["Giày thời trang", "/san-pham?danh-muc=thoi-trang", "Tối giản, dễ phối hằng ngày"],
@@ -105,7 +105,7 @@ export function Header() {
 
         <div className="header-actions">
           <Link to="/san-pham" className="icon-button" aria-label="Tìm kiếm sản phẩm"><Search size={21} aria-hidden="true" /></Link>
-          <Link to="/tai-khoan" className="icon-button wish-link" aria-label="Sản phẩm yêu thích"><Heart size={21} aria-hidden="true" /></Link>
+          <Link to="/yeu-thich" className="icon-button wish-link" aria-label="Sản phẩm yêu thích"><Heart size={21} aria-hidden="true" /></Link>
           <Link to="/tai-khoan" className="icon-button account-link" aria-label="Tài khoản"><UserRound size={21} aria-hidden="true" /></Link>
           <Link to="/gio-hang" className="icon-button cart-link" aria-label={`Giỏ hàng có ${count} sản phẩm`}>
             <ShoppingBag size={21} aria-hidden="true" />
