@@ -1,0 +1,106 @@
+package iuh.fit.soleva.infrastructure.storage;
+
+import iuh.fit.soleva.core.service.CatalogException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
+
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+@Component
+public class CatalogImageStorage {
+    public static final int MAX_BYTES = 8 * 1024 * 1024;
+    private static final long MAX_PIXELS = 25_000_000;
+    private static final String KEY = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)";
+    private final Path root;
+
+    public CatalogImageStorage(@Value("${app.catalog.storage-root:./uploads/catalog}") String location) {
+        try {
+            Path requested = Path.of(location).toAbsolutePath().normalize();
+            Files.createDirectories(requested);
+            root = requested.toRealPath();
+        } catch (IOException ex) { throw new IllegalStateException("Không mở được thư mục ảnh catalog.", ex); }
+    }
+
+    public record Stored(String key, String contentType, long byteSize, int width, int height) {}
+    public record Media(byte[] bytes, String contentType) {}
+
+    public Stored store(MultipartFile file) {
+        String filename = file.getOriginalFilename();
+        if (filename == null || filename.isBlank() || filename.length() > 200
+                || filename.contains("/") || filename.contains("\\") || filename.contains(":")
+                || filename.chars().anyMatch(Character::isISOControl)) throw invalid("Tên file không hợp lệ.");
+        String ext = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        if (ext.equals("jpeg")) ext = "jpg";
+        if (!Set.of("png", "jpg", "webp").contains(ext)) throw invalid("Chỉ nhận PNG, JPEG và WebP.");
+        if (file.getSize() > MAX_BYTES) throw tooLarge();
+        byte[] bytes;
+        try (InputStream stream = file.getInputStream()) { bytes = stream.readNBytes(MAX_BYTES + 1); }
+        catch (IOException ex) { throw invalid("Không đọc được file ảnh."); }
+        if (bytes.length > MAX_BYTES) throw tooLarge();
+        if (bytes.length == 0) throw invalid("File ảnh rỗng.");
+        int width;
+        int height;
+        try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) throw invalid("Nội dung file không phải ảnh hợp lệ.");
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input, true, true);
+                String format = reader.getFormatName().toLowerCase(Locale.ROOT).replace("jpeg", "jpg");
+                if (!format.equals(ext)) throw invalid("Đuôi file không khớp nội dung ảnh.");
+                checkEnd(bytes, ext);
+                width = reader.getWidth(0);
+                height = reader.getHeight(0);
+                if (width < 1 || height < 1 || (long) width * height > MAX_PIXELS) throw invalid("Ảnh vượt quá 25 triệu điểm ảnh.");
+                if (reader.read(0) == null) throw invalid("Không giải mã được ảnh.");
+            } finally { reader.dispose(); }
+        } catch (IOException | IllegalArgumentException ex) { throw invalid("File ảnh bị hỏng hoặc không được hỗ trợ."); }
+        String key = UUID.randomUUID() + "." + ext;
+        try { Files.write(resolve(key), bytes, StandardOpenOption.CREATE_NEW); }
+        catch (IOException ex) { throw new CatalogException(503, "STORAGE_UNAVAILABLE", "Không lưu được ảnh, hãy thử lại."); }
+        return new Stored(key, type(ext), bytes.length, width, height);
+    }
+
+    public Media read(String key) {
+        Path path = resolve(key);
+        try {
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) throw missing();
+            return new Media(Files.readAllBytes(path), type(key.substring(key.lastIndexOf('.') + 1)));
+        } catch (IOException ex) { throw missing(); }
+    }
+
+    // Chỉ gọi cho UUID vừa tạo trong transaction bị rollback; ảnh đã commit luôn được giữ cho snapshot đơn.
+    public void discardNewUpload(String key) {
+        try { Files.deleteIfExists(resolve(key)); } catch (IOException ignored) { /* orphan có thể dọn ngoại tuyến */ }
+    }
+
+    private Path resolve(String key) {
+        if (key == null || !key.matches(KEY)) throw missing();
+        Path path = root.resolve(key).normalize();
+        if (!path.getParent().equals(root)) throw missing();
+        return path;
+    }
+
+    private void checkEnd(byte[] b, String ext) {
+        int n = b.length;
+        boolean valid = switch (ext) {
+            case "jpg" -> n >= 4 && (b[n - 2] & 255) == 255 && (b[n - 1] & 255) == 217;
+            case "png" -> n >= 12 && Arrays.equals(Arrays.copyOfRange(b, n - 12, n),
+                    new byte[]{0, 0, 0, 0, 73, 69, 78, 68, (byte)174, 66, 96, (byte)130});
+            case "webp" -> n >= 12 && (8L + Integer.toUnsignedLong((b[4] & 255) | (b[5] & 255) << 8
+                    | (b[6] & 255) << 16 | (b[7] & 255) << 24)) == n;
+            default -> false;
+        };
+        if (!valid) throw invalid("Ảnh bị cắt cụt hoặc có nội dung dư không hợp lệ.");
+    }
+
+    private String type(String ext) { return ext.equals("jpg") ? "image/jpeg" : "image/" + ext; }
+    private CatalogException invalid(String message) { return new CatalogException(400, "INVALID_IMAGE", message); }
+    private CatalogException missing() { return new CatalogException(404, "MEDIA_NOT_FOUND", "Không tìm thấy ảnh."); }
+    private CatalogException tooLarge() { return new CatalogException(413, "IMAGE_TOO_LARGE", "Mỗi ảnh tối đa 8 MB."); }
+}

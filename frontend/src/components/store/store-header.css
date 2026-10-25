@@ -131,3 +131,11 @@
   .site-header.store-glass-header { width: calc(100% - 24px); }
   .site-header.store-glass-header .header-inner > .brand { font-size: 18px; }
 }
+
+/* Auth pages scroll as one document, so the header cannot cover the form. */
+.site-shell.auth-route-shell { padding-top: 12px; }
+.auth-route-shell .site-header.store-glass-header {
+  position: relative;
+  inset: auto;
+  margin: 0 auto;
+}

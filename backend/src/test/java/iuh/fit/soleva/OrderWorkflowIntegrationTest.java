@@ -5,7 +5,7 @@ import iuh.fit.soleva.core.entity.*;
 import iuh.fit.soleva.core.model.*;
 import iuh.fit.soleva.core.repository.CheckoutDataRepository;
 import iuh.fit.soleva.core.service.*;
-import iuh.fit.soleva.infrastructure.security.DatabasePrincipal;
+import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
 import iuh.fit.soleva.presentation.controller.OrderSessionController;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -46,8 +46,45 @@ class OrderWorkflowIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired PasswordEncoder passwords;
+    @Autowired PaymentService payments;
+    @Autowired CouponService coupons;
 
     long buyer, other, admin, variant;
+
+    @Test void thanhPaymentServiceCanConfirmAndRefundDucOrder() {
+        var c=cart(buyer,1);
+        var order=workflow.create(buyer,c,request(c,PaymentMethod.BANK_QR),"integrated-pay-key");
+        long id=Long.parseLong(order.order().getId());
+        var payment=payments.getPaymentByOrderId(id);
+        payments.confirmPayment(payment.getId(),iuh.fit.soleva.core.dto.ConfirmPaymentRequest.builder()
+            .reference(payment.getReference()).confirmedBy(admin).build());
+        assertThat(workflow.detail(id,buyer,false).payment().get("status")).isEqualTo("PAID");
+        var cancelled=workflow.cancel(id,buyer,false,"Hủy đơn kiểm thử",order.order().getVersion());
+        assertThat(cancelled.payment().get("status")).isEqualTo("REFUND_PENDING");
+        long refund=((Number)data.one("SELECT id FROM refunds WHERE payment_id=?",payment.getId()).get("id")).longValue();
+        payments.confirmRefund(refund,admin,"TEST-REFUND");
+        assertThat(workflow.detail(id,buyer,false).payment().get("status")).isEqualTo("REFUNDED");
+    }
+
+    @Test void nhutNamCouponCrudFeedsDucQuote() {
+        coupons.save(null,new iuh.fit.soleva.core.dto.StoreDtos.CouponRequest("MERGE10","PERCENT",new BigDecimal("10"),null,
+            BigDecimal.ZERO,java.time.Instant.now().minusSeconds(60),java.time.Instant.now().plusSeconds(3600),100,1,true,0L));
+        var c=new CheckoutCart(); c.lines=List.of(new CheckoutCart.Line(variant,1)); c.couponCode="MERGE10";
+        var quote=pricing.calculate(c,buyer,false);
+        assertThat(quote.discountAmount()).isEqualByComparingTo("149000");
+    }
+
+    @Test void perLineCartApiAndCheckoutUseSameSessionCart() throws Exception {
+        var session=new MockHttpSession();
+        mvc.perform(put("/api/v1/cart/items/"+variant).session(session).with(csrf()).contentType("application/json")
+            .content("{\"quantity\":2,\"expectedCartVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        var principal=new AccountPrincipal(buyer,"buyer@example.invalid","unused","CUSTOMER","ACTIVE",0);
+        mvc.perform(get("/api/v1/checkout/quote").session(session).with(user(principal)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.subtotal").value("2980000"));
+        mvc.perform(get("/api/v1/payments/order/1").with(user(principal)))
+            .andExpect(status().isForbidden());
+    }
 
     @BeforeEach
     void reset() {
@@ -199,7 +236,7 @@ class OrderWorkflowIntegrationTest {
     }
 
     @Test void httpSecuritySessionCartAndRetry() throws Exception {
-        var principal=new DatabasePrincipal(buyer,"buyer@example.invalid","unused","CUSTOMER",0);
+        var principal=new AccountPrincipal(buyer,"buyer@example.invalid","unused","CUSTOMER","ACTIVE",0);
         mvc.perform(get("/api/v1/me/orders")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/admin/orders").with(user(principal))).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/orders").with(user(principal)).contentType("application/json").content("{}"))
@@ -227,7 +264,7 @@ class OrderWorkflowIntegrationTest {
         var csrf=json.readTree(response.getResponse().getContentAsString());
         var login=mvc.perform(post("/api/v1/auth/login").session(session)
                 .header(csrf.get("headerName").asText(),csrf.get("token").asText())
-                .param("email","buyer@example.invalid").param("password","test-password-only"))
+                .contentType("application/json").content("{\"email\":\"buyer@example.invalid\",\"password\":\"test-password-only\"}"))
                 .andExpect(status().isOk()).andReturn();
         var authenticated=(MockHttpSession)login.getRequest().getSession(false);
         mvc.perform(get("/api/v1/auth/me").session(authenticated))
@@ -295,7 +332,7 @@ class OrderWorkflowIntegrationTest {
     @Test void httpReorderRequiresPreviewAndRechecksStockAndCartVersion() throws Exception {
         var c=cart(buyer,1);
         var created=workflow.create(buyer,c,request(c,PaymentMethod.COD),"reorder-key-001");
-        var principal=new DatabasePrincipal(buyer,"buyer@example.invalid","unused","CUSTOMER",0);
+        var principal=new AccountPrincipal(buyer,"buyer@example.invalid","unused","CUSTOMER","ACTIVE",0);
         var session=new MockHttpSession();
         String path="/api/v1/me/orders/" + id(created);
         var preview=mvc.perform(post(path + "/reorder-preview").session(session).with(user(principal)).with(csrf()))

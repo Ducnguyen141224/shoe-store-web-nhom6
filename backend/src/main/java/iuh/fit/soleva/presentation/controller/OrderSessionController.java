@@ -33,11 +33,11 @@ public class OrderSessionController {
         }
         return value;
     }
-    @GetMapping("/auth/csrf")
+    @GetMapping("/checkout/csrf")
     public Map<String,String> csrf(CsrfToken token) {
         return Map.of("token",token.getToken(),"headerName",token.getHeaderName());
     }
-    @GetMapping("/auth/me")
+    @GetMapping("/checkout/me")
     public Map<String,Object> me(@AuthenticationPrincipal UserIdPrincipal principal,
                                 org.springframework.security.core.Authentication auth) {
         if (principal == null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);

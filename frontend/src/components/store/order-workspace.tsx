@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { OrderDetail } from "@/components/store/order-detail";
+import { reportApi } from "@/services/report-api";
 import { api, ApiError, statusNames, money, dateTime, type OrderPage } from "@/services/order-api";
 
 export function OrderWorkspace({ admin = false }: { admin?: boolean }) {
@@ -19,6 +20,7 @@ export function OrderWorkspace({ admin = false }: { admin?: boolean }) {
   });
   return <section className={admin ? "admin-management-page admin-orders-page" : "account-content"}>
     <h1>{admin ? "Quản lý đơn hàng" : "Đơn hàng của tôi"}</h1>
+    {admin && <a className="inline-flex underline my-3" href={reportApi.getOrdersCsvUrl(status || undefined)}>Xuất CSV theo trạng thái</a>}
     <form className="admin-toolbar flex flex-wrap gap-4 my-5" onSubmit={e => e.preventDefault()}>
       <label className="field">Tìm mã đơn{admin ? " hoặc người nhận" : ""}<input type="search" value={q}
         onChange={e => { setQ(e.target.value); setPage(0); }} /></label>
@@ -43,7 +45,10 @@ export function OrderWorkspace({ admin = false }: { admin?: boolean }) {
           <Button variant="outline" aria-expanded={expanded === view.order.id}
             onClick={() => setExpanded(expanded === view.order.id ? null : view.order.id)}>{expanded === view.order.id ? "Thu gọn" : "Chi tiết"}</Button>
         </div>
-        {expanded === view.order.id && <OrderDetail view={view} admin={admin} />}
+        {expanded === view.order.id && <>
+          {admin && <a className="inline-flex underline my-3" href={reportApi.getOrderPdfUrl(Number(view.order.id))}>Tải phiếu đơn hàng PDF</a>}
+          <OrderDetail view={view} admin={admin} />
+        </>}
       </article>)}</div>
       <nav className="flex items-center gap-4 mt-6" aria-label="Phân trang đơn hàng">
         <Button disabled={page === 0 || query.isFetching} onClick={() => setPage(page - 1)}>Trang trước</Button>

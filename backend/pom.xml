@@ -31,10 +31,15 @@
         <commons-lang3.version>3.21.0</commons-lang3.version>
         <pdfbox.version>3.0.8</pdfbox.version>
         <zxing.version>3.5.4</zxing.version>
-
     </properties>
 
     <dependencies>
+        <!-- ImageIO decoder: validate actual WebP pixels, not just the filename/MIME header. -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>3.12.0</version>
+        </dependency>
         <!-- REST API, JSON, multipart upload and embedded servlet sessions. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

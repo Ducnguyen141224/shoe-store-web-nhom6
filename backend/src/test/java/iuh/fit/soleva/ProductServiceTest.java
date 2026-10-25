@@ -1,0 +1,192 @@
+package iuh.fit.soleva;
+
+import iuh.fit.soleva.core.dto.*;
+import iuh.fit.soleva.core.entity.Category;
+import iuh.fit.soleva.core.entity.Product;
+import iuh.fit.soleva.core.repository.*;
+import iuh.fit.soleva.core.service.ProductException;
+import iuh.fit.soleva.core.service.ProductService;
+import iuh.fit.soleva.infrastructure.mapper.CategoryMapper;
+import iuh.fit.soleva.infrastructure.mapper.ProductMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
+
+import static iuh.fit.soleva.core.entity.Product.LifecycleStatus.*;
+import static iuh.fit.soleva.core.service.ProductException.Reason.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ProductServiceTest {
+
+    @Mock ProductRepository repository;
+    @Mock CategoryRepository categories;
+    @Mock ProductRelationRepository relations;
+    ProductService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ProductService(repository, categories, relations, new ProductMapper(new CategoryMapper()));
+    }
+
+    private Product product() {
+        var category = new Category();
+        category.setId(1L);
+        category.setActive(true);
+        var product = new Product();
+        product.setId(1L);
+        product.setCategory(category);
+        product.setCode("SHOE-01");
+        product.setName("Giày chạy bộ");
+        product.setSlug("shoe-01");
+        product.setDescription("Giày chạy bộ nhẹ");
+        product.setMaterial("Vải dệt");
+        product.setGender(Product.Gender.UNISEX);
+        product.setPrice(new BigDecimal("500000"));
+        product.setCompareAtPrice(new BigDecimal("600000"));
+        return product;
+    }
+
+    private ProductRequest request(Long version) {
+        return new ProductRequest(1L, "shoe-01", " Giày chạy bộ ", "shoe-01", " Mô tả ",
+                " Vải ", Product.Gender.UNISEX, new BigDecimal("500000"), new BigDecimal("600000"), version);
+    }
+
+    @Test
+    void createIsAlwaysDraftAndBadgeIsIndependentOfLifecycle() {
+        var category = product().getCategory();
+        when(categories.findById(1L)).thenReturn(Optional.of(category));
+        when(repository.saveAndFlush(any(Product.class))).thenAnswer(call -> call.getArgument(0));
+
+        var result = service.create(request(null));
+
+        assertThat(result.code()).isEqualTo("SHOE-01");
+        assertThat(result.name()).isEqualTo("Giày chạy bộ");
+        assertThat(result.lifecycleStatus()).isEqualTo(DRAFT);
+        assertThat(result.badges()).containsExactly("SALE");
+        assertThat(result.publishedAt()).isNull();
+    }
+
+    @Test
+    void duplicateCodeIsRejected() {
+        when(repository.findByCodeIgnoreCase("SHOE-01")).thenReturn(Optional.of(product()));
+        assertThatThrownBy(() -> service.create(request(null)))
+                .isInstanceOfSatisfying(ProductException.class, error -> assertThat(error.getReason()).isEqualTo(DUPLICATE_CODE));
+    }
+
+    @Test
+    void duplicateSlugIsRejected() {
+        when(repository.findBySlugIgnoreCase("shoe-01")).thenReturn(Optional.of(product()));
+        assertThatThrownBy(() -> service.create(request(null)))
+                .isInstanceOfSatisfying(ProductException.class, error -> assertThat(error.getReason()).isEqualTo(DUPLICATE_SLUG));
+    }
+
+    @Test
+    void publishReportsMissingMetadataAndMissingRelations() {
+        var product = product();
+        product.setDescription(" ");
+        product.setMaterial(null);
+        product.setGender(null);
+        product.setPrice(BigDecimal.ZERO);
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+
+        assertThatThrownBy(() -> service.publish(1L, 0))
+                .isInstanceOfSatisfying(ProductException.class, error -> {
+                    assertThat(error.getReason()).isEqualTo(PUBLISH_INCOMPLETE);
+                    assertThat(error.getMissingFields()).contains("description", "material", "gender", "price", "variants", "primaryImage");
+                });
+        assertThat(product.getLifecycleStatus()).isEqualTo(DRAFT);
+    }
+
+    @Test
+    void completeProductCanPublishAndRepublishKeepsFirstPublicationDate() {
+        var product = product();
+        Instant firstPublication = Instant.now().minusSeconds(3600);
+        product.setPublishedAt(firstPublication);
+        product.setLifecycleStatus(INACTIVE);
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        when(relations.hasActiveVariant(1L)).thenReturn(true);
+        when(relations.hasPrimaryImage(1L)).thenReturn(true);
+        when(repository.saveAndFlush(product)).thenReturn(product);
+
+        var result = service.publish(1L, 0);
+
+        assertThat(result.lifecycleStatus()).isEqualTo(ACTIVE);
+        assertThat(result.publishedAt()).isEqualTo(firstPublication);
+        assertThat(result.badges()).contains("NEW", "SALE");
+    }
+
+    @Test
+    void activeStatusCannotBypassPublishChecks() {
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product()));
+        assertThatThrownBy(() -> service.changeStatus(1L, new ProductStatusRequest(ACTIVE, 0L)))
+                .isInstanceOfSatisfying(ProductException.class, error -> assertThat(error.getReason()).isEqualTo(INVALID_STATUS_TRANSITION));
+    }
+
+    @Test
+    void publishedProductCannotReturnToDraft() {
+        var product = product();
+        product.setPublishedAt(Instant.now());
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        assertThatThrownBy(() -> service.changeStatus(1L, new ProductStatusRequest(DRAFT, 0L)))
+                .isInstanceOfSatisfying(ProductException.class, error -> assertThat(error.getReason()).isEqualTo(INVALID_STATUS_TRANSITION));
+    }
+
+    @Test
+    void orderedProductIsKeptAndChildRowsAreNotDeleted() {
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product()));
+        when(relations.hasOrderItems(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.delete(1L, 0))
+                .isInstanceOfSatisfying(ProductException.class, error -> assertThat(error.getReason()).isEqualTo(PRODUCT_IN_ORDERS));
+        verify(relations, never()).deleteUnorderedCatalogRows(any());
+        verify(repository, never()).delete(any(Product.class));
+    }
+
+    @Test
+    void staleUpdateCannotOverwriteCurrentProduct() {
+        var product = product();
+        product.setVersion(2);
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        assertThatThrownBy(() -> service.update(1L, request(0L)))
+                .isInstanceOfSatisfying(ProductException.class, error -> assertThat(error.getReason()).isEqualTo(STALE_VERSION));
+        assertThat(product.getName()).isEqualTo("Giày chạy bộ");
+    }
+
+    @Test
+    void updateRequiresVersion() {
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product()));
+        assertThatThrownBy(() -> service.update(1L, request(null)))
+                .isInstanceOfSatisfying(ProductException.class, error -> assertThat(error.getReason()).isEqualTo(VERSION_REQUIRED));
+    }
+
+    @Test
+    void compareAtPriceCannotBeLowerThanPrice() {
+        var request = new ProductRequest(1L, "SHOE-01", "Giày", "shoe-01", null, null, null,
+                new BigDecimal("500000"), new BigDecimal("400000"), null);
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOfSatisfying(ProductException.class, error -> assertThat(error.getReason()).isEqualTo(INVALID_PRICE));
+    }
+
+    @Test
+    void inactiveProductCanBeEditedWithoutBeingRepublished() {
+        var product = product();
+        product.setLifecycleStatus(INACTIVE);
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        when(categories.findById(1L)).thenReturn(Optional.of(product.getCategory()));
+        when(repository.saveAndFlush(product)).thenReturn(product);
+
+        var result = service.update(1L, request(0L));
+
+        assertThat(result.lifecycleStatus()).isEqualTo(INACTIVE);
+        verifyNoInteractions(relations);
+    }
+}

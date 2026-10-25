@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:soleva-test;MODE=MSSQLServer;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  flyway:
+    locations: classpath:db/migration,classpath:db/vendor/h2
+soleva:
+  mail:
+    enabled: false
+  throttle:
+    enabled: false
