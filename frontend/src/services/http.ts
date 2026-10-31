@@ -61,7 +61,7 @@ export async function refreshCsrfToken() {
   return value;
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(path: string, init: RequestInit = {}, options: { allowEmptyResponse?: boolean } = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
@@ -86,7 +86,16 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     throw problem;
   }
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  const body = await response.text();
+  if (!body.trim()) {
+    if (options.allowEmptyResponse) return undefined as T;
+    throw new ApiError(response.status, "EMPTY_RESPONSE", "Máy chủ trả về phản hồi rỗng. Vui lòng tải lại hoặc thử lại yêu cầu.");
+  }
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    throw new ApiError(response.status, "INVALID_RESPONSE", "Phản hồi từ máy chủ không đúng định dạng. Vui lòng thử lại.");
+  }
 }
 
 export function apiAsset(path: string | null | undefined): string | undefined {

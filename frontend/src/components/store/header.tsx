@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { useCart } from "@/components/store/cart-context";
+import { useAuth } from "@/components/store/auth-provider";
 import "./store-header.css";
 
 const categoryLinks = [
@@ -21,6 +22,7 @@ const filterLinks = [
 
 export function Header() {
   const { count } = useCart();
+  const { user } = useAuth();
   const { pathname, search } = useLocation();
   const [isProductsOpen, setIsProductsOpen] = useState(false);
   const productsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -51,9 +53,11 @@ export function Header() {
               </div>
               <nav className="drawer-nav" aria-label="Menu di động">
                 <Dialog.Close asChild><Link to="/">Trang chủ</Link></Dialog.Close>
+                <Dialog.Close asChild><Link to="/san-pham">Sản phẩm</Link></Dialog.Close>
                 <span className="drawer-nav-label">Danh mục sản phẩm</span>
-                {categoryLinks.map(([label, href]) => <Dialog.Close asChild key={label}><Link className="drawer-category-link" to={href}>{label}</Link></Dialog.Close>)}
+                {categoryLinks.slice(1).map(([label, href]) => <Dialog.Close asChild key={label}><Link className="drawer-category-link" to={href}>{label}</Link></Dialog.Close>)}
                 {filterLinks.map(([label, href]) => <Dialog.Close asChild key={label}><Link to={href}>{label}</Link></Dialog.Close>)}
+                {user?.role === "ADMIN" && <Dialog.Close asChild><Link to="/admin">Admin</Link></Dialog.Close>}
                 <Dialog.Close asChild><Link to="/tai-khoan">Tài khoản</Link></Dialog.Close>
               </nav>
             </Dialog.Content>
@@ -70,10 +74,16 @@ export function Header() {
             data-open={isProductsOpen}
             onMouseEnter={() => setIsProductsOpen(true)}
             onMouseLeave={closeProductsMenu}
-            onFocus={() => setIsProductsOpen(true)}
             onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeProductsMenu(); }}
             onKeyDown={handleProductsKeyDown}
           >
+            <Link
+              to="/san-pham"
+              className="desktop-nav-link nav-products-link"
+              data-active={isProductsActive}
+              aria-current={pathname === "/san-pham" && !search ? "page" : undefined}
+              onClick={closeProductsMenu}
+            >Sản phẩm</Link>
             <button
               ref={productsTriggerRef}
               type="button"
@@ -81,10 +91,10 @@ export function Header() {
               data-active={isProductsActive}
               aria-expanded={isProductsOpen}
               aria-controls="products-submenu"
-              aria-haspopup="true"
-              onClick={() => setIsProductsOpen((value) => !value)}
+              aria-label="Mở danh mục sản phẩm"
+              onClick={() => setIsProductsOpen(true)}
             >
-              Sản phẩm <ChevronDown size={15} aria-hidden="true" />
+              <ChevronDown size={15} aria-hidden="true" />
             </button>
             <div id="products-submenu" className="nav-submenu" aria-label="Danh mục sản phẩm">
               <div className="nav-submenu-head"><strong>Chọn danh mục</strong><span>Khám phá theo chuyển động</span></div>
@@ -101,6 +111,7 @@ export function Header() {
             const isActive = pathname === "/san-pham" && searchParams.get(parameter) === value;
             return <Link className="desktop-nav-link nav-optional" data-active={isActive} aria-current={isActive ? "page" : undefined} to={href} key={label}>{label}</Link>;
           })}
+          {user?.role === "ADMIN" && <Link className="desktop-nav-link" to="/admin">Admin</Link>}
         </nav>
 
         <div className="header-actions">

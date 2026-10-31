@@ -1,0 +1,95 @@
+import { apiRequest } from "@/services/http";
+
+export type AssistantMessage = {
+    role: "user" | "assistant";
+    content: string;
+};
+
+export type AssistantChatRequest = {
+    message: string;
+    history: ReadonlyArray<AssistantMessage>;
+    signal: AbortSignal;
+    revision?: number;
+};
+
+export type AssistantProduct = {
+    id: number; name: string; slug: string; price: string | number;
+    variants: { color: string; size: string; quantity: number }[];
+};
+
+export type AssistantChatResponse = {
+    reply: string;
+    products: AssistantProduct[];
+    retrievalStatus: "NOT_SEARCHED" | "DISABLED" | "UNAVAILABLE" | "NO_MATCH" | "MATCHED";
+    cartProposal?: { productId: number; variantId: number; name: string; color: string; size: string; quantity: number; unitPrice: string | number } | null;
+    understandingStatus?: "AVAILABLE" | "NO_HISTORY" | "UNAVAILABLE";
+    orderSelection?: AssistantOrderSelection | null;
+    activeOrderSelectionId?: string | null;
+    revision: number;
+};
+
+export type AssistantOrderSelection = {
+    id: string;
+    product: NonNullable<AssistantChatResponse["cartProposal"]>;
+};
+export type AssistantStoredMessage = AssistantMessage & {
+    id: string;
+    products?: AssistantProduct[];
+    cartProposal?: AssistantChatResponse["cartProposal"];
+    orderSelection?: AssistantOrderSelection | null;
+};
+export type AssistantConversation = {
+    revision: number;
+    messages: AssistantStoredMessage[];
+    latestProducts: AssistantProduct[];
+    orderSelection: AssistantOrderSelection | null;
+};
+export type AssistantOrderDelivery = {
+    selectionId: string; recipientName: string; recipientEmail: string; recipientPhone: string;
+    shippingAddress: string; customerNote: string; couponCode: string;
+};
+export type AssistantOrderDraft = {
+    id: string; selectionId: string; product: AssistantOrderSelection["product"];
+    status: "PREPARED" | "EXPIRED" | "CONFIRMED";
+    expiresAt: string; subtotal: string | number; discountAmount: string | number;
+    shippingFee: string | number; totalAmount: string | number; delivery: AssistantOrderDelivery;
+    orderId: string | null; orderCode: string | null; revision: number;
+};
+
+export const loadAssistantConversation = (signal?: AbortSignal) =>
+    apiRequest<AssistantConversation>("/assistant/conversation", { signal });
+export const resetAssistantConversation = () =>
+    apiRequest<AssistantConversation>("/assistant/conversation", { method: "DELETE" });
+export const loadAssistantOrderDraft = async (signal?: AbortSignal): Promise<AssistantOrderDraft | null> => {
+    // Accept the old backend's empty 200 as well as 204 and a JSON null response.
+    const draft = await apiRequest<AssistantOrderDraft | null | undefined>("/assistant/orders/draft", { signal }, { allowEmptyResponse: true });
+    return draft ?? null;
+};
+export const prepareAssistantOrder = (delivery: AssistantOrderDelivery) =>
+    apiRequest<AssistantOrderDraft>("/assistant/orders/draft", { method: "POST", body: JSON.stringify(delivery) });
+export const confirmAssistantOrder = (id: string) =>
+    apiRequest<AssistantOrderDraft>(`/assistant/orders/${encodeURIComponent(id)}/confirm`, {
+        method: "POST", body: JSON.stringify({ confirmed: true }),
+    });
+
+export async function sendAssistantMessage(
+    request: AssistantChatRequest,
+): Promise<AssistantChatResponse> {
+    const response = await apiRequest<AssistantChatResponse>(
+        "/assistant/chat",
+        {
+            method: "POST",
+            signal: request.signal,
+            body: JSON.stringify({
+                message: request.message,
+                revision: request.revision,
+            }),
+        },
+    );
+
+    if (!response.reply?.trim()) {
+        throw new Error("Trợ lý chưa trả về câu trả lời. Bạn thử lại nhé.");
+    }
+
+    return response;
+}

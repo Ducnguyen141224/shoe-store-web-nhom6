@@ -1,6 +1,6 @@
 # Backend SOLEVA
 
-Bản mới gồm catalog, giỏ Session, checkout/đơn hàng, thanh toán/hoàn tiền, kho và chức năng mở rộng. Script schema và nâng cấp nằm trong `database/`.
+Bản mới gồm catalog, giỏ Session, checkout/đơn hàng, thanh toán/hoàn tiền, kho và chức năng mở rộng. Đọc [thiết lập COD/QR](PAYMENT_SETUP.md) cùng hướng dẫn nền tảng bên dưới. Script schema và nâng cấp nằm trong `database/`.
 
 Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.soleva`.
 
@@ -8,9 +8,9 @@ Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.
 - Artifact ID: `soleva-backend`.
 - Version: `0.0.1-SNAPSHOT`.
 
-Đã có class khởi động và API REST cho tài khoản, phiên đăng nhập, hồ sơ, quản trị khách hàng và email. Cấu hình kết nối MariaDB nằm trong `src/main/resources/application.properties`. Các API sản phẩm, giỏ và đơn hàng thuộc phần việc khác của nhóm.
+Đã có class khởi động và API REST cho tài khoản, phiên đăng nhập, hồ sơ, quản trị khách hàng và email. Cấu hình kết nối MariaDB nằm trong `src/main/resources/application.properties`. Các API sản phẩm, giỏ và đơn hàng thuộc phần việc khác của nhóm. Xem [ACCOUNT_API.md](ACCOUNT_API.md) để biết contract và trạng thái tích hợp.
 
-Đăng ký bằng email nay cần mã OTP gửi qua SMTP; đăng nhập Google có thể bật bằng Client ID/Secret. Với database đã import, chạy script bổ sung bảng OTP trước khi khởi động bản backend này. Cấu hình qua các biến môi trường SMTP và OAuth trong `src/main/resources/application.properties`.
+Đăng ký bằng email nay cần mã OTP gửi qua SMTP; đăng nhập Google có thể bật bằng Client ID/Secret. Với database đã import, chạy script bổ sung bảng OTP trước khi khởi động bản backend này. Xem [SOCIAL_AND_OTP_SETUP.md](SOCIAL_AND_OTP_SETUP.md) để cấu hình và kiểm tra từng bước.
 
 ## Dependencies
 
@@ -68,7 +68,7 @@ Mở `backend/pom.xml` và chọn mở dưới dạng project Maven, hoặc liê
 | `DB_CONNECTION_TIMEOUT_MS` | Không | `30000` | Thời gian chờ lấy kết nối |
 | `FLYWAY_ENABLED` | Không | `false` | Chỉ bật sau khi đã baseline schema MariaDB có sẵn và bổ sung migration |
 
-Schema MariaDB đã được nhóm chọn nằm trong `backend/soleva_mariadb.sql`. Chỉ import **một lần vào database trống** theo hướng dẫn đầu file. Bootstrap đã có bảng `registration_challenges`; script `backend/scripts/add-registration-challenges.sql` chỉ dành cho database đã import bản schema cũ. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test.
+Schema MariaDB đã được nhóm chọn nằm trong `backend/soleva_mariadb.sql`. Chỉ import **một lần vào database trống** theo hướng dẫn đầu file. Bootstrap đã có bảng `registration_challenges`; script `backend/scripts/add-registration-challenges.sql` chỉ dành cho database đã import bản schema cũ. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../TEAM_SETUP.md).
 
 ## Cấu trúc
 

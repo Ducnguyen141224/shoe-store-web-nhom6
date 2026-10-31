@@ -27,6 +27,7 @@ public class CategoryService {
     private final CategoryRepository repository;
     private final CategoryMapper mapper;
     private final ProductRepository products;
+    private final AssistantCatalogSyncService catalogSync;
 
     @Transactional(readOnly = true)
     public PageResponse<CategoryResponse> search(String query, Boolean active, int page, int size) {
@@ -56,14 +57,20 @@ public class CategoryService {
 
     public CategoryResponse update(Long id, CategoryRequest request) {
         Category category = findCategory(id);
+        String oldName=category.getName(); boolean oldActive=category.isActive();
         applyRequest(category, request);
-        return mapper.toResponse(repository.saveAndFlush(category));
+        var saved=repository.saveAndFlush(category);
+        if (!Objects.equals(oldName,saved.getName()) || oldActive!=saved.isActive()) catalogSync.categoryChanged(id);
+        return mapper.toResponse(saved);
     }
 
     public CategoryResponse changeStatus(Long id, boolean active) {
         Category category = findCategory(id);
+        boolean changed=category.isActive()!=active;
         category.setActive(active);
-        return mapper.toResponse(repository.saveAndFlush(category));
+        var saved=repository.saveAndFlush(category);
+        if (changed) catalogSync.categoryChanged(id);
+        return mapper.toResponse(saved);
     }
 
     public void delete(Long id) {

@@ -11,6 +11,7 @@ import { apiRequest } from "@/services/http";
 import { reportApi } from "@/services/report-api";
 import type { DashboardSummary } from "@/types/report";
 import "./dashboard.css";
+import { AssistantInsights } from "@/components/admin/assistant-insights";
 
 const count = (value: number) => new Intl.NumberFormat("vi-VN").format(value);
 function orderStatusClass(status: string) {
@@ -83,5 +84,6 @@ export default function DashboardPage() {
         </section>
       </div>
     </>}
+    <AssistantInsights />
   </div>;
 }

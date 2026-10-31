@@ -9,6 +9,9 @@ import java.util.Optional;
 
 public interface VariantRepository extends JpaRepository<ProductVariant, Long> {
     @EntityGraph(attributePaths = {"product", "product.category", "color", "size"})
+    @Query("select v from ProductVariant v where v.product.id in :productIds")
+    List<ProductVariant> findForAssistant(java.util.Collection<Long> productIds);
+    @EntityGraph(attributePaths = {"product", "product.category", "color", "size"})
     List<ProductVariant> findByProductIdOrderById(Long productId);
 
     Optional<ProductVariant> findBySkuIgnoreCase(String sku);

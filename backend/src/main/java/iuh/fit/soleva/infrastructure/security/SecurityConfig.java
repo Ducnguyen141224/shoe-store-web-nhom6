@@ -95,6 +95,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,"/api/v1/payments/**").authenticated()
                         .requestMatchers("/api/v1/payments/**", "/api/v1/inventory/**", "/api/v1/reports/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/assistant/**").hasAnyRole("CUSTOMER", "ADMIN")
+                        .requestMatchers("/api/v1/interactions").hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(config -> config

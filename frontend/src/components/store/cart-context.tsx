@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useMemo, type ReactNode } from 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cartApi, type CartLine } from "@/services/cart";
 import type { Product } from "@/types/product";
+import type { AuthUser } from "@/types/auth";
+import { trackInteraction } from "@/services/interactions";
 
 type Value = {
   items: CartLine[]; count: number; subtotal: number; version: number; loading: boolean; pending: boolean; error: Error | null;
@@ -40,13 +42,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const variant = product.variants?.find(v => v.color.name === color && Number(v.size.label) === size && v.available);
         if (!variant) throw new Error("Tổ hợp màu và size không còn khả dụng. Hãy chọn lại.");
         await addVariant(variant.variantId, quantity);
+        trackInteraction("CART_ADD", product.id, client.getQueryData<AuthUser>(["auth", "me"])?.id);
       },
       updateQuantity: async (id, quantity) => { const c = requireCart(); await mutateAsync(() => cartApi.put(id, quantity, c.version)); },
       removeItem: async id => { const c = requireCart(); await mutateAsync(() => cartApi.remove(id, c.version)); },
       clearCart: async () => { const c = requireCart(); await mutateAsync(() => cartApi.clear(c.version)); },
       applyCoupon: async code => { const c = requireCart(); await mutateAsync(() => cartApi.coupon(code, c.version)); }
     };
-  }, [cart, query.isPending, query.error, refetch, isPending, error, mutateAsync, clear]);
+  }, [cart, query.isPending, query.error, refetch, isPending, error, mutateAsync, clear, client]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 export function useCart() {

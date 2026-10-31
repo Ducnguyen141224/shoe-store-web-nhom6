@@ -29,16 +29,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Runs only against an explicitly supplied, disposable MariaDB database. */
 @SpringBootTest(properties={"soleva.orders.scheduling=false","spring.flyway.enabled=false",
+        "spring.ai.model.chat=none","spring.ai.model.embedding=none",
+        "spring.ai.model.audio.speech=none","spring.ai.model.audio.transcription=none",
+        "spring.ai.model.image=none","spring.ai.model.moderation=none",
         "spring.datasource.hikari.connection-init-sql=SET time_zone = '+00:00'",
         "spring.jpa.properties.hibernate.jdbc.time_zone=UTC"})
 @AutoConfigureMockMvc
 @EnabledIfSystemProperty(named="soleva.test.url",matches="jdbc:mariadb:.*")
 class OrderWorkflowIntegrationTest {
+    // Checkout integration never calls an external model or consumes provider quota.
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    org.springframework.ai.chat.model.ChatModel chatModel;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean(name="aiHttpClientCustomizer")
+    org.springframework.boot.web.client.RestClientCustomizer aiHttpClientCustomizer;
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url",() -> System.getProperty("soleva.test.url"));
         registry.add("spring.datasource.username",() -> System.getProperty("soleva.test.user","root"));
-        registry.add("spring.datasource.password",() -> System.getProperty("soleva.test.password",""));
+        registry.add("spring.datasource.password",() -> System.getProperty("soleva.test.password",System.getenv().getOrDefault("SOLEVA_TEST_PASSWORD","")));
     }
     @Autowired OrderWorkflowService workflow;
     @Autowired CheckoutPricingService pricing;
@@ -48,6 +56,10 @@ class OrderWorkflowIntegrationTest {
     @Autowired PasswordEncoder passwords;
     @Autowired PaymentService payments;
     @Autowired CouponService coupons;
+    @Autowired AssistantOrderService assistantOrders;
+    @Autowired AssistantService assistant;
+    @Autowired iuh.fit.soleva.core.repository.AssistantMemoryRepository assistantMemory;
+    @Autowired iuh.fit.soleva.core.repository.AssistantDraftRepository assistantDrafts;
 
     long buyer, other, admin, variant;
 
@@ -165,7 +177,12 @@ class OrderWorkflowIntegrationTest {
     @BeforeEach
     void reset() {
         // The test database must be disposable: no real customer data.
-        for (String table : List.of("reviews","refunds","payment_events","payments","coupon_redemptions",
+        try {
+            String script=new org.springframework.core.io.ClassPathResource("db/migration/V7__assistant_memory_and_order_drafts.sql")
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            for (String sql:script.split(";")) if (!sql.isBlank()) data.update(sql);
+        } catch (java.io.IOException error) { throw new IllegalStateException(error); }
+        for (String table : List.of("assistant_order_drafts","assistant_conversations","reviews","refunds","payment_events","payments","coupon_redemptions",
                 "order_requests","order_status_history","inventory_movements","order_items","orders",
                 "email_outbox","audit_logs","wishlist_items","external_identities","password_action_tokens","users","coupons"))
             data.update("DELETE FROM " + table);
@@ -194,6 +211,117 @@ class OrderWorkflowIntegrationTest {
     long id(OrderWorkflowService.OrderView view) { return Long.parseLong(view.order().getId()); }
     int stock() { return ((Number)data.one("SELECT stock_quantity n FROM product_variants WHERE id=?",variant).get("n")).intValue(); }
     long count(String table) { return ((Number)data.one("SELECT COUNT(*) n FROM " + table).get("n")).longValue(); }
+
+    iuh.fit.soleva.core.dto.AssistantOrderRequest assistantSelection() {
+        var row=data.variant(variant,false);
+        var product=new iuh.fit.soleva.core.dto.AssistantCartProposal(((Number)row.get("product_id")).longValue(),variant,
+                (String)row.get("name"),(String)row.get("color_name"),(String)row.get("size_label"),1,(java.math.BigDecimal)row.get("price"));
+        var selection=new iuh.fit.soleva.core.dto.AssistantOrderSelection(UUID.randomUUID().toString(),product);
+        var snapshot=assistantMemory.load(buyer,false);
+        assistantMemory.save(buyer,snapshot.revision(),new AssistantConversation(List.of(),List.of(),selection,null));
+        return new iuh.fit.soleva.core.dto.AssistantOrderRequest(UUID.fromString(selection.id()),"Nguyễn Văn Đức","buyer@example.invalid",
+                "0912345678","12 Nguyễn Văn Bảo, TP Hồ Chí Minh","Giao giờ hành chính","");
+    }
+
+    @Test void assistantDraftIsNotAnOrderAndConfirmationIsDurableAndOwnerBound() {
+        var request=assistantSelection();
+        var draft=assistantOrders.prepare(buyer,request);
+        assertThat(draft.status()).isEqualTo("PREPARED");
+        assertThat(count("orders")).isZero(); assertThat(stock()).isEqualTo(10);
+        assertThat(assistantOrders.current(other)).isNull();
+        assertThatThrownBy(() -> assistantOrders.confirm(other,draft.id())).isInstanceOf(OrderNotFoundException.class);
+        var first=assistantOrders.confirm(buyer,draft.id());
+        var retry=assistantOrders.confirm(buyer,draft.id());
+        assertThat(first.status()).isEqualTo("CONFIRMED");
+        assertThat(retry.orderId()).isEqualTo(first.orderId());
+        assertThat(count("orders")).isEqualTo(1); assertThat(stock()).isEqualTo(9);
+        assertThat(count("email_outbox")).isEqualTo(1);
+        assertThat(assistantOrders.current(buyer).orderId()).isEqualTo(first.orderId());
+        assertThatThrownBy(() -> assistantOrders.prepare(buyer,request)).isInstanceOf(OrderConflictException.class);
+        assistant.reset(buyer);
+        assertThat(assistant.conversation(buyer).messages()).isEmpty();
+        assertThat(assistantOrders.confirm(buyer,draft.id()).orderId()).isEqualTo(first.orderId());
+    }
+
+    @Test void assistantConcurrentConfirmCreatesExactlyOneOrder() throws Exception {
+        var draft=assistantOrders.prepare(buyer,assistantSelection());
+        var start=new CountDownLatch(1);
+        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+            var a=pool.submit(() -> { start.await(); return assistantOrders.confirm(buyer,draft.id()).orderId(); });
+            var b=pool.submit(() -> { start.await(); return assistantOrders.confirm(buyer,draft.id()).orderId(); });
+            start.countDown();
+            assertThat(a.get(20,TimeUnit.SECONDS)).isEqualTo(b.get(20,TimeUnit.SECONDS));
+        }
+        assertThat(count("orders")).isEqualTo(1); assertThat(stock()).isEqualTo(9);
+    }
+
+    @Test void assistantHttpConfirmationUsesPrincipalAndExplicitReviewedDraft() throws Exception {
+        var request=assistantSelection();
+        var principal=new AccountPrincipal(buyer,"buyer@example.invalid","unused","CUSTOMER","ACTIVE",0);
+        var stranger=new AccountPrincipal(other,"other@example.invalid","unused","CUSTOMER","ACTIVE",0);
+        var prepared=mvc.perform(post("/api/v1/assistant/orders/draft").with(user(principal)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(request)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PREPARED")).andReturn();
+        String id=json.readTree(prepared.getResponse().getContentAsString()).path("id").asText();
+        assertThat(count("orders")).isZero();
+        mvc.perform(post("/api/v1/assistant/orders/"+id+"/confirm").with(user(stranger)).with(csrf())
+                .contentType("application/json").content("{\"confirmed\":true}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/assistant/orders/"+id+"/confirm").with(user(principal)).with(csrf())
+                .contentType("application/json").content("{\"confirmed\":false}"))
+                .andExpect(status().isBadRequest());
+        assertThat(count("orders")).isZero();
+        mvc.perform(post("/api/v1/assistant/orders/"+id+"/confirm").with(user(principal)).with(csrf())
+                .contentType("application/json").content("{\"confirmed\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.orderCode").isNotEmpty());
+        assertThat(count("orders")).isEqualTo(1);
+    }
+
+    @Test void assistantPriceChangeRequiresAnotherQuoteAndDoesNotTakeStock() {
+        var draft=assistantOrders.prepare(buyer,assistantSelection());
+        data.update("UPDATE products SET price=1600000 WHERE id=(SELECT product_id FROM product_variants WHERE id=?)",variant);
+        assertThatThrownBy(() -> assistantOrders.confirm(buyer,draft.id())).isInstanceOf(OrderConflictException.class);
+        assertThat(count("orders")).isZero(); assertThat(stock()).isEqualTo(10);
+        assertThat(assistantDrafts.load(draft.id(),buyer,false).orderId()).isNull();
+    }
+
+    @Test void assistantExpiredAndSupersededDraftsCannotBeConfirmed() {
+        var selection=assistantSelection();
+        var older=assistantOrders.prepare(buyer,selection);
+        var newer=assistantOrders.prepare(buyer,selection);
+        assertThatThrownBy(() -> assistantOrders.confirm(buyer,older.id())).isInstanceOf(OrderConflictException.class);
+        data.update("UPDATE assistant_order_drafts SET payload_json=JSON_SET(payload_json,'$.quote.expiresAt','2000-01-01T00:00:00Z') WHERE id=?",newer.id());
+        assertThatThrownBy(() -> assistantOrders.confirm(buyer,newer.id())).isInstanceOf(OrderConflictException.class);
+        assertThat(assistantOrders.current(buyer).status()).isEqualTo("EXPIRED");
+        assertThat(count("orders")).isZero(); assertThat(stock()).isEqualTo(10);
+    }
+
+    @Test void assistantOrderAndDraftCompletionRollbackTogether() {
+        var draft=assistantOrders.prepare(buyer,assistantSelection());
+        long revision=assistantMemory.load(buyer,false).revision();
+        data.update("CREATE TRIGGER test_assistant_outbox_failure BEFORE INSERT ON email_outbox FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test rollback'");
+        try {
+            assertThatThrownBy(() -> assistantOrders.confirm(buyer,draft.id())).isInstanceOf(RuntimeException.class);
+            assertThat(count("orders")).isZero(); assertThat(stock()).isEqualTo(10);
+            assertThat(assistantDrafts.load(draft.id(),buyer,false).orderId()).isNull();
+            assertThat(assistantMemory.load(buyer,false).revision()).isEqualTo(revision);
+        } finally { data.update("DROP TRIGGER test_assistant_outbox_failure"); }
+        assertThat(assistantOrders.confirm(buyer,draft.id()).status()).isEqualTo("CONFIRMED");
+    }
+
+    @Test void assistantMemoryRestoresRankAndRejectsLostUpdatesAcrossAccounts() {
+        var product=new iuh.fit.soleva.core.dto.AssistantProduct(5L,"Đôi đầu tiên","doi-dau",java.math.BigDecimal.TEN,List.of());
+        var snapshot=assistantMemory.load(buyer,false);
+        var state=new AssistantConversation(List.of(new AssistantConversation.Entry("saved","user","Tôi thích màu đen",List.of(),null,null)),List.of(product),null,null);
+        assistantMemory.save(buyer,snapshot.revision(),state);
+        assertThat(assistant.conversation(buyer).latestProducts().getFirst().id()).isEqualTo(5L);
+        assertThat(assistant.conversation(buyer).messages().getFirst().content()).isEqualTo("Tôi thích màu đen");
+        assertThat(assistant.conversation(other).messages()).isEmpty();
+        assertThatThrownBy(() -> assistantMemory.save(buyer,snapshot.revision(),AssistantConversation.empty()))
+                .isInstanceOf(OrderConflictException.class);
+        assertThat(assistant.conversation(buyer).messages()).hasSize(1);
+    }
 
     @Test void checkoutRetryAndOwnership() {
         var cart=cart(buyer,2);
@@ -396,7 +524,7 @@ class OrderWorkflowIntegrationTest {
     @Test void flywayCanBaselineImportedSchemaAndUpgradeRequestKeyCollation() {
         var flyway=org.flywaydb.core.Flyway.configure()
                 .dataSource(System.getProperty("soleva.test.url"),System.getProperty("soleva.test.user","root"),
-                        System.getProperty("soleva.test.password",""))
+                        System.getProperty("soleva.test.password",System.getenv().getOrDefault("SOLEVA_TEST_PASSWORD","")))
                 .locations("classpath:db/migration").baselineVersion("1").load();
         if (data.one("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='flyway_schema_history'")==null)
             flyway.baseline();

@@ -31,6 +31,7 @@ public class ProductService {
     private final CategoryRepository categories;
     private final ProductRelationRepository relations;
     private final ProductMapper mapper;
+    private final AssistantCatalogSyncService catalogSync;
 
     @Transactional(readOnly = true)
     public PageResponse<ProductResponse> search(String query, Long categoryId, LifecycleStatus status,
@@ -84,15 +85,20 @@ public class ProductService {
         var product = new Product();
         applyRequest(product, request);
         // Mọi sản phẩm mới đều là DRAFT, kể cả đã điền đầy đủ thông tin.
-        return mapper.toResponse(repository.saveAndFlush(product));
+        var saved=repository.saveAndFlush(product);
+        catalogSync.changed(saved.getId());
+        return mapper.toResponse(saved);
     }
 
     public ProductResponse update(Long id, ProductRequest request) {
         Product product = findForUpdate(id);
         requireVersion(product, request.version());
+        var previous=content(product);
         applyRequest(product, request);
         if (product.getLifecycleStatus() == LifecycleStatus.ACTIVE) validatePublish(product);
-        return mapper.toResponse(repository.saveAndFlush(product));
+        var saved=repository.saveAndFlush(product);
+        if (!previous.equals(content(saved))) catalogSync.changed(id);
+        return mapper.toResponse(saved);
     }
 
     public ProductResponse publish(Long id, long version) {
@@ -101,7 +107,9 @@ public class ProductService {
         validatePublish(product);
         product.setLifecycleStatus(LifecycleStatus.ACTIVE);
         if (product.getPublishedAt() == null) product.setPublishedAt(Instant.now());
-        return mapper.toResponse(repository.saveAndFlush(product));
+        var saved=repository.saveAndFlush(product);
+        catalogSync.changed(id);
+        return mapper.toResponse(saved);
     }
 
     public ProductResponse changeStatus(Long id, ProductStatusRequest request) {
@@ -115,7 +123,9 @@ public class ProductService {
                     "Sản phẩm từng xuất bản chỉ có thể ngừng bán hoặc publish lại; không đưa về nháp.");
         }
         product.setLifecycleStatus(request.lifecycleStatus());
-        return mapper.toResponse(repository.saveAndFlush(product));
+        var saved=repository.saveAndFlush(product);
+        catalogSync.changed(id);
+        return mapper.toResponse(saved);
     }
 
     public void delete(Long id, long version) {
@@ -129,6 +139,7 @@ public class ProductService {
             relations.deleteUnorderedCatalogRows(id);
             repository.delete(product);
             repository.flush();
+            catalogSync.changed(id);
         } catch (DataIntegrityViolationException exception) {
             throw new ProductException(PRODUCT_IN_USE,
                     "Sản phẩm hoặc biến thể còn dữ liệu tham chiếu; hãy ngừng bán thay vì xóa.");
@@ -137,6 +148,12 @@ public class ProductService {
 
     private Product findForUpdate(Long id) {
         return repository.findByIdForUpdate(id).orElseThrow(this::notFound);
+    }
+
+    private record Content(String name, String description, String material, Product.Gender gender,
+                           Long categoryId, LifecycleStatus status) { }
+    private Content content(Product p) {
+        return new Content(p.getName(),p.getDescription(),p.getMaterial(),p.getGender(),p.getCategory().getId(),p.getLifecycleStatus());
     }
 
     private ProductException notFound() {

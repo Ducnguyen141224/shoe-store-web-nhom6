@@ -6,6 +6,7 @@ import iuh.fit.soleva.core.entity.Product;
 import iuh.fit.soleva.core.repository.*;
 import iuh.fit.soleva.core.service.ProductException;
 import iuh.fit.soleva.core.service.ProductService;
+import iuh.fit.soleva.core.service.AssistantCatalogSyncService;
 import iuh.fit.soleva.infrastructure.mapper.CategoryMapper;
 import iuh.fit.soleva.infrastructure.mapper.ProductMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,11 +31,12 @@ class ProductServiceTest {
     @Mock ProductRepository repository;
     @Mock CategoryRepository categories;
     @Mock ProductRelationRepository relations;
+    @Mock AssistantCatalogSyncService catalogSync;
     ProductService service;
 
     @BeforeEach
     void setUp() {
-        service = new ProductService(repository, categories, relations, new ProductMapper(new CategoryMapper()));
+        service = new ProductService(repository, categories, relations, new ProductMapper(new CategoryMapper()),catalogSync);
     }
 
     private Product product() {
@@ -64,7 +66,9 @@ class ProductServiceTest {
     void createIsAlwaysDraftAndBadgeIsIndependentOfLifecycle() {
         var category = product().getCategory();
         when(categories.findById(1L)).thenReturn(Optional.of(category));
-        when(repository.saveAndFlush(any(Product.class))).thenAnswer(call -> call.getArgument(0));
+        when(repository.saveAndFlush(any(Product.class))).thenAnswer(call -> {
+            Product saved=call.getArgument(0); saved.setId(1L); return saved;
+        });
 
         var result = service.create(request(null));
 

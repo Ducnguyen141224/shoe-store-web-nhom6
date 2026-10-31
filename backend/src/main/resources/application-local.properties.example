@@ -1,0 +1,18 @@
+# Copy to application-local.properties and activate the local Spring profile.
+# Only the .example file may be shared in Git. Never put real keys in this file.
+
+spring.ai.model.chat=openai
+spring.ai.openai.base-url=http://localhost:20128
+spring.ai.openai.api-key=YOUR_9ROUTER_API_KEY
+spring.ai.openai.chat.options.model=soleva-combo
+spring.ai.openai.chat.completions-path=/v1/chat/completions
+
+spring.ai.model.embedding=none
+app.ai.rag.enabled=true
+app.ai.embedding.base-url=https://generativelanguage.googleapis.com
+app.ai.embedding.path=/v1beta/openai/embeddings
+app.ai.embedding.api-key=YOUR_GEMINI_API_KEY
+app.ai.embedding.model=gemini-embedding-001
+
+app.ai.vector.table=soleva_vectors_gemini_001_v1
+app.ai.vector.dimensions=3072

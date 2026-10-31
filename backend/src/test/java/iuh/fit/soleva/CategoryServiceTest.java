@@ -6,6 +6,7 @@ import iuh.fit.soleva.core.repository.CategoryRepository;
 import iuh.fit.soleva.core.repository.ProductRepository;
 import iuh.fit.soleva.core.service.CategoryException;
 import iuh.fit.soleva.core.service.CategoryService;
+import iuh.fit.soleva.core.service.AssistantCatalogSyncService;
 import iuh.fit.soleva.infrastructure.mapper.CategoryMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,11 +26,12 @@ class CategoryServiceTest {
 
     @Mock CategoryRepository repository;
     @Mock ProductRepository products;
+    @Mock AssistantCatalogSyncService catalogSync;
     CategoryService service;
 
     @BeforeEach
     void setUp() {
-        service = new CategoryService(repository, new CategoryMapper(), products);
+        service = new CategoryService(repository, new CategoryMapper(), products,catalogSync);
     }
 
     private Category category(boolean active) {

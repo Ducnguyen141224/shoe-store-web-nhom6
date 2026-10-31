@@ -1,6 +1,6 @@
 # Dự án SOLEVA
 
-**Bản tích hợp 25/10/2026:** catalog → giỏ Session → checkout/đơn hàng → thu/hoàn tiền và các màn quản trị đã nối API.
+**Bản tích hợp 25/10/2026:** catalog → giỏ Session → checkout/đơn hàng → thu/hoàn tiền và các màn quản trị đã nối API. Xem [hướng dẫn backend](backend/README.md) để cập nhật database và cấu hình.
 
 Website thương mại điện tử bán giày được tổ chức thành hai thư mục ứng dụng trong cùng repository Git:
 
@@ -68,9 +68,9 @@ Các tuyến đường được khai báo tập trung trong `frontend/src/App.ts
 
 ## Kết nối hệ thống máy chủ
 
-Thành viên mới xem `backend/README.md` để cấu hình MariaDB và chạy backend.
+Thành viên mới xem [hướng dẫn dựng SOLEVA trên máy riêng](TEAM_SETUP.md) để import MariaDB, cấu hình email/Google và chạy hai ứng dụng theo đúng thứ tự.
 
-Backend đã có Spring Boot và API REST cho tài khoản, phân quyền, hồ sơ, quản trị khách hàng và email. Cấu hình MariaDB dùng biến môi trường trong `backend/src/main/resources/application.properties`. Xem `backend/README.md` để chạy và tích hợp API; kế hoạch tổng thể nằm trong `BACKEND_PLAN.md`.
+Backend đã có Spring Boot và API REST cho tài khoản, phân quyền, hồ sơ, quản trị khách hàng và email. Cấu hình MariaDB dùng biến môi trường trong `backend/src/main/resources/application.properties`. Xem `backend/README.md` và `backend/ACCOUNT_API.md` để chạy và tích hợp API; kế hoạch tổng thể nằm trong `BACKEND_PLAN.md`.
 
 Backend tổ chức theo tầng `core`, `infrastructure`, `presentation`, gần mẫu học trên lớp. Các thành viên vẫn phụ trách chức năng riêng, nhưng đặt lớp vào package tầng dùng chung. React đảm nhiệm giao diện phía client; backend sẽ cung cấp Spring MVC REST API trả JSON. Chi tiết nhiệm vụ nằm trong `PHAN_CONG_NHOM_6.md` và bản Word cùng tên.
 

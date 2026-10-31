@@ -5,8 +5,9 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { Footer } from "@/components/store/footer";
 import { Header } from "@/components/store/header";
 import { NavigationScroll } from "@/components/store/navigation-scroll";
-import { RequireAuth } from "@/components/store/auth-provider";
+import { RequireAuth, useAuth, } from "@/components/store/auth-provider";
 
+import { sendAssistantMessage, type AssistantChatRequest, } from "@/services/assistant";
 const AccountPage = lazy(() => import("@/pages/AccountPage"));
 const CartPage = lazy(() => import("@/pages/CartPage"));
 const CheckoutPage = lazy(() => import("@/pages/CheckoutPage"));
@@ -33,6 +34,7 @@ const CouponsAdminPage = lazy(() => import("@/pages/admin/CouponsAdminPage"));
 const ContactsAdminPage = lazy(() => import("@/pages/admin/ContactsAdminPage"));
 const ContentAdminPage = lazy(() => import("@/pages/admin/ContentAdminPage"));
 const ReviewsAdminPage = lazy(() => import("@/pages/admin/ReviewsAdminPage"));
+const SneakerMascotChatbot = lazy(() => import("@/components/store/soleva-assistant"));
 const authRoutes = new Set([
   "/dang-nhap", "/dang-ky", "/xac-thuc-dang-ky",
   "/quen-mat-khau", "/dat-lai-mat-khau", "/chap-nhan-loi-moi",
@@ -42,15 +44,43 @@ function StoreLayout() {
   const pathname = useLocation().pathname;
   const isHome = pathname === "/";
   const isAuthRoute = authRoutes.has(pathname);
+  const { user, isLoading } = useAuth();
+
+  async function handleAssistantSend(
+    request: AssistantChatRequest,
+  ) {
+    if (isLoading) {
+      throw new Error("Đang kiểm tra phiên đăng nhập. Bạn chờ một chút nhé.");
+    }
+
+    if (!user) {
+      throw new Error("Vui lòng đăng nhập để trò chuyện với Sole.");
+    }
+
+    if (user.role !== "CUSTOMER" && user.role !== "ADMIN") {
+      throw new Error("Tài khoản của bạn không có quyền sử dụng trợ lý.");
+    }
+
+    return sendAssistantMessage(request);
+  }
   return (
-    <div className={`site-shell${isHome ? " soleva-landing-shell" : ""}${isAuthRoute ? " auth-route-shell" : ""}`}>
-      <NavigationScroll />
-      <Header />
-      <main id="main-content">
-        <Outlet />
-      </main>
-      {!isHome && <Footer />}
-    </div>
+    <>
+      <div className={`site-shell${isHome ? " soleva-landing-shell" : ""}${isAuthRoute ? " auth-route-shell" : ""}`}>
+        <NavigationScroll />
+        <Header />
+        <main id="main-content">
+          <Outlet />
+        </main>
+        {!isHome && <Footer />}
+      </div>
+      <Suspense fallback={null}>
+        <SneakerMascotChatbot
+          key={user?.id ?? "guest"}
+          onSend={handleAssistantSend}
+          showDemoControls={false}
+        />
+      </Suspense>
+    </>
   );
 }
 

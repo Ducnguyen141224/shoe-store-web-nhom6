@@ -111,7 +111,8 @@ class DashboardServiceTest {
     void shouldBuildDailyRevenueChartExcludingCancelledOrders() {
         // Given
         ZoneId vnZone = ZoneId.of("Asia/Ho_Chi_Minh");
-        LocalDateTime now = LocalDateTime.now(vnZone);
+        // ordered_at is stored in UTC; the service converts it to the Vietnamese calendar day.
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
 
         Order completedOrder = orderFixture(v -> { v.setId(1L); v.setOrderCode("ORD-001"); v.setOrderedAt(now); v.setTotalAmount(new BigDecimal("1200000")); v.setStatus(iuh.fit.soleva.core.entity.OrderStatus.COMPLETED); });
 
