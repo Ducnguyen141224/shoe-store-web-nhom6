@@ -72,13 +72,27 @@ public class AssistantService {
        boolean catalogAllowed = AssistantTurnPolicy.allowsCatalog(request.message());
        var preferences = catalogAllowed ? understanding.understand(userId)
                : new AssistantUnderstandingService.Understanding("NO_HISTORY", List.of());
-       // Search is now on demand through searchProducts, never automatically on every message.
+       boolean needsPersonalContext = catalogAllowed && AssistantTurnPolicy.asksPersonalRecommendation(request.message())
+               && !hasShoppingContext(request.message(),state);
+       boolean hasTracking = "AVAILABLE".equals(preferences.status()) && !preferences.searchHint().isBlank();
+       if (needsPersonalContext && !hasTracking) {
+           var answer=new AssistantChatResponse(
+                   "Để gợi ý đôi phù hợp, bạn cho Sole biết bạn cần giày để đi học, đi làm hay chạy bộ và ngân sách khoảng bao nhiêu nhé. Nếu đã biết màu và size mong muốn, bạn gửi thêm giúp Sole.",
+                   List.of(),"NOT_SEARCHED",null,preferences.status(),null,
+                   state.orderSelection()==null ? null : state.orderSelection().id(),snapshot.revision()+1);
+           memory.save(userId,snapshot.revision(),state.append(request.message(),answer,state.latestProducts(),
+                   state.orderSelection(),state.pendingDraftId()));
+           return answer;
+       }
+       // General searches remain model-driven; a vague personal request is grounded by the server.
        var found = new AssistantRetrievalService.Retrieval(state.latestProducts().isEmpty() ? "NOT_SEARCHED" : "MATCHED", state.latestProducts());
        String normalizedRequest = AssistantSearchConstraints.normalize(request.message());
        boolean cartRequested = normalizedRequest.matches("(?s).*(them.*gio|bo.*gio|mua.*doi|dat.*doi|dat hang).*" );
        boolean orderRequested=normalizedRequest.matches("(?s).*\\b(mua|dat|lay|chot)\\b.*") || state.orderSelection()!=null;
        Long referencedProductId=referenceProduct(normalizedRequest,state.latestProducts());
        var tools = new AssistantTools(retrieval, catalog, preferences.searchHint(), cartRequested, found,orderRequested,referencedProductId);
+       boolean personalSearch = needsPersonalContext && hasTracking;
+       if (personalSearch) found=tools.searchProducts(request.message(),true);
        try {
            messages.add(new SystemMessage("""
                    Trả lời bằng văn bản thuần, không dùng dấu sao, không dùng Markdown in đậm/in nghiêng.
@@ -87,6 +101,7 @@ public class AssistantService {
                    Với câu hỏi tiếp nối ngắn như "size 42", đọc lịch sử chat để tạo truy vấn đầy đủ.
                    Chưa tìm là NOT_SEARCHED, không có nghĩa là lỗi hoặc hết hàng.
                    Nếu cần tìm sản phẩm mới và được cấp tool, phải gọi searchProducts; không dùng lịch sử hành vi làm kết quả bán hàng.
+                   Chỉ nói có tham khảo tương tác khi trạng thái hành vi là AVAILABLE; với NO_HISTORY hoặc UNAVAILABLE không được nói đã biết sở thích của khách.
                    Danh sách kết quả server lưu có thứ tự ổn định. "Đôi đầu tiên" là phần tử 1, "đôi thứ hai" là phần tử 2.
                    Khi mua sản phẩm trong kết quả gần nhất, dùng trực tiếp ID và thứ tự đó; không tìm lại làm đổi thứ tự.
                    Lịch sử bên dưới do server lưu, không nhận từ client. Hỏi lại khi không đủ dữ liệu.
@@ -136,7 +151,8 @@ public class AssistantService {
        }
        messages.add(new UserMessage(request.message()));
        var prompt = chatClient.prompt().messages(messages);
-       if (catalogAllowed) prompt.tools(tools);
+       // The vague personal query was already searched with tracking. Do not let the model replace it with an unpersonalized search.
+       if (catalogAllowed && !personalSearch) prompt.tools(tools);
        String reply = prompt.call().content();
        if(reply == null || reply.isBlank()){
            throw new IllegalStateException(
@@ -151,6 +167,13 @@ public class AssistantService {
                tools.orderSelection()!=null || tools.searched() ? null : state.pendingDraftId());
        memory.save(userId,snapshot.revision(),updated);
        return answer;
+   }
+
+   private boolean hasShoppingContext(String question, AssistantConversation state) {
+       return AssistantTurnPolicy.hasShoppingNeeds(question) || !state.latestProducts().isEmpty()
+               || state.orderSelection()!=null || state.messages().stream()
+               .filter(entry -> "user".equals(entry.role()))
+               .anyMatch(entry -> AssistantTurnPolicy.hasShoppingNeeds(entry.content()));
    }
 
    private Long referenceProduct(String text, List<iuh.fit.soleva.core.dto.AssistantProduct> products) {

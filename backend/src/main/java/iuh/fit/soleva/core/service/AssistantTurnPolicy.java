@@ -18,4 +18,24 @@ public final class AssistantTurnPolicy {
     public static String plainReply(String reply) {
         return reply.replaceAll("(?m)^\\h*\\*\\h+", "- ").replace("*", "").trim();
     }
+
+    /** A request for a personal recommendation, rather than a product action or a social turn. */
+    public static boolean asksPersonalRecommendation(String message) {
+        String text = AssistantSearchConstraints.normalize(message);
+        boolean recommendation = text.matches("(?s).*\\b(goi y|de xuat|tu van)\\b.*");
+        boolean personal = text.matches("(?s).*(phu hop(?: nhat)? (?:voi |cho )?(?:toi|minh)\\b"
+                + "|(?:cho|voi) (?:toi|minh)\\b|so thich (?:cua )?(?:toi|minh)\\b|ca nhan\\b|lich su\\b|tuong tac\\b|toi (?:vua|da) xem\\b).*");
+        boolean generalRequest = text.trim().matches("(?:goi y|de xuat|tu van) (?:cho )?(?:toi|minh)[!?.… ]*");
+        return recommendation && (personal || generalRequest);
+    }
+
+    /** Only concrete user text is considered; the caller excludes assistant/client-supplied history. */
+    public static boolean hasShoppingNeeds(String message) {
+        var constraints = AssistantSearchConstraints.parse(message);
+        if (constraints.maxPrice()!=null || constraints.size()!=null || constraints.color()!=null || constraints.gender()!=null)
+            return true;
+        String text = AssistantSearchConstraints.normalize(message);
+        return text.matches("(?s).*\\b(di hoc|di lam|di choi|di bo|chay bo|tap gym|tap luyen|du lich"
+                + "|the thao|canvas|sandal|sneaker|boot|em chan|nhe chan|thoang khi|chong truot)\\b.*");
+    }
 }
