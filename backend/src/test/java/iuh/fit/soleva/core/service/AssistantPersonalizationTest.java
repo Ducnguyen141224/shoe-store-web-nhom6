@@ -66,10 +66,10 @@ class AssistantPersonalizationTest {
     @Test void trackingForcesPersonalSearchEvenWhenModelWouldNotCallTools() {
         tracked(); modelReply();
         var product=new AssistantProduct(101L,"Test Runner","test-runner",java.math.BigDecimal.TEN,List.of());
-        when(retrieval.retrieve(anyString())).thenReturn(new AssistantRetrievalService.Retrieval("MATCHED",List.of(product)));
+        when(retrieval.retrieve(anyString(), anyList(), any())).thenReturn(new AssistantRetrievalService.Retrieval("MATCHED",List.of(product)));
         var answer=ask();
         verify(events).interests(eq(USER),any());
-        verify(retrieval).retrieve(QUESTION+"\nDanh mục quan tâm: "+CATEGORY);
+        verify(retrieval).retrieve(eq(QUESTION), eq(List.of(101L)), any());
         verify(prompt,never()).tools(any(AssistantTools.class));
         assertThat(answer.products()).containsExactly(product);
         assertThat(answer.retrievalStatus()).isEqualTo("MATCHED");
@@ -89,6 +89,38 @@ class AssistantPersonalizationTest {
                 && state.messages().getFirst().content().equals(QUESTION)
                 && state.messages().getLast().content().equals(answer.reply())));
     }
+    @Test void explicitSizeAndBudgetForceTrackingWithoutModelToolChoice() {
+        tracked(); modelReply();
+        String question = "Giày size 40 giá dưới 1tr";
+        when(retrieval.retrieve(eq(question), eq(List.of(101L)), any())).thenReturn(
+                new AssistantRetrievalService.Retrieval("NO_MATCH", List.of()));
+        var answer = service.chat(new AssistantChatRequest(question, List.of(), 0L), USER);
+        verify(retrieval).retrieve(eq(question), eq(List.of(101L)), argThat(c ->
+                "40".equals(c.size()) && c.maxPrice().intValue() == 1000000 && c.exclusivePrice()));
+        verify(prompt, never()).tools(any(AssistantTools.class));
+        assertThat(answer.retrievalStatus()).isEqualTo("NO_MATCH");
+    }
+    @Test void personalRequestWithBudgetStillForcesTracking() {
+        tracked(); modelReply();
+        String question = "Gợi ý theo sở thích, dưới 1 triệu";
+        when(retrieval.retrieve(eq(question), eq(List.of(101L)), any())).thenReturn(
+                new AssistantRetrievalService.Retrieval("NO_MATCH", List.of()));
+        service.chat(new AssistantChatRequest(question, List.of(), 0L), USER);
+        verify(retrieval).retrieve(eq(question), eq(List.of(101L)), any());
+        verify(prompt, never()).tools(any(AssistantTools.class));
+    }
+    @Test void followUpKeepsBudgetAndSizeFromTrustedConversation() {
+        tracked(); modelReply();
+        var state = new AssistantConversation(List.of(
+                new AssistantConversation.Entry("1", "user", "Tìm giày dưới 1tr", List.of(), null, null),
+                new AssistantConversation.Entry("2", "user", "size 40", List.of(), null, null)), List.of(), null, null);
+        when(memory.load(USER, false)).thenReturn(new AssistantMemoryRepository.Snapshot(0, state));
+        when(retrieval.retrieve(anyString(), anyList(), any())).thenReturn(
+                new AssistantRetrievalService.Retrieval("NO_MATCH", List.of()));
+        service.chat(new AssistantChatRequest("màu đen", List.of(), 0L), USER);
+        verify(retrieval).retrieve(anyString(), eq(List.of(101L)), argThat(c ->
+                "40".equals(c.size()) && "den".equals(c.color()) && c.maxPrice().intValue() == 1000000));
+    }
     @Test void unavailableTrackingAlsoAsksWithoutInventingPreferences() {
         when(events.interests(eq(USER),any())).thenThrow(new DataAccessResourceFailureException("offline"));
         assertThat(ask().understandingStatus()).isEqualTo("UNAVAILABLE");
@@ -97,14 +129,10 @@ class AssistantPersonalizationTest {
     @Test void explicitNewNeedsAreNotReplacedByPastCategory() {
         tracked(); modelReply();
         String question="Lần này tìm giày đi học dưới 900k màu trắng size 40 phù hợp với tôi";
-        when(retrieval.retrieve(question)).thenReturn(new AssistantRetrievalService.Retrieval("NO_MATCH",List.of()));
-        doAnswer(call -> {
-            call.getArgument(0,AssistantTools.class).searchProducts(question,false);
-            return prompt;
-        }).when(prompt).tools(any(AssistantTools.class));
+        when(retrieval.retrieve(eq(question), eq(List.of(101L)), any())).thenReturn(new AssistantRetrievalService.Retrieval("NO_MATCH",List.of()));
         service.chat(new AssistantChatRequest(question,List.of(),0L),USER);
-        verify(retrieval).retrieve(question);
-        verify(retrieval,times(1)).retrieve(anyString());
+        verify(retrieval).retrieve(eq(question), eq(List.of(101L)), any());
+        verify(retrieval,times(1)).retrieve(anyString(), anyList(), any());
     }
     @Test void knownNeedsInTrustedUserHistoryRemainUsableWithoutTracking() {
         prior("user","Tôi cần giày đi học dưới 900k"); modelReply();
@@ -130,7 +158,7 @@ class AssistantPersonalizationTest {
     }
     @Test void failedPersonalRetrievalKeepsUnavailableStatusInsteadOfNoStock() {
         tracked(); modelReply();
-        when(retrieval.retrieve(anyString())).thenReturn(new AssistantRetrievalService.Retrieval("UNAVAILABLE",List.of()));
+        when(retrieval.retrieve(anyString(), anyList(), any())).thenReturn(new AssistantRetrievalService.Retrieval("UNAVAILABLE",List.of()));
         assertThat(ask().retrievalStatus()).isEqualTo("UNAVAILABLE");
         assertThat(context()).contains("UNAVAILABLE");
     }
@@ -138,6 +166,26 @@ class AssistantPersonalizationTest {
         when(memory.load(USER,false)).thenReturn(new AssistantMemoryRepository.Snapshot(2,AssistantConversation.empty()));
         assertThatThrownBy(this::ask).isInstanceOf(OrderConflictException.class);
         verifyNoInteractions(events,retrieval,client);
+        verify(memory,never()).save(anyLong(),anyLong(),any());
+    }
+    @Test void recommendationExplanationUsesHistoryWithoutTrackingOrTools() {
+        prior("assistant","Đã gợi ý Test Runner do khách cần giày đi học."); modelReply();
+        var answer=service.chat(new AssistantChatRequest("tại sao lại gợi ý như vậy",List.of(),0L),USER);
+        verifyNoInteractions(events,retrieval);
+        verify(prompt,never()).tools(any(AssistantTools.class));
+        assertThat(context()).contains("Đã gợi ý Test Runner");
+        assertThat(answer.products()).isEmpty();
+        assertThat(answer.retrievalStatus()).isEqualTo("NOT_SEARCHED");
+    }
+    @Test void providerTimeoutReturnsSafeGatewayTimeoutAndDoesNotSaveReply() {
+        modelReply();
+        when(response.content()).thenThrow(new org.springframework.web.client.ResourceAccessException(
+                "private endpoint",new java.net.http.HttpTimeoutException("timed out")));
+        assertThatThrownBy(() -> service.chat(new AssistantChatRequest("Chào bạn",List.of(),0L),USER))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, error -> {
+                    assertThat(error.getStatusCode().value()).isEqualTo(504);
+                    assertThat(error.getReason()).contains("phản hồi quá lâu").doesNotContain("private endpoint");
+                });
         verify(memory,never()).save(anyLong(),anyLong(),any());
     }
 }

@@ -25,7 +25,9 @@ public class AiConfig {
 
         requestFactory.setReadTimeout(Duration.ofSeconds(90));
 
-        return builder -> builder.requestFactory(requestFactory);
+        return builder -> {
+            builder.requestFactory(requestFactory);
+        };
     }
 
     @Bean

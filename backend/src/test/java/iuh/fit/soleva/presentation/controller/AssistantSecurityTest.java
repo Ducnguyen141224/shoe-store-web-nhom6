@@ -75,6 +75,18 @@ class AssistantSecurityTest {
                 .andExpect(status().isForbidden());
         verifyNoInteractions(retrieval, interactions);
     }
+    @Test void chatTimeoutIsReturnedAsGatewayTimeoutWithReadableMessage() throws Exception {
+        var account=new iuh.fit.soleva.core.entity.UserAccount();
+        account.setStatus("ACTIVE"); account.setSecurityVersion(0);
+        when(users.findById(7L)).thenReturn(java.util.Optional.of(account));
+        when(assistant.chat(any(),eq(7L))).thenThrow(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.GATEWAY_TIMEOUT,"Dịch vụ AI phản hồi quá lâu. Vui lòng thử lại sau."));
+        mvc.perform(post("/api/v1/assistant/chat")
+                .with(user(new AccountPrincipal(7L,"u","unused","CUSTOMER","ACTIVE",0))).with(csrf())
+                .contentType("application/json").content(CHAT))
+                .andExpect(status().isGatewayTimeout())
+                .andExpect(jsonPath("$.detail").value("Dịch vụ AI phản hồi quá lâu. Vui lòng thử lại sau."));
+    }
     @Test void guestsCannotWriteTracking() throws Exception {
         mvc.perform(post("/api/v1/interactions").with(csrf()).contentType("application/json")
                 .content("{\"id\":\"00000000-0000-0000-0000-000000000001\",\"type\":\"PRODUCT_VIEW\",\"productId\":1}"))

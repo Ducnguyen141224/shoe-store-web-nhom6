@@ -48,6 +48,7 @@ public class AssistantCatalogReader {
                 .collect(java.util.stream.Collectors.groupingBy(v -> v.getProduct().getId()));
         var current = new HashMap<Long, AssistantProduct>();
         products.findAllById(ids).stream().filter(this::visible)
+                .filter(constraints::matchesType)
                 .filter(p -> p.getPrice() != null && constraints.matchesProduct(p.getPrice(), p.getGender()))
                 .forEach(p -> {
                     var available = byProduct.getOrDefault(p.getId(), List.of()).stream()

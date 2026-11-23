@@ -2,9 +2,17 @@ package iuh.fit.soleva.core.dto;
 
 import java.util.List;
 
-public record AssistantChatResponse(String reply, List<AssistantProduct> products, String retrievalStatus,
-                                    AssistantCartProposal cartProposal, String understandingStatus,
-                                    AssistantOrderSelection orderSelection, String activeOrderSelectionId, long revision) {
+public record AssistantChatResponse(
+        String reply,
+        List<AssistantProduct> products,
+        String retrievalStatus,
+        AssistantCartProposal cartProposal,
+        String understandingStatus,
+        AssistantOrderSelection orderSelection,
+        String activeOrderSelectionId,
+        long revision
+) {
+
     public AssistantChatResponse(String reply, List<AssistantProduct> products, String retrievalStatus,
                                  AssistantCartProposal cartProposal, String understandingStatus) {
         this(reply, products, retrievalStatus, cartProposal, understandingStatus, null, null, 0);

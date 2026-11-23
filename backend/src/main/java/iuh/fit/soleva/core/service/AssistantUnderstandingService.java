@@ -14,10 +14,10 @@ public class AssistantUnderstandingService {
     public AssistantUnderstandingService(InteractionRepository interactions) { this.interactions = interactions; }
 
     public record Understanding(String status, List<Map<String, Object>> interests) {
-        public String searchHint() {
-            return interests.stream().limit(3).map(p -> String.valueOf(p.get("categoryName")))
-                    .distinct().collect(java.util.stream.Collectors.joining(", "));
+        public List<Long> productIds() {
+            return interests.stream().map(p -> ((Number) p.get("productId")).longValue()).distinct().toList();
         }
+
     }
 
     public Understanding understand(long userId) {
