@@ -4,6 +4,7 @@ import type { AssistantComparison } from "@/services/assistant";
 import { formatPrice } from "@/lib/format";
 
 const purposeLabels: Record<string, string> = {
+  "di hang ngay": "Đi hằng ngày",
   "di hoc": "Đi học", "di lam": "Đi làm", "di choi": "Đi chơi", "di bo": "Đi bộ",
   "chay bo": "Chạy bộ", "tap gym": "Tập gym", "tap luyen": "Tập luyện",
   "du lich": "Du lịch", "dao pho": "Dạo phố", "choi the thao": "Chơi thể thao",

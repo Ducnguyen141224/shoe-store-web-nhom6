@@ -33,6 +33,7 @@ public class AssistantService {
    private final AssistantUnderstandingService understanding;
    private final AssistantCatalogReader catalog;
    private final AssistantMemoryRepository memory;
+   private final AssistantComparisonReplyService comparisonReplies;
 
    public AssistantService(
            @Qualifier("assistantChatClient") ChatClient chatClient,
@@ -45,6 +46,7 @@ public class AssistantService {
        this.understanding = understanding;
        this.catalog = catalog;
        this.memory = memory;
+       this.comparisonReplies = new AssistantComparisonReplyService(chatClient, objectMapper);
    }
 
    public record ConversationView(long revision, List<AssistantConversation.Entry> messages,
@@ -181,10 +183,16 @@ public class AssistantService {
            messages.add(message);
        }
        messages.add(new UserMessage(request.message()));
-       var prompt = chatClient.prompt().messages(messages);
-       // The vague personal query was already searched with tracking. Do not let the model replace it with an unpersonalized search.
-       if (catalogAllowed && !personalSearch && tools.comparison()==null) prompt.tools(tools);
-       String reply = prompt.call().content();
+       String reply;
+       if (tools.comparison()!=null) {
+           reply = comparisonReplies.reply(tools.comparison(), comparisonContext);
+       } else {
+           var prompt = chatClient.prompt().messages(messages);
+           // The vague personal query was already searched with tracking. Do not let the model replace it with an unpersonalized search.
+           if (catalogAllowed && !personalSearch) prompt.tools(tools);
+           reply = prompt.call().content();
+           if (tools.comparison()!=null) reply = comparisonReplies.reply(tools.comparison(), comparisonContext);
+       }
        if(reply == null || reply.isBlank()){
            throw new IllegalStateException(
                    "Trợ lý chưa trả về câu trả lời."

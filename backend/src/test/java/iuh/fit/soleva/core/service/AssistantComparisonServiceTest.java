@@ -128,4 +128,28 @@ class AssistantComparisonServiceTest {
         assertThat(AssistantComparisonService.references("So sánh Mẫu 1, Mẫu 2 và Runner X", cards)).isEmpty();
         assertThat(AssistantComparisonService.references("So sánh đôi đầu tiên với đôi thứ năm", cards)).isEmpty();
     }
+
+    @Test void recognizesDailyUseWithoutAskingAgainAndKeepsMoreSpecificPurposes() {
+        for (String text : List.of("mình đi hằng ngày", "mang giày hàng ngày", "sử dụng thường ngày")) {
+            var needs = AssistantComparisonService.needs(List.of(text));
+            assertThat(needs.purpose()).as(text).isEqualTo("di hang ngay");
+            assertThat(AssistantComparisonService.followsUp(text)).isTrue();
+        }
+        assertThat(AssistantComparisonService.needs(List.of("đi học hằng ngày")).purpose()).isEqualTo("di hoc");
+        assertThat(AssistantComparisonService.needs(List.of("không đi hằng ngày")).purpose()).isNull();
+        when(catalog.comparisonProducts(List.of(1L, 2L))).thenReturn(List.of(
+                product(1, "790000", List.of()), product(2, "990000", List.of())));
+        var result = service.compare(List.of(1L, 2L), List.of(), List.of(
+                "ngân sách khoảng 1 triệu trở xuống, mình đi hằng ngày, màu trắng size 42", "So sánh tất cả những đôi này giúp mình."));
+        assertThat(result.needs().purpose()).isEqualTo("di hang ngay");
+        assertThat(result.needs().maxPrice()).isEqualByComparingTo("1000000");
+        assertThat(result.questions()).isEmpty();
+    }
+
+    @Test void priorityAnswersContinueTheComparisonButANewSearchCanFindOtherProducts() {
+        assertThat(AssistantComparisonService.followsUp("Mình ưu tiên gọn nhẹ")).isTrue();
+        assertThat(AssistantComparisonService.followsUp("Kiểu dáng tối giản")).isTrue();
+        assertThat(AssistantComparisonService.followsUp("Rẻ nhất nhé")).isTrue();
+        assertThat(AssistantComparisonService.followsUp("Tìm giày rẻ hơn")).isFalse();
+    }
 }

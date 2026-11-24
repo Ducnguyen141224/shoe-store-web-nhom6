@@ -13,6 +13,7 @@ public class AssistantComparisonService {
     private static final Pattern PURPOSE = Pattern.compile(
             "\\b(di hoc|di lam|di choi|di bo|chay bo|tap gym|tap luyen|du lich|dao pho|choi the thao"
                     + "|choi cau long|choi bong ro|choi tennis|da bong|leo nui|di tiec|du tiec|dam cuoi|dung lau|dung nhieu)\\b");
+    private static final Pattern DAILY_USE = Pattern.compile("\\b(?:hang|thuong) ngay\\b");
     private static final List<String> ORDINALS = List.of(
             "dau tien|thu nhat|so 1|thu 1", "thu hai|so 2|thu 2", "thu ba|so 3|thu 3",
             "thu tu|so 4|thu 4", "thu nam|so 5|thu 5", "thu sau|so 6|thu 6",
@@ -91,10 +92,17 @@ public class AssistantComparisonService {
             if (normalized.matches("(?s).*(mau nao cung duoc|khong yeu cau mau|khong can mau).*")) color = null;
             if (normalized.matches("(?s).*(khong yeu cau size|khong can size).*")) size = null;
             var matcher = PURPOSE.matcher(normalized);
+            boolean specificPurpose = false;
             while (matcher.find()) {
                 String prefix = normalized.substring(Math.max(0, matcher.start() - 12), matcher.start());
-                if (!prefix.matches("(?s).*\\b(khong|khong phai|chang)\\s*$")) purpose = matcher.group();
+                if (!prefix.matches("(?s).*\\b(khong|khong phai|chang)\\s*$")) {
+                    purpose = matcher.group();
+                    specificPurpose = true;
+                }
             }
+            if (!specificPurpose && DAILY_USE.matcher(normalized).find()
+                    && !normalized.matches("(?s).*\\bkhong (?:di |dung |mang |su dung )?(?:hang|thuong) ngay\\b.*"))
+                purpose = "di hang ngay";
             // Keep other explicitly stated uses as user text instead of inventing a known category.
             var customPurpose = Pattern.compile("(?:mục đích|nhu cầu|sử dụng để|dùng để|giày để|mua để|muc dich|nhu cau|dung de|giay de|mua de)\\s+([^,;.?!]+)",
                     Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(message);
@@ -132,9 +140,11 @@ public class AssistantComparisonService {
 
     public static boolean followsUp(String text) {
         String normalized = AssistantSearchConstraints.normalize(text);
+        if (normalized.matches("(?s).*\\b(tim|cho xem|liet ke)\\b.*")) return false;
         var stated = needs(List.of(text));
         return AssistantTurnPolicy.hasShoppingNeeds(text) || stated.purpose() != null || stated.maxPrice() != null || stated.unlimitedBudget()
-                || normalized.matches("(?s).*(ngan sach|trieu|\\d+\\s*(tr|k)\\b|phu hop|nen chon|doi nao|mau nao|chon giup|chon cho|chon mot).*" );
+                || normalized.matches("(?s).*(ngan sach|trieu|\\d+\\s*(tr|k)\\b|phu hop|nen chon|doi nao|mau nao|chon giup|chon cho|chon mot"
+                    + "|uu tien|tiet kiem|re nhat|re hon|gia thap|gon nhe|kieu dang|chat lieu).*" );
     }
 
     public static List<Long> references(String text, List<AssistantProduct> products) {
