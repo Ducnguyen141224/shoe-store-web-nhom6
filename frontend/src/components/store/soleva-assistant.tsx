@@ -9,9 +9,10 @@ import { loadAssistantConversation, resetAssistantConversation } from "@/service
 import { formatPrice } from "@/lib/format";
 import { AssistantCartAction } from "@/components/store/assistant-cart-action";
 import { AssistantOrderAction } from "@/components/store/assistant-order-action";
+import { AssistantComparisonTable } from "@/components/store/assistant-comparison";
 
 type MascotState = "idle" | "greeting" | "thinking" | "talking" | "happy";
-type Message = { id: string; role: "user" | "assistant"; content: string; products?: AssistantProduct[]; retrievalStatus?: AssistantChatResponse["retrievalStatus"]; cartProposal?: AssistantChatResponse["cartProposal"]; understandingStatus?: AssistantChatResponse["understandingStatus"]; orderSelection?: AssistantChatResponse["orderSelection"] };
+type Message = { id: string; role: "user" | "assistant"; content: string; products?: AssistantProduct[]; retrievalStatus?: AssistantChatResponse["retrievalStatus"]; cartProposal?: AssistantChatResponse["cartProposal"]; understandingStatus?: AssistantChatResponse["understandingStatus"]; orderSelection?: AssistantChatResponse["orderSelection"]; comparison?: AssistantChatResponse["comparison"] };
 type ChatRequest = {
   message: string;
   history: ReadonlyArray<Pick<Message, "role" | "content">>;
@@ -397,7 +398,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
         result = demoReply(text);
       }
       const response = typeof result === "string" ? result : result.reply;
-      const details = typeof result === "string" ? {} : { products: result.products, retrievalStatus: result.retrievalStatus, cartProposal: result.cartProposal, understandingStatus: result.understandingStatus, orderSelection: result.orderSelection };
+      const details = typeof result === "string" ? {} : { products: result.products, retrievalStatus: result.retrievalStatus, cartProposal: result.cartProposal, understandingStatus: result.understandingStatus, orderSelection: result.orderSelection, comparison: result.comparison };
       if (controller.signal.aborted) return;
       if (typeof result !== "string") {
         setRevision(result.revision);
@@ -502,7 +503,9 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                   ? <AssistantOrderAction selection={message.orderSelection} disabled={waiting || typing || historyLoading}
                       onRevision={setRevision} onBusyChange={setOrderBusy} />
                   : <p className="mt-2 text-xs text-black/60">Lựa chọn trước đây. Dùng thẻ đặt hàng mới nhất hoặc kiểm tra danh sách đơn hàng.</p>)}
-                {message.role === "assistant" && message.products && <>
+                {message.comparison && <AssistantComparisonTable comparison={message.comparison}
+                  onProductClick={productId => { trackInteraction("AI_RECOMMENDATION_CLICK", productId, user?.id); changeOpen(false); }} />}
+                {message.role === "assistant" && message.products && !message.comparison && <>
                   {message.retrievalStatus === "UNAVAILABLE" && <p className="mt-1 text-[11px] text-black/60">Chưa kết nối được dữ liệu sản phẩm.</p>}
                   {message.retrievalStatus === "DISABLED" && <p className="mt-1 text-[11px] text-black/60">Chưa bật tra cứu catalog.</p>}
                   {message.products.length > 0 && <ul className="mt-2 w-full space-y-2" aria-label="Sản phẩm tìm được từ catalog">
@@ -511,7 +514,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                         onClick={() => { trackInteraction("AI_RECOMMENDATION_CLICK", product.id, user?.id); changeOpen(false); }}
                         className={`block rounded-xl border border-black/15 p-3 text-[12px] hover:border-black ${focusClass}`}>
                         <strong className="block">{product.name}</strong>
-                        <span className="mt-1 block">{formatPrice(Number(product.price))}</span>
+                        <span className="mt-1 block">{product.price != null ? formatPrice(Number(product.price)) : "Chưa có giá"}</span>
                         <span className="mt-1 block text-black/60">{product.variants.slice(0, 4).map(v => `${v.color} · ${v.size}`).join(" / ")}</span>
                         <span className="mt-1 block underline underline-offset-2">Xem sản phẩm →</span>
                       </Link>

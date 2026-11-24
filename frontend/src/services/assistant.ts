@@ -13,8 +13,28 @@ export type AssistantChatRequest = {
 };
 
 export type AssistantProduct = {
-    id: number; name: string; slug: string; price: string | number;
+    id: number; name: string; slug: string; price: string | number | null;
     variants: { color: string; size: string; quantity: number }[];
+};
+
+export type AssistantComparison = {
+    products: (AssistantProduct & {
+        category: string;
+        material: string | null;
+        description: string | null;
+        gender: string;
+        limitations: string[];
+    })[];
+    needs: {
+        purpose: string | null;
+        maxPrice: string | number | null;
+        color: string | null;
+        size: string | null;
+        gender: string | null;
+        unlimitedBudget: boolean;
+    };
+    questions: string[];
+    notices: string[];
 };
 
 export type AssistantChatResponse = {
@@ -26,6 +46,7 @@ export type AssistantChatResponse = {
     orderSelection?: AssistantOrderSelection | null;
     activeOrderSelectionId?: string | null;
     revision: number;
+    comparison?: AssistantComparison | null;
 };
 
 export type AssistantOrderSelection = {
@@ -37,6 +58,7 @@ export type AssistantStoredMessage = AssistantMessage & {
     products?: AssistantProduct[];
     cartProposal?: AssistantChatResponse["cartProposal"];
     orderSelection?: AssistantOrderSelection | null;
+    comparison?: AssistantComparison | null;
 };
 export type AssistantConversation = {
     revision: number;

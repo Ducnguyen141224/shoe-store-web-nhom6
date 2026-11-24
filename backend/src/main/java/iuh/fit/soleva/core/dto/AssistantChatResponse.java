@@ -4,7 +4,13 @@ import java.util.List;
 
 public record AssistantChatResponse(String reply, List<AssistantProduct> products, String retrievalStatus,
                                     AssistantCartProposal cartProposal, String understandingStatus,
-                                    AssistantOrderSelection orderSelection, String activeOrderSelectionId, long revision) {
+                                    AssistantOrderSelection orderSelection, String activeOrderSelectionId, long revision,
+                                    AssistantComparison comparison) {
+    public AssistantChatResponse(String reply, List<AssistantProduct> products, String retrievalStatus,
+                                 AssistantCartProposal cartProposal, String understandingStatus,
+                                 AssistantOrderSelection orderSelection, String activeOrderSelectionId, long revision) {
+        this(reply, products, retrievalStatus, cartProposal, understandingStatus, orderSelection, activeOrderSelectionId, revision, null);
+    }
     public AssistantChatResponse(String reply, List<AssistantProduct> products, String retrievalStatus,
                                  AssistantCartProposal cartProposal, String understandingStatus) {
         this(reply, products, retrievalStatus, cartProposal, understandingStatus, null, null, 0);

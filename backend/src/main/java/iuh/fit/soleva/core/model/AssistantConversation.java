@@ -7,7 +7,12 @@ import java.util.*;
 public record AssistantConversation(List<Entry> messages, List<AssistantProduct> latestProducts,
                                     AssistantOrderSelection orderSelection, String pendingDraftId) {
     public record Entry(String id, String role, String content, List<AssistantProduct> products,
-                        AssistantCartProposal cartProposal, AssistantOrderSelection orderSelection) { }
+                        AssistantCartProposal cartProposal, AssistantOrderSelection orderSelection, AssistantComparison comparison) {
+        public Entry(String id, String role, String content, List<AssistantProduct> products,
+                     AssistantCartProposal cartProposal, AssistantOrderSelection orderSelection) {
+            this(id, role, content, products, cartProposal, orderSelection, null);
+        }
+    }
 
     public static AssistantConversation empty() {
         return new AssistantConversation(List.of(), List.of(), null, null);
@@ -19,7 +24,7 @@ public record AssistantConversation(List<Entry> messages, List<AssistantProduct>
         var entries = new ArrayList<>(messages);
         entries.add(new Entry(UUID.randomUUID().toString(), "user", question, List.of(), null, null));
         entries.add(new Entry(UUID.randomUUID().toString(), "assistant", answer.reply(), answer.products(),
-                answer.cartProposal(), answer.orderSelection()));
+                answer.cartProposal(), answer.orderSelection(), answer.comparison()));
         return new AssistantConversation(List.copyOf(entries.subList(Math.max(0, entries.size()-20), entries.size())),
                 List.copyOf(results), selection, draftId);
     }

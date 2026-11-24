@@ -1,6 +1,7 @@
 package iuh.fit.soleva.core.service;
 
 import iuh.fit.soleva.core.dto.AssistantProduct;
+import iuh.fit.soleva.core.dto.AssistantComparison;
 import iuh.fit.soleva.core.entity.Product;
 import iuh.fit.soleva.core.repository.ProductRepository;
 import iuh.fit.soleva.core.repository.VariantRepository;
@@ -61,6 +62,31 @@ public class AssistantCatalogReader {
 
     private boolean visible(Product product) {
         return product.getLifecycleStatus() == Product.LifecycleStatus.ACTIVE && product.getCategory().isActive();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> comparisonIds(String name) {
+        return products.findVisibleComparisonIds(name.trim(), Product.LifecycleStatus.ACTIVE);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssistantComparison.Product> comparisonProducts(List<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        var available = variants.findForAssistant(ids).stream()
+                .filter(v -> v.isActive() && v.isStockInitialized() && v.getStockQuantity() > 0
+                        && v.getColor().isActive() && v.getSize().isActive())
+                .collect(java.util.stream.Collectors.groupingBy(v -> v.getProduct().getId()));
+        var current = new HashMap<Long, AssistantComparison.Product>();
+        for (var product : products.findAllById(ids)) {
+            if (!visible(product)) continue;
+            var options = available.getOrDefault(product.getId(), List.of()).stream()
+                    .map(v -> new AssistantProduct.AvailableVariant(v.getColor().getName(),
+                            v.getSize().getLabel(), v.getStockQuantity())).toList();
+            current.put(product.getId(), new AssistantComparison.Product(product.getId(), product.getName(),
+                    product.getSlug(), product.getCategory().getName(), product.getMaterial(),
+                    product.getDescription(), gender(product), product.getPrice(), options, List.of()));
+        }
+        return ids.stream().map(current::get).filter(Objects::nonNull).toList();
     }
 
     @Transactional(readOnly = true)

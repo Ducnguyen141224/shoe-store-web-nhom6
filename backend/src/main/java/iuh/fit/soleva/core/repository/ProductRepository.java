@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.*;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.Optional;
+import java.util.List;
 
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
 
@@ -17,6 +18,14 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Optional<Product> findByCodeIgnoreCase(String code);
 
     Optional<Product> findBySlugIgnoreCase(String slug);
+
+    @Query("""
+        select p.id from Product p
+        where p.lifecycleStatus = :status
+          and p.category.active = true
+          and (lower(p.name) = lower(:name) or lower(p.code) = lower(:name) or lower(p.slug) = lower(:name))
+        """)
+    List<Long> findVisibleComparisonIds(String name, LifecycleStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")

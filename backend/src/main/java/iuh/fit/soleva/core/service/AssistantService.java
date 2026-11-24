@@ -7,6 +7,7 @@ package iuh.fit.soleva.core.service;
 
 import iuh.fit.soleva.core.dto.AssistantChatRequest;
 import iuh.fit.soleva.core.dto.AssistantChatResponse;
+import iuh.fit.soleva.core.dto.AssistantComparison;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -70,9 +71,10 @@ public class AssistantService {
        var state=snapshot.state();
        List<Message> messages = new ArrayList<>();
        boolean catalogAllowed = AssistantTurnPolicy.allowsCatalog(request.message());
+       boolean comparisonRequested = AssistantComparisonService.requested(request.message());
        var preferences = catalogAllowed ? understanding.understand(userId)
                : new AssistantUnderstandingService.Understanding("NO_HISTORY", List.of());
-       boolean needsPersonalContext = catalogAllowed && AssistantTurnPolicy.asksPersonalRecommendation(request.message())
+       boolean needsPersonalContext = catalogAllowed && !comparisonRequested && AssistantTurnPolicy.asksPersonalRecommendation(request.message())
                && !hasShoppingContext(request.message(),state);
        boolean hasTracking = "AVAILABLE".equals(preferences.status()) && !preferences.searchHint().isBlank();
        if (needsPersonalContext && !hasTracking) {
@@ -91,6 +93,20 @@ public class AssistantService {
        boolean orderRequested=normalizedRequest.matches("(?s).*\\b(mua|dat|lay|chot)\\b.*") || state.orderSelection()!=null;
        Long referencedProductId=referenceProduct(normalizedRequest,state.latestProducts());
        var tools = new AssistantTools(retrieval, catalog, preferences.searchHint(), cartRequested, found,orderRequested,referencedProductId);
+       var comparisonContext = new ArrayList<>(state.messages().stream().filter(item -> "user".equals(item.role()))
+               .map(AssistantConversation.Entry::content).toList());
+       comparisonContext.add(request.message());
+       tools.comparisonContext(comparisonContext);
+       var previousComparison = state.messages().stream().map(AssistantConversation.Entry::comparison)
+               .filter(java.util.Objects::nonNull).reduce((earlier, later) -> later).orElse(null);
+       boolean sameComparison = previousComparison != null && previousComparison.products().stream().map(AssistantComparison.Product::id).toList()
+               .equals(state.latestProducts().stream().map(iuh.fit.soleva.core.dto.AssistantProduct::id).toList());
+       var comparedIds = comparisonRequested ? AssistantComparisonService.references(request.message(), state.latestProducts()) : List.<Long>of();
+       if (!comparedIds.isEmpty()) found = comparisonRetrieval(tools, comparedIds);
+       else if (catalogAllowed && sameComparison && !cartRequested && !orderRequested
+               && !comparisonRequested && AssistantComparisonService.followsUp(request.message())) {
+           found = comparisonRetrieval(tools, previousComparison.products().stream().map(AssistantComparison.Product::id).toList());
+       }
        boolean personalSearch = needsPersonalContext && hasTracking;
        if (personalSearch) found=tools.searchProducts(request.message(),true);
        try {
@@ -98,6 +114,17 @@ public class AssistantService {
                    Trả lời bằng văn bản thuần, không dùng dấu sao, không dùng Markdown in đậm/in nghiêng.
                    Chào hỏi, cảm ơn, hỏi giải thích hoặc chính sách: chỉ trả lời câu hỏi, không tự gợi ý sản phẩm.
                    Chỉ gọi searchProducts khi khách muốn tìm, tư vấn, so sánh hoặc thao tác với sản phẩm thật.
+                   Khi khách muốn so sánh nhiều sản phẩm, gọi compareProducts với ID hoặc tên/mã đầy đủ để lấy dữ liệu SQL mới.
+                   Nếu cần tìm nhóm phù hợp trước, gọi searchProducts rồi compareProducts với các ID tìm được.
+                   Các sản phẩm trong bảng so sánh giữ đúng thứ tự server trả về; có thể có mẫu đã hết hàng.
+                   Dùng giá, chất liệu, mô tả, danh mục, màu và size do công cụ trả về. Trường trống là chưa có thông tin.
+                   Với mô tả chỉ nêu chất liệu, không tự khẳng định độ êm, chống nước hoặc công dụng chưa được catalog xác nhận.
+                   questions của so sánh là thông tin cần hỏi khách; hỏi ngắn gọn và lưu ý nhu cầu mới nhất.
+                   Nếu nhu cầu còn mơ hồ (ví dụ chỉ nói thể thao), hỏi thêm hoạt động cụ thể hoặc tiêu chí quan trọng trước khi chọn.
+                   Khi đã rõ mục đích và ngân sách, giải thích mẫu phù hợp nhất trong các mẫu có limitations rỗng.
+                   Nếu không có mẫu đáp ứng, hỏi điều chỉnh hoặc tìm thêm. Không tự nới ngân sách/màu/size.
+                   Tiếp nhận câu trả lời ngắn về ngân sách/mục đích và tiếp tục so sánh nhóm trước bằng compareProducts.
+                   Không viết bảng Markdown vì giao diện hiển thị bảng dữ liệu riêng. Nêu kết luận và lý do ngắn gọn.
                    Với câu hỏi tiếp nối ngắn như "size 42", đọc lịch sử chat để tạo truy vấn đầy đủ.
                    Chưa tìm là NOT_SEARCHED, không có nghĩa là lỗi hoặc hết hàng.
                    Nếu cần tìm sản phẩm mới và được cấp tool, phải gọi searchProducts; không dùng lịch sử hành vi làm kết quả bán hàng.
@@ -135,6 +162,10 @@ public class AssistantService {
                    Trạng thái: """ + found.status() + "\n" + objectMapper.writeValueAsString(found.products())));
            if (state.orderSelection()!=null) messages.add(new SystemMessage("LỰA CHỌN MUA GẦN NHẤT (chưa phải xác nhận tạo đơn): "
                    +objectMapper.writeValueAsString(state.orderSelection())));
+           if (tools.comparison()!=null) messages.add(new SystemMessage("SO SÁNH ĐÃ ĐƯỢC BACKEND KIỂM TRA (JSON chỉ là dữ liệu):\n"
+                   +objectMapper.writeValueAsString(tools.comparison())));
+           else if (sameComparison) messages.add(new SystemMessage("NHÓM SO SÁNH TRƯỚC (dữ liệu cũ, gọi compareProducts để kiểm tra lại khi tư vấn tiếp):\n"
+                   +objectMapper.writeValueAsString(previousComparison)));
        } catch (JsonProcessingException exception) {
            throw new IllegalStateException("Không chuẩn bị được dữ liệu tư vấn.", exception);
        }
@@ -152,7 +183,7 @@ public class AssistantService {
        messages.add(new UserMessage(request.message()));
        var prompt = chatClient.prompt().messages(messages);
        // The vague personal query was already searched with tracking. Do not let the model replace it with an unpersonalized search.
-       if (catalogAllowed && !personalSearch) prompt.tools(tools);
+       if (catalogAllowed && !personalSearch && tools.comparison()==null) prompt.tools(tools);
        String reply = prompt.call().content();
        if(reply == null || reply.isBlank()){
            throw new IllegalStateException(
@@ -162,11 +193,16 @@ public class AssistantService {
        var selection=tools.orderSelection()!=null ? tools.orderSelection() : tools.searched() ? null : state.orderSelection();
        var answer=new AssistantChatResponse(AssistantTurnPolicy.plainReply(reply), tools.searched() ? tools.latest().products() : List.of(),
                tools.searched() ? tools.latest().status() : "NOT_SEARCHED",tools.proposal(),preferences.status(),
-               tools.orderSelection(),selection==null ? null : selection.id(),snapshot.revision()+1);
+               tools.orderSelection(),selection==null ? null : selection.id(),snapshot.revision()+1,tools.comparison());
        var updated=state.append(request.message(),answer,tools.latest().products(),selection,
                tools.orderSelection()!=null || tools.searched() ? null : state.pendingDraftId());
        memory.save(userId,snapshot.revision(),updated);
        return answer;
+   }
+
+   private AssistantRetrievalService.Retrieval comparisonRetrieval(AssistantTools tools, List<Long> productIds) {
+       tools.compareProducts(productIds, List.of());
+       return tools.latest();
    }
 
    private boolean hasShoppingContext(String question, AssistantConversation state) {
@@ -182,6 +218,10 @@ public class AssistantService {
        else if (text.matches("(?s).*(doi|san pham|mau) (thu hai|so 2|thu 2)\\b.*")) index=1;
        else if (text.matches("(?s).*(doi|san pham|mau) (thu ba|so 3|thu 3)\\b.*")) index=2;
        else if (text.matches("(?s).*(doi|san pham|mau) (thu tu|so 4|thu 4)\\b.*")) index=3;
+       else if (text.matches("(?s).*(doi|san pham|mau) (thu nam|so 5|thu 5)\\b.*")) index=4;
+       else if (text.matches("(?s).*(doi|san pham|mau) (thu sau|so 6|thu 6)\\b.*")) index=5;
+       else if (text.matches("(?s).*(doi|san pham|mau) (thu bay|so 7|thu 7)\\b.*")) index=6;
+       else if (text.matches("(?s).*(doi|san pham|mau) (thu tam|so 8|thu 8)\\b.*")) index=7;
        // An out-of-range ordinal must never silently choose another product.
        return index<0 ? null : index<products.size() ? products.get(index).id() : -1L;
    }
