@@ -40,4 +40,14 @@ class AssistantRetrievalServiceTest {
         when(store.similaritySearch(any(SearchRequest.class))).thenThrow(new IllegalStateException("offline"));
         assertThat(new AssistantRetrievalService(stores, catalog,sync).retrieve("giày").status()).isEqualTo("UNAVAILABLE");
     }
+
+    @Test void visualQueryDoesNotOverrideExplicitCustomerConstraints() {
+        var store = mock(VectorStore.class);
+        when(stores.getIfAvailable()).thenReturn(store);
+        when(store.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(new Document("shoe", Map.of("productId", 1L))));
+        when(catalog.currentProducts(anyList(), any())).thenReturn(List.of());
+        var constraints = AssistantSearchConstraints.parse("size 42 dưới 1 triệu");
+        new AssistantRetrievalService(stores, catalog, sync).retrieve("Giày nữ size 35 dưới 10 nghìn", constraints);
+        verify(catalog).currentProducts(List.of(1L), constraints);
+    }
 }

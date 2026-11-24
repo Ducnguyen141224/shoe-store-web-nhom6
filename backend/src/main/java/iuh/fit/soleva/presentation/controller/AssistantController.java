@@ -8,6 +8,10 @@ package iuh.fit.soleva.presentation.controller;
 import iuh.fit.soleva.core.dto.AssistantChatRequest;
 import iuh.fit.soleva.core.dto.AssistantChatResponse;
 import iuh.fit.soleva.core.service.AssistantService;
+import iuh.fit.soleva.core.dto.AssistantImageSearchRequest;
+import iuh.fit.soleva.core.service.AssistantImageSearchService;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,10 +38,13 @@ import org.springframework.http.ResponseEntity;
 public class AssistantController {
     private final AssistantService assistantService;
     private final AssistantOrderService orders;
+    private final AssistantImageSearchService imageSearch;
 
-    public AssistantController(AssistantService assistantService, AssistantOrderService orders) {
+    public AssistantController(AssistantService assistantService, AssistantOrderService orders,
+                               AssistantImageSearchService imageSearch) {
         this.assistantService = assistantService;
         this.orders=orders;
+        this.imageSearch = imageSearch;
     }
 
     @PostMapping("/chat")
@@ -51,6 +58,12 @@ public class AssistantController {
     @GetMapping("/conversation")
     public AssistantService.ConversationView conversation(@AuthenticationPrincipal UserIdPrincipal user) {
         return assistantService.conversation(user.getUserId());
+    }
+
+    @PostMapping(value = "/search/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AssistantChatResponse searchImage(@Valid @ModelAttribute AssistantImageSearchRequest request,
+                                             @AuthenticationPrincipal UserIdPrincipal user) {
+        return imageSearch.search(request, user.getUserId());
     }
 
     @DeleteMapping("/conversation")

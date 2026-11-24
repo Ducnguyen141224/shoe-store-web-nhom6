@@ -28,8 +28,20 @@ public class CatalogImageStorage {
 
     public record Stored(String key, String contentType, long byteSize, int width, int height) {}
     public record Media(byte[] bytes, String contentType) {}
+    public record ValidatedImage(byte[] bytes, String contentType, int width, int height) {}
 
     public Stored store(MultipartFile file) {
+        var image = validate(file);
+        String ext = image.contentType().equals("image/jpeg") ? "jpg" : image.contentType().substring(6);
+        String key = UUID.randomUUID() + "." + ext;
+        try { Files.write(resolve(key), image.bytes(), StandardOpenOption.CREATE_NEW); }
+        catch (IOException ex) { throw new CatalogException(503, "STORAGE_UNAVAILABLE", "Không lưu được ảnh, hãy thử lại."); }
+        return new Stored(key, image.contentType(), image.bytes().length, image.width(), image.height());
+    }
+
+    /** Decode and validate without persisting an uploaded search image. */
+    public ValidatedImage validate(MultipartFile file) {
+        if (file == null) throw invalid("Vui lòng chọn ảnh để tìm kiếm.");
         String filename = file.getOriginalFilename();
         if (filename == null || filename.isBlank() || filename.length() > 200
                 || filename.contains("/") || filename.contains("\\") || filename.contains(":")
@@ -60,10 +72,7 @@ public class CatalogImageStorage {
                 if (reader.read(0) == null) throw invalid("Không giải mã được ảnh.");
             } finally { reader.dispose(); }
         } catch (IOException | IllegalArgumentException ex) { throw invalid("File ảnh bị hỏng hoặc không được hỗ trợ."); }
-        String key = UUID.randomUUID() + "." + ext;
-        try { Files.write(resolve(key), bytes, StandardOpenOption.CREATE_NEW); }
-        catch (IOException ex) { throw new CatalogException(503, "STORAGE_UNAVAILABLE", "Không lưu được ảnh, hãy thử lại."); }
-        return new Stored(key, type(ext), bytes.length, width, height);
+        return new ValidatedImage(bytes, type(ext), width, height);
     }
 
     public Media read(String key) {
