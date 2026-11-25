@@ -10,9 +10,10 @@ import { formatPrice } from "@/lib/format";
 import { AssistantCartAction } from "@/components/store/assistant-cart-action";
 import { AssistantOrderAction } from "@/components/store/assistant-order-action";
 import { AssistantComparisonTable } from "@/components/store/assistant-comparison";
+import { AssistantOutfitCard } from "@/components/store/assistant-outfit";
 
 type MascotState = "idle" | "greeting" | "thinking" | "talking" | "happy";
-type Message = { id: string; role: "user" | "assistant"; content: string; products?: AssistantProduct[]; retrievalStatus?: AssistantChatResponse["retrievalStatus"]; cartProposal?: AssistantChatResponse["cartProposal"]; understandingStatus?: AssistantChatResponse["understandingStatus"]; orderSelection?: AssistantChatResponse["orderSelection"]; comparison?: AssistantChatResponse["comparison"] };
+type Message = { id: string; role: "user" | "assistant"; content: string; products?: AssistantProduct[]; retrievalStatus?: AssistantChatResponse["retrievalStatus"]; cartProposal?: AssistantChatResponse["cartProposal"]; understandingStatus?: AssistantChatResponse["understandingStatus"]; orderSelection?: AssistantChatResponse["orderSelection"]; comparison?: AssistantChatResponse["comparison"]; outfit?: AssistantChatResponse["outfit"] };
 type ChatRequest = {
   message: string;
   history: ReadonlyArray<Pick<Message, "role" | "content">>;
@@ -398,7 +399,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
         result = demoReply(text);
       }
       const response = typeof result === "string" ? result : result.reply;
-      const details = typeof result === "string" ? {} : { products: result.products, retrievalStatus: result.retrievalStatus, cartProposal: result.cartProposal, understandingStatus: result.understandingStatus, orderSelection: result.orderSelection, comparison: result.comparison };
+      const details = typeof result === "string" ? {} : { products: result.products, retrievalStatus: result.retrievalStatus, cartProposal: result.cartProposal, understandingStatus: result.understandingStatus, orderSelection: result.orderSelection, comparison: result.comparison, outfit: result.outfit };
       if (controller.signal.aborted) return;
       if (typeof result !== "string") {
         setRevision(result.revision);
@@ -505,7 +506,9 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                   : <p className="mt-2 text-xs text-black/60">Lựa chọn trước đây. Dùng thẻ đặt hàng mới nhất hoặc kiểm tra danh sách đơn hàng.</p>)}
                 {message.comparison && <AssistantComparisonTable comparison={message.comparison}
                   onProductClick={productId => { trackInteraction("AI_RECOMMENDATION_CLICK", productId, user?.id); changeOpen(false); }} />}
-                {message.role === "assistant" && message.products && !message.comparison && <>
+                {message.outfit && <AssistantOutfitCard outfit={message.outfit}
+                  onProductClick={productId => { trackInteraction("AI_RECOMMENDATION_CLICK", productId, user?.id); changeOpen(false); }} />}
+                {message.role === "assistant" && message.products && !message.comparison && !message.outfit && <>
                   {message.retrievalStatus === "UNAVAILABLE" && <p className="mt-1 text-[11px] text-black/60">Chưa kết nối được dữ liệu sản phẩm.</p>}
                   {message.retrievalStatus === "DISABLED" && <p className="mt-1 text-[11px] text-black/60">Chưa bật tra cứu catalog.</p>}
                   {message.products.length > 0 && <ul className="mt-2 w-full space-y-2" aria-label="Sản phẩm tìm được từ catalog">
@@ -526,7 +529,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                 <span>Sole đang suy nghĩ</span><span className="flex gap-1" aria-hidden="true">{[0, 1, 2].map(n => <motion.span key={n} className="h-1 w-1 rounded-full bg-black"
                   animate={{ y: reduced ? 0 : [0, -3, 0] }} transition={{ duration: 0.8, repeat: Infinity, delay: n * 0.15 }} />)}</span>
               </div>}
-              {messages.length === 1 && <div className="flex flex-wrap gap-2">{["Sneaker đi học dưới 1 triệu", "Giày trắng đen size 40"].map(text => <button key={text} type="button" onClick={() => { setDraft(text); setDemoState(null); inputRef.current?.focus(); }}
+              {messages.length === 1 && <div className="flex flex-wrap gap-2">{["Sneaker đi học dưới 1 triệu", "Giày trắng đen size 40", "Phối giày với áo thun trắng và quần jean"].map(text => <button key={text} type="button" onClick={() => { setDraft(text); setDemoState(null); inputRef.current?.focus(); }}
                 className={`flex min-h-9 items-center gap-2 rounded-lg border border-black/15 px-2.5 py-1.5 text-left text-[11px] hover:border-black ${focusClass}`}>{text}<SmallIcon name="arrow" /></button>)}</div>}
             </div>
             <footer className="shrink-0 border-t border-black/10 bg-white p-3">

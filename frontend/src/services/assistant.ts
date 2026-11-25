@@ -47,6 +47,16 @@ export type AssistantChatResponse = {
     activeOrderSelectionId?: string | null;
     revision: number;
     comparison?: AssistantComparison | null;
+    outfit?: AssistantOutfit | null;
+};
+
+export type AssistantOutfit = {
+    profile: { description: string; garments: { name: string; color: string }[]; style: string };
+    needs: AssistantComparison["needs"];
+    suggestions: { product: AssistantComparison["products"][number]; color: string; size: string; reason: string; evidence: string[] }[];
+    questions: string[];
+    notices: string[];
+    retrievalStatus: string;
 };
 
 export type AssistantOrderSelection = {
@@ -59,6 +69,7 @@ export type AssistantStoredMessage = AssistantMessage & {
     cartProposal?: AssistantChatResponse["cartProposal"];
     orderSelection?: AssistantOrderSelection | null;
     comparison?: AssistantComparison | null;
+    outfit?: AssistantOutfit | null;
 };
 export type AssistantConversation = {
     revision: number;
@@ -82,6 +93,7 @@ export const loadAssistantConversation = (signal?: AbortSignal) =>
     apiRequest<AssistantConversation>("/assistant/conversation", { signal });
 export const resetAssistantConversation = () =>
     apiRequest<AssistantConversation>("/assistant/conversation", { method: "DELETE" });
+
 export const loadAssistantOrderDraft = async (signal?: AbortSignal): Promise<AssistantOrderDraft | null> => {
     // Accept the old backend's empty 200 as well as 204 and a JSON null response.
     const draft = await apiRequest<AssistantOrderDraft | null | undefined>("/assistant/orders/draft", { signal }, { allowEmptyResponse: true });

@@ -41,6 +41,11 @@ public class AssistantCatalogReader {
 
     @Transactional(readOnly = true)
     public List<AssistantProduct> currentProducts(List<Long> ids, AssistantSearchConstraints constraints) {
+        return currentProducts(ids, constraints, 4);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssistantProduct> currentProducts(List<Long> ids, AssistantSearchConstraints constraints, int limit) {
         if (ids.isEmpty()) return List.of();
         var byProduct = variants.findForAssistant(ids).stream()
                 .filter(v -> v.isActive() && v.isStockInitialized() && v.getStockQuantity() > 0
@@ -57,7 +62,7 @@ public class AssistantCatalogReader {
                     if (!available.isEmpty()) current.put(p.getId(), new AssistantProduct(p.getId(),
                             p.getName(), p.getSlug(), p.getPrice(), available));
                 });
-        return ids.stream().map(current::get).filter(Objects::nonNull).limit(4).toList();
+        return ids.stream().map(current::get).filter(Objects::nonNull).limit(Math.clamp(limit, 1, 8)).toList();
     }
 
     private boolean visible(Product product) {

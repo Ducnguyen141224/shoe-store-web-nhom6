@@ -1,0 +1,85 @@
+package iuh.fit.soleva.core.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import iuh.fit.soleva.core.dto.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class AssistantOutfitServiceTest {
+    private final ChatClient client = mock(ChatClient.class);
+    private final ChatClient.ChatClientRequestSpec prompt = mock(ChatClient.ChatClientRequestSpec.class);
+    private final ChatClient.CallResponseSpec response = mock(ChatClient.CallResponseSpec.class);
+    private final AssistantRetrievalService retrieval = mock(AssistantRetrievalService.class);
+    private final AssistantCatalogReader catalog = mock(AssistantCatalogReader.class);
+    private final AssistantOutfitService service = new AssistantOutfitService(client, new ObjectMapper(), retrieval, catalog);
+    static final String PROFILE = """
+            {"description":"Áo thun đỏ và quần jean xanh","garments":[{"name":"Áo thun","color":"đỏ"},{"name":"Quần jean","color":"xanh"}],"style":"casual"}
+            """;
+    static final String SELECTION = """
+            {"suggestions":[{"productId":1,"color":"Trắng","strategy":"NEUTRAL","outfitReference":"Áo thun đỏ",
+            "evidence":[{"field":"description","quote":"Giày đi phố tối giản"}]}]}
+            """;
+    private final AssistantComparison.Product product = new AssistantComparison.Product(1L, "Canvas", "canvas", "Sneaker", "Vải",
+            "Giày đi phố tối giản", "Unisex", new BigDecimal("790000"), List.of(new AssistantProduct.AvailableVariant("Trắng", "39", 3)), List.of());
+
+    @BeforeEach void setup() {
+        when(client.prompt()).thenReturn(prompt); when(prompt.system(anyString())).thenReturn(prompt);
+        when(prompt.messages(anyList())).thenReturn(prompt); when(prompt.call()).thenReturn(response);
+        when(retrieval.retrieveOutfit(anyString(), any())).thenReturn(new AssistantRetrievalService.Retrieval("MATCHED", List.of(product.card())));
+        when(catalog.comparisonProducts(List.of(1L))).thenReturn(List.of(product));
+    }
+
+    @Test void clothingColorsDoNotBecomeMandatoryShoeColorsAndRecommendationsUseRealVariants() {
+        when(response.content()).thenReturn(PROFILE, SELECTION);
+        var result = service.advise("Phối đồ áo màu đỏ quần jean xanh, đi học, dưới 1 triệu, size 39", List.of(), null);
+        assertThat(result.needs().color()).isNull();
+        assertThat(result.suggestions()).hasSize(1);
+        assertThat(result.suggestions().getFirst().color()).isEqualTo("Trắng");
+        assertThat(result.suggestions().getFirst().reason()).contains("phối màu trung tính", "Áo thun đỏ");
+        verify(retrieval).retrieveOutfit(anyString(), argThat(c -> c.color()==null && c.size().equals("39") && c.maxPrice().compareTo(new BigDecimal("1000000"))==0));
+    }
+
+    @Test void asksForMissingInformationBeforeSearchingOrInventingProducts() {
+        when(response.content()).thenReturn(PROFILE);
+        var result = service.advise("Phối đồ áo đỏ quần xanh", List.of(), null);
+        assertThat(result.questions()).hasSize(3);
+        assertThat(result.suggestions()).isEmpty();
+        verifyNoInteractions(retrieval);
+    }
+
+    @Test void rejectsUnknownIdsUnavailableColorsAndInventedCatalogClaims() {
+        when(response.content()).thenReturn(PROFILE, SELECTION.replace("\"Trắng\"", "\"Đỏ\""));
+        var wrongColor = service.advise("Phối đồ đi học dưới 1 triệu size 39", List.of(), null);
+        assertThat(wrongColor.suggestions()).isEmpty();
+        when(response.content()).thenReturn(PROFILE, SELECTION.replace("\"productId\":1", "\"productId\":999"));
+        assertThat(service.advise("Phối đồ đi học dưới 1 triệu size 39", List.of(), null).suggestions()).isEmpty();
+        when(response.content()).thenReturn(PROFILE, SELECTION.replace("Giày đi phố tối giản", "Chống nước tuyệt đối"));
+        assertThat(service.advise("Phối đồ đi học dưới 1 triệu size 39", List.of(), null).suggestions()).isEmpty();
+    }
+
+    @Test void budgetFollowUpsReuseTheOutfitAndRecheckPrices() {
+        var old = new AssistantOutfit(new AssistantOutfit.Profile("Áo thun đỏ và quần jean xanh", List.of(new AssistantOutfit.Garment("Áo", "đỏ")), "casual"),
+                AssistantComparisonService.needs(List.of("Đi học, dưới 1 triệu, size 39")), List.of(), List.of(), List.of(), "MATCHED");
+        var result = service.advise("Ngân sách tối đa 100 nghìn", List.of("Đi học, dưới 1 triệu, size 39"), old);
+        assertThat(result.profile()).isSameAs(old.profile());
+        assertThat(result.needs().maxPrice()).isEqualByComparingTo("100000");
+        assertThat(result.suggestions()).isEmpty();
+        verifyNoInteractions(client);
+    }
+
+    @Test void explicitShoeColorsAreAppliedAndUnreadableModelOutputIsNotStoredAsAnOutfit() {
+        when(response.content()).thenReturn(PROFILE, SELECTION);
+        var result = service.advise("Phối đồ áo đỏ quần xanh, giày trắng, đi học, dưới 1 triệu, size 39", List.of(), null);
+        assertThat(result.needs().color()).isEqualTo("trang");
+        when(response.content()).thenReturn("Không thể phân tích ảnh");
+        assertThatThrownBy(() -> service.advise("Phối đồ", List.of(), null)).isInstanceOf(CatalogException.class);
+    }
+}

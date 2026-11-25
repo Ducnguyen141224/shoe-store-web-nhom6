@@ -5,7 +5,12 @@ import java.util.List;
 public record AssistantChatResponse(String reply, List<AssistantProduct> products, String retrievalStatus,
                                     AssistantCartProposal cartProposal, String understandingStatus,
                                     AssistantOrderSelection orderSelection, String activeOrderSelectionId, long revision,
-                                    AssistantComparison comparison) {
+                                    AssistantComparison comparison, AssistantOutfit outfit) {
+    public AssistantChatResponse(String reply, List<AssistantProduct> products, String retrievalStatus,
+                                 AssistantCartProposal cartProposal, String understandingStatus,
+                                 AssistantOrderSelection orderSelection, String activeOrderSelectionId, long revision, AssistantComparison comparison) {
+        this(reply, products, retrievalStatus, cartProposal, understandingStatus, orderSelection, activeOrderSelectionId, revision, comparison, null);
+    }
     public AssistantChatResponse(String reply, List<AssistantProduct> products, String retrievalStatus,
                                  AssistantCartProposal cartProposal, String understandingStatus,
                                  AssistantOrderSelection orderSelection, String activeOrderSelectionId, long revision) {
