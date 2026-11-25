@@ -16,6 +16,12 @@ final class AssistantOutfitExplanation {
 
     static Explanation create(AssistantComparison.Product product, String footwear, String color,
                               String strategy, String reference, JsonNode proposedEvidence) {
+        return create(product, footwear, color, strategy, reference, proposedEvidence, null);
+    }
+
+    static Explanation create(AssistantComparison.Product product, String footwear, String color,
+                              String strategy, String reference, JsonNode proposedEvidence,
+                              iuh.fit.soleva.core.dto.AssistantOutfit.StylingPreference preference) {
         var verified = new ArrayList<Fact>();
         if (proposedEvidence.isArray()) for (var item : proposedEvidence) {
             String field = item.path("field").asText("");
@@ -36,6 +42,14 @@ final class AssistantOutfitExplanation {
 
         String styling = styling(footwear, color, strategy, reference);
         if (styling == null) return null;
+        if (preference != null && preference != iuh.fit.soleva.core.dto.AssistantOutfit.StylingPreference.ANY) {
+            var match = AssistantOutfitStyling.match(product, preference);
+            if (match == null) return null;
+            String styleReason = "Với hướng phối " + AssistantOutfitStyling.label(preference) + ", catalog nêu chi tiết “"
+                    + match.trait() + "” ở " + product.name() + "; đây là một gợi ý theo hướng "
+                    + (preference == iuh.fit.soleva.core.dto.AssistantOutfit.StylingPreference.ELEGANT ? "gọn gàng cho bộ đồ này." : "năng động cho bộ đồ này.");
+            return new Explanation(styling + " " + styleReason, List.of(match.sentence()));
+        }
         Fact detail = verified.stream().filter(f -> !f.field.equals("category")).findFirst().orElse(null);
         // A category-only model answer can still use an individual product's trusted public description.
         if (detail == null) detail = firstFact("description", product.description());

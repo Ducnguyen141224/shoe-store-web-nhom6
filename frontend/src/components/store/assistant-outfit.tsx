@@ -48,7 +48,8 @@ export function AssistantOutfitCard({ outfit, onProductClick }: { outfit: Assist
   return <section aria-label="Gợi ý giày, dép phối outfit" className="mt-2 w-full min-w-0 rounded-xl border border-black/20 p-3 text-xs leading-relaxed">
     <p className="font-semibold">Phối giày, dép cùng outfit</p>
     {outfit.profile.description && <p className="mt-1 text-black/70">{outfit.profile.description}</p>}
-    {outfit.profile.style && <p className="mt-1 text-black/65">Phong cách: {outfit.profile.style}</p>}
+    {outfit.profile.style && <p className="mt-1 text-black/65">Phong cách bộ đồ: {outfit.profile.style}</p>}
+    {outfit.stylingPreference && <p className="mt-1 text-black/65">Hướng phối bạn chọn: {{ ELEGANT: "Gọn gàng, thanh lịch", SPORTY: "Năng động, thể thao", ANY: "Không giới hạn phong cách" }[outfit.stylingPreference]}</p>}
     {assistantBudgetLabel(outfit.needs) && <p className="mt-1 text-black/65">Ngân sách: {assistantBudgetLabel(outfit.needs)}</p>}
     {outfit.suggestions.length > 0 && <ul className="mt-3 space-y-3">{outfit.suggestions.map(item => <li key={item.product.id} className="rounded-lg border border-black/15 p-3">
       <Link to={`/san-pham/${encodeURIComponent(item.product.slug)}`} onClick={() => onProductClick(item.product.id)}

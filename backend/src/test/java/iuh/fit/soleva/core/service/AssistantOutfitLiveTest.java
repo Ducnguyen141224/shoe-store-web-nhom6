@@ -87,7 +87,7 @@ class AssistantOutfitLiveTest {
         when(retrieval.retrieveOutfit(anyString(), any())).thenReturn(new AssistantRetrievalService.Retrieval("MATCHED", products.stream().map(AssistantComparison.Product::card).toList()));
         when(catalog.comparisonProducts(anyList())).thenReturn(products);
         var service = new AssistantOutfitService(client(), new ObjectMapper(), retrieval, catalog, images);
-        var text = service.advise("Phối đồ áo thun trắng quần jean xanh, đi học, ngân sách dưới 1 triệu, size 39", null, 7, List.of(), null);
+        var text = service.advise("Phối đồ áo thun trắng quần jean xanh, đi học, ngân sách dưới 1 triệu, size 39, phong cách nào cũng được", null, 7, List.of(), null);
         assertThat(text.questions()).isEmpty();
         assertThat(text.needs().color()).isNull();
         assertThat(text.suggestions()).isNotEmpty().allSatisfy(s -> assertThat(s.product().price()).isLessThanOrEqualTo(new BigDecimal("1000000")));
@@ -95,26 +95,32 @@ class AssistantOutfitLiveTest {
         String message = "Gợi ý phối giày theo ảnh này, mình đi học, ngân sách tối đa 1 triệu, size 39";
         var photo = service.advise(message, uploaded.key(), 7, List.of(), null);
         assertThat(photo.profile().description()).containsIgnoringCase("đỏ").containsIgnoringCase("xanh");
-        assertThat(photo.suggestions()).isNotEmpty();
-        for (var suggestion : photo.suggestions()) {
-            assertThat(suggestion.reason()).contains(suggestion.product().name());
-            assertThat(suggestion.reason()).containsAnyOf("Catalog mô tả", "Chất liệu");
-            assertThat(suggestion.evidence()).anySatisfy(fact -> {
-                assertThat(suggestion.reason()).contains(fact);
-                assertThat(suggestion.product().description() + " " + suggestion.product().material()).contains(fact);
-            });
-        }
-        var raised = service.advise("mình đổi ngân sách từ 1 triệu 5 trở lên", null, 7, List.of(message), photo);
+        assertThat(photo.suggestions()).isEmpty();
+        assertThat(photo.questions()).anyMatch(q -> q.contains("thanh lịch hay"));
+        var elegant = service.advise("Mình thích thanh lịch", null, 7, List.of(message), photo);
+        assertThat(elegant.profile()).isSameAs(photo.profile());
+        assertThat(elegant.stylingPreference()).isEqualTo(AssistantOutfit.StylingPreference.ELEGANT);
+        assertThat(elegant.suggestions()).isNotEmpty().allSatisfy(s -> {
+            assertThat(s.product().id()).isIn(1L, 2L);
+            assertThat(s.reason()).contains("thanh lịch", s.product().name());
+            assertThat(s.evidence()).anySatisfy(fact -> assertThat(s.product().description()).contains(fact));
+        });
+        var flexible = service.advise("phong cách nào cũng được", null, 7, List.of(message, "thanh lịch"), elegant);
+        var raised = service.advise("mình đổi ngân sách từ 1 triệu 5 trở lên", null, 7, List.of(message), flexible);
         assertThat(raised.profile()).isSameAs(photo.profile());
         assertThat(raised.needs().minPrice()).isEqualByComparingTo("1500000");
         assertThat(raised.needs().maxPrice()).isNull();
         assertThat(raised.suggestions()).isNotEmpty().allSatisfy(s -> assertThat(s.product().id()).isEqualTo(3L));
+        var sporty = service.advise("Mình chọn thể thao", null, 7, List.of(message, "từ 1tr5 trở lên"), raised);
+        assertThat(sporty.profile()).isSameAs(photo.profile());
+        assertThat(sporty.stylingPreference()).isEqualTo(AssistantOutfit.StylingPreference.SPORTY);
+        assertThat(sporty.suggestions()).isNotEmpty().allSatisfy(s -> assertThat(s.reason()).contains("thể thao", "kiểu dáng thể thao"));
         var range = service.advise("Mình đổi ngân sách từ 800k đến 1 triệu", null, 7, List.of(message, "từ 1tr5 trở lên"), raised);
         assertThat(range.suggestions()).isNotEmpty().allSatisfy(s -> assertThat(s.product().id()).isEqualTo(2L));
         var reduced = service.advise("Ngân sách tối đa 100 nghìn", null, 7, List.of(message), photo);
         assertThat(reduced.suggestions()).isEmpty();
         assertThat(reduced.needs().maxPrice()).isEqualByComparingTo("100000");
-        new ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(Path.of("target/outfit-live-results.json").toFile(), List.of(text, photo, raised, range, reduced));
+        new ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(Path.of("target/outfit-live-results.json").toFile(), List.of(text, photo, elegant, flexible, raised, sporty, range, reduced));
     }
 
     private AssistantComparison.Product shoe(long id, String name, String price, String color) {

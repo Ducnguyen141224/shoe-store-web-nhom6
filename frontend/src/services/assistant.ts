@@ -53,6 +53,7 @@ export type AssistantChatResponse = {
 };
 
 export type AssistantOutfit = {
+    stylingPreference?: "ELEGANT" | "SPORTY" | "ANY" | null;
     profile: { description: string; garments: { name: string; color: string }[]; style: string };
     needs: AssistantComparison["needs"];
     suggestions: { product: AssistantComparison["products"][number]; color: string; size: string; reason: string; evidence: string[] }[];
