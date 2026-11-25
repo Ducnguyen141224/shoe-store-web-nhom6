@@ -68,6 +68,18 @@ public class AssistantRetrievalService {
         }
     }
 
+    public Retrieval retrieveOutfit(String query, AssistantSearchConstraints constraints) {
+        var store = stores.getIfAvailable();
+        if (store == null) return new Retrieval("DISABLED", List.of());
+        try {
+            var products = catalog.currentProducts(vectorIds(store, query), constraints, 8);
+            return new Retrieval(products.isEmpty() ? "NO_MATCH" : "MATCHED", products);
+        } catch (RuntimeException exception) {
+            log.warn("Outfit retrieval unavailable ({})", exception.getClass().getSimpleName());
+            return new Retrieval("UNAVAILABLE", List.of());
+        }
+    }
+
     private List<Long> vectorIds(VectorStore store, String query) {
         var matches = store.similaritySearch(SearchRequest.builder().query(query).topK(30)
                 .similarityThreshold(0.35).build());

@@ -9,6 +9,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import java.io.*;
 import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @Component
@@ -16,6 +17,8 @@ public class CatalogImageStorage {
     public static final int MAX_BYTES = 8 * 1024 * 1024;
     private static final long MAX_PIXELS = 25_000_000;
     private static final String KEY = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)";
+    private static final String CATALOG_PATH = "theo-danh-muc/[a-z0-9]+(?:-[a-z0-9]+)*/(?:[A-Z0-9]+|[a-z0-9]+(?:-[a-z0-9]+)*)_[a-z0-9]+(?:-[a-z0-9]+)*\\.(png|jpg|webp)";
+    private static final String IMAGE_INDEX = ".catalog-200-images.properties";
     private final Path root;
 
     public CatalogImageStorage(@Value("${app.catalog.storage-root:./uploads/catalog}") String location) {
@@ -34,7 +37,12 @@ public class CatalogImageStorage {
         var image = validate(file);
         String ext = image.contentType().equals("image/jpeg") ? "jpg" : image.contentType().substring(6);
         String key = UUID.randomUUID() + "." + ext;
-        try { Files.write(resolve(key), image.bytes(), StandardOpenOption.CREATE_NEW); }
+        try {
+            Path path = uploadPath(key);
+            Files.createDirectories(path.getParent());
+            safePath(root.relativize(path).toString());
+            Files.write(path, image.bytes(), StandardOpenOption.CREATE_NEW);
+        }
         catch (IOException ex) { throw new CatalogException(503, "STORAGE_UNAVAILABLE", "Không lưu được ảnh, hãy thử lại."); }
         return new Stored(key, image.contentType(), image.bytes().length, image.width(), image.height());
     }
@@ -121,13 +129,47 @@ public class CatalogImageStorage {
 
     // Chỉ gọi cho UUID vừa tạo trong transaction bị rollback; ảnh đã commit luôn được giữ cho snapshot đơn.
     public void discardNewUpload(String key) {
-        try { Files.deleteIfExists(resolve(key)); } catch (IOException ignored) { /* orphan có thể dọn ngoại tuyến */ }
+        if (key == null || !key.matches(KEY)) throw missing();
+        try { Files.deleteIfExists(uploadPath(key)); } catch (IOException ignored) { /* orphan có thể dọn ngoại tuyến */ }
     }
 
     private Path resolve(String key) {
         if (key == null || !key.matches(KEY)) throw missing();
-        Path path = root.resolve(key).normalize();
-        if (!path.getParent().equals(root)) throw missing();
+        Path index = safePath(IMAGE_INDEX);
+        if (Files.exists(index, LinkOption.NOFOLLOW_LINKS)) {
+            Properties aliases = new Properties();
+            try (Reader reader = Files.newBufferedReader(index, StandardCharsets.UTF_8)) {
+                aliases.load(reader);
+            } catch (IOException | IllegalArgumentException ex) { throw missing(); }
+            String relative = aliases.getProperty(key);
+            if (relative != null) {
+                if (!relative.matches(CATALOG_PATH)
+                        || !relative.endsWith(key.substring(key.lastIndexOf('.')))) throw missing();
+                return safePath(relative);
+            }
+        }
+        Path uploaded = uploadPath(key);
+        if (Files.exists(uploaded, LinkOption.NOFOLLOW_LINKS)) return uploaded;
+        // Compatibility for older uploads until they are migrated.
+        return safePath(key);
+    }
+
+    private Path uploadPath(String key) {
+        return safePath("theo-danh-muc/tai-len/" + key);
+    }
+
+    private Path safePath(String relative) {
+        Path path = root.resolve(relative).normalize();
+        if (!path.startsWith(root) || path.equals(root)) throw missing();
+        Path current = root;
+        for (Path part : root.relativize(path)) {
+            current = current.resolve(part);
+            if (Files.isSymbolicLink(current)) throw missing();
+            try {
+                if (Files.exists(current, LinkOption.NOFOLLOW_LINKS)
+                        && !current.toRealPath().startsWith(root)) throw missing();
+            } catch (IOException ex) { throw missing(); }
+        }
         return path;
     }
 

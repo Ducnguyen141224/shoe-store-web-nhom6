@@ -11,6 +11,7 @@ export type AssistantChatRequest = {
     signal: AbortSignal;
     revision?: number;
     image?: File;
+    outfitImageId?: string;
 };
 
 export const ASSISTANT_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
@@ -29,8 +30,29 @@ export function validateAssistantImage(file: File): string | null {
 }
 
 export type AssistantProduct = {
-    id: number; name: string; slug: string; price: string | number;
+    id: number; name: string; slug: string; price: string | number | null;
     variants: { color: string; size: string; quantity: number }[];
+};
+
+export type AssistantComparison = {
+    products: (AssistantProduct & {
+        category: string;
+        material: string | null;
+        description: string | null;
+        gender: string;
+        limitations: string[];
+    })[];
+    needs: {
+        purpose: string | null;
+        minPrice?: string | number | null;
+        maxPrice: string | number | null;
+        color: string | null;
+        size: string | null;
+        gender: string | null;
+        unlimitedBudget: boolean;
+    };
+    questions: string[];
+    notices: string[];
 };
 
 export type AssistantChatResponse = {
@@ -42,6 +64,18 @@ export type AssistantChatResponse = {
     orderSelection?: AssistantOrderSelection | null;
     activeOrderSelectionId?: string | null;
     revision: number;
+    comparison?: AssistantComparison | null;
+    outfit?: AssistantOutfit | null;
+};
+
+export type AssistantOutfit = {
+    stylingPreference?: "ELEGANT" | "SPORTY" | "ANY" | null;
+    profile: { description: string; garments: { name: string; color: string }[]; style: string };
+    needs: AssistantComparison["needs"];
+    suggestions: { product: AssistantComparison["products"][number]; color: string; size: string; reason: string; evidence: string[] }[];
+    questions: string[];
+    notices: string[];
+    retrievalStatus: string;
 };
 
 export type AssistantOrderSelection = {
@@ -53,6 +87,9 @@ export type AssistantStoredMessage = AssistantMessage & {
     products?: AssistantProduct[];
     cartProposal?: AssistantChatResponse["cartProposal"];
     orderSelection?: AssistantOrderSelection | null;
+    comparison?: AssistantComparison | null;
+    outfit?: AssistantOutfit | null;
+    outfitImageId?: string | null;
 };
 export type AssistantConversation = {
     revision: number;
@@ -76,6 +113,11 @@ export const loadAssistantConversation = (signal?: AbortSignal) =>
     apiRequest<AssistantConversation>("/assistant/conversation", { signal });
 export const resetAssistantConversation = () =>
     apiRequest<AssistantConversation>("/assistant/conversation", { method: "DELETE" });
+
+export const uploadAssistantOutfitImage = (file: File, signal?: AbortSignal) => {
+    const body = new FormData(); body.append("file", file);
+    return apiRequest<{ key: string; contentType: string; width: number; height: number }>("/assistant/outfit-images", { method: "POST", body, signal });
+};
 export const loadAssistantOrderDraft = async (signal?: AbortSignal): Promise<AssistantOrderDraft | null> => {
     // Accept the old backend's empty 200 as well as 204 and a JSON null response.
     const draft = await apiRequest<AssistantOrderDraft | null | undefined>("/assistant/orders/draft", { signal }, { allowEmptyResponse: true });
@@ -101,7 +143,7 @@ export async function sendAssistantMessage(
         if (request.revision !== undefined) form.append("revision", String(request.revision));
         body = form;
     } else {
-        body = JSON.stringify({ message: request.message, revision: request.revision });
+        body = JSON.stringify({ message: request.message, revision: request.revision, outfitImageId: request.outfitImageId });
     }
     const response = await apiRequest<AssistantChatResponse>(
         request.image ? "/assistant/search/image" : "/assistant/chat",

@@ -1,5 +1,6 @@
 import { Check, Heart, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/components/store/cart-context";
@@ -7,6 +8,9 @@ import { ProductMedia } from "@/components/store/product-media";
 import { formatPrice } from "@/lib/format";
 import { useWishlist } from "@/services/wishlist";
 import type { Product } from "@/types/product";
+import { productDetailForColor } from "@/services/catalog";
+import { apiAsset } from "@/services/http";
+import { imagesForColor, initialColorName } from "@/lib/product-images";
 
 const badgeLabels = { new: "Mới", bestseller: "Bán chạy", sale: "Giảm giá", standard: "" };
 
@@ -16,7 +20,15 @@ export function ProductCard({ product }: { product: Product }) {
   const [message, setMessage] = useState("");
   const [likePopping, setLikePopping] = useState(false);
   const [addedSize, setAddedSize] = useState<number | null>(null);
-  const [selectedColorIndex, setSelectedColorIndex] = useState(0);
+  const [chosenColor, setChosenColor] = useState<string | null>(null);
+  const selectedColor = chosenColor && product.colors.some(color => color.name === chosenColor) ? chosenColor : initialColorName(product);
+  const selectedColorIndex = product.colors.findIndex(color => color.name === selectedColor);
+  const colorId = product.variants?.find(variant => variant.color.name === selectedColor)?.color.id;
+  const colorImages = useQuery({ queryKey: ["catalog", "gallery", product.id, colorId],
+    enabled: !!product.api && colorId != null && colorId !== product.selectedColorId,
+    queryFn: () => productDetailForColor(product.id, colorId!), staleTime: 30000 });
+  const gallery = colorId === product.selectedColorId ? product.gallery : colorImages.data?.gallery;
+  const selectedImage = imagesForColor(gallery, colorId)[0];
   const [tilt, setTilt] = useState({ x: 0, y: 0, glareX: 50, glareY: 50, isHovered: false });
   const addedTimer = useRef<number | null>(null);
   const { addItem, pending, loading } = useCart();
@@ -110,12 +122,12 @@ export function ProductCard({ product }: { product: Product }) {
             className="w-full h-full flex items-center justify-center product-image-link"
             aria-label={`Xem chi tiết ${product.name}`}
           >
-            <ProductMedia
-              index={product.imageIndex}
-              src={product.imageUrl}
-              alt={`${product.name}, ảnh sản phẩm`}
+            {(!product.api || selectedImage) ? <ProductMedia
+              index={selectedImage?.spriteIndex ?? product.imageIndex}
+              src={selectedImage ? apiAsset(selectedImage.url) : product.imageUrl}
+              alt={`${product.name}, màu ${selectedColor || "chưa chọn"}`}
               className="group-hover:scale-108 group-hover:-rotate-1"
-            />
+            /> : <p role="status" className="px-3 text-center text-xs text-black/60">{colorImages.isFetching ? "Đang tải ảnh màu…" : `Chưa có ảnh cho màu ${selectedColor || "đã chọn"}.`}</p>}
           </Link>
 
           {/* Glare Glass Reflection on 3D Tilt */}
@@ -168,8 +180,9 @@ export function ProductCard({ product }: { product: Product }) {
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                setSelectedColorIndex(idx);
+                setChosenColor(color.name);
               }}
+              aria-label={`Chọn màu ${color.name}`} aria-pressed={selectedColorIndex === idx}
               className={`w-3.5 h-3.5 rounded-full transition-transform hover:scale-125 border ${
                 selectedColorIndex === idx ? "ring-2 ring-blue-600 ring-offset-2 scale-110" : "border-gray-300"
               }`}

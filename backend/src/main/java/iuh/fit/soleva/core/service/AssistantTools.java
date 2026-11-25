@@ -3,6 +3,7 @@ package iuh.fit.soleva.core.service;
 import iuh.fit.soleva.core.dto.AssistantCartProposal;
 import iuh.fit.soleva.core.dto.AssistantOrderSelection;
 import iuh.fit.soleva.core.dto.AssistantProduct;
+import iuh.fit.soleva.core.dto.AssistantComparison;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import java.util.Map;
@@ -24,6 +25,8 @@ public class AssistantTools {
     private AssistantOrderSelection orderSelection;
     private final boolean orderRequested;
     private final Long referencedProductId;
+    private List<String> comparisonContext = List.of();
+    private AssistantComparison comparison;
 
     public AssistantTools(AssistantRetrievalService retrieval, AssistantCatalogReader catalog,
                           List<Long> trackedIds, boolean cartRequested, AssistantRetrievalService.Retrieval initial) {
@@ -45,6 +48,7 @@ public class AssistantTools {
     @Tool(description = "Tìm sản phẩm thật theo nhu cầu khách, có thể dùng sở thích từ lịch sử khi khách yêu cầu gợi ý cá nhân. Không thay đổi giỏ hàng.")
     public AssistantRetrievalService.Retrieval searchProducts(
             @ToolParam(description = "Nhu cầu tìm kiếm bằng tiếng Việt, gồm giá, màu, size nếu khách đã nêu") String query) {
+        if (comparison != null) return latest;
         searchCount++;
         if (searchCount > MAX_SEARCHES_PER_TURN) {
             return latest;
@@ -112,6 +116,26 @@ public class AssistantTools {
         }
     }
 
+    public void comparisonContext(List<String> messages) { comparisonContext = List.copyOf(messages); }
+
+    @Tool(description = "So sánh từ 2 đến 8 sản phẩm theo giá, chất liệu, mô tả, danh mục và màu/size còn hàng. "
+            + "Dùng ID từ kết quả server hoặc tên/mã/slug đầy đủ khách nêu. "
+            + "Gọi cả khi khách bổ sung nhu cầu để cập nhật nhóm đang so sánh. "
+            + "Đọc questions để hỏi lại thông tin còn thiếu trước khi chốt gợi ý; "
+            + "chỉ đề xuất mẫu có limitations rỗng và mô tả phù hợp nhu cầu.")
+    public AssistantComparison compareProducts(
+            @ToolParam(description = "Danh sách ID trong kết quả sản phẩm, giữ thứ tự khách chọn; rỗng nếu dùng tên") List<Long> productIds,
+            @ToolParam(description = "Tên, mã hoặc slug đầy đủ khách muốn so sánh; rỗng nếu đã có ID") List<String> productNames) {
+        comparison = new AssistantComparisonService(catalog).compare(productIds, productNames, comparisonContext);
+        var cards = comparison.products().stream().map(AssistantComparison.Product::card).toList();
+        latest = new AssistantRetrievalService.Retrieval(cards.isEmpty() ? "NO_MATCH" : "MATCHED", cards);
+        return comparison;
+    }
+
+    public AssistantComparison comparison() {
+        return comparison;
+    }
+
     private boolean knownProduct(long productId) {
         if (referencedProductId != null && referencedProductId.longValue() != productId) {
             return false;
@@ -134,7 +158,7 @@ public class AssistantTools {
     }
 
     public boolean searched() {
-        return searchCount > 0;
+        return searchCount > 0 || comparison != null;
     }
 
     public AssistantOrderSelection orderSelection() {

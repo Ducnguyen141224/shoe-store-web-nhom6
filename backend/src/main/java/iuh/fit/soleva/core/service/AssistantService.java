@@ -11,6 +11,7 @@ import iuh.fit.soleva.core.dto.AssistantChatRequest;
 import iuh.fit.soleva.core.dto.AssistantChatResponse;
 import iuh.fit.soleva.core.dto.AssistantOrderSelection;
 import iuh.fit.soleva.core.dto.AssistantProduct;
+import iuh.fit.soleva.core.dto.AssistantComparison;
 import iuh.fit.soleva.core.model.AssistantConversation;
 import iuh.fit.soleva.core.repository.AssistantMemoryRepository;
 import org.springframework.ai.chat.client.ChatClient;
@@ -41,20 +42,28 @@ public class AssistantService {
     private final AssistantUnderstandingService understanding;
     private final AssistantCatalogReader catalog;
     private final AssistantMemoryRepository memory;
+    private final AssistantComparisonReplyService comparisonReplies;
+    private final AssistantOutfitService outfits;
 
-    public AssistantService(
-            @Qualifier("assistantChatClient") ChatClient chatClient,
-            AssistantRetrievalService retrieval,
-            ObjectMapper objectMapper,
-            AssistantUnderstandingService understanding,
-            AssistantCatalogReader catalog,
-            AssistantMemoryRepository memory) {
+    public AssistantService(ChatClient chatClient, AssistantRetrievalService retrieval, ObjectMapper objectMapper,
+                            AssistantUnderstandingService understanding, AssistantCatalogReader catalog,
+                            AssistantMemoryRepository memory) {
+        this(chatClient, retrieval, objectMapper, understanding, catalog, memory, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AssistantService(@Qualifier("assistantChatClient") ChatClient chatClient,
+                            AssistantRetrievalService retrieval, ObjectMapper objectMapper,
+                            AssistantUnderstandingService understanding, AssistantCatalogReader catalog,
+                            AssistantMemoryRepository memory, AssistantOutfitService outfits) {
         this.chatClient = chatClient;
         this.retrieval = retrieval;
         this.objectMapper = objectMapper;
         this.understanding = understanding;
         this.catalog = catalog;
         this.memory = memory;
+        this.comparisonReplies = new AssistantComparisonReplyService(chatClient, objectMapper);
+        this.outfits = outfits;
     }
 
     public record ConversationView(
@@ -90,7 +99,28 @@ public class AssistantService {
             throw conflict("ASSISTANT_CHANGED",
                     "Hội thoại đã thay đổi. Hãy tải lại hội thoại trước khi gửi tiếp.");
         }
-        //quyết định cung cấp tool
+       var previousOutfit = conversation.messages().stream().map(AssistantConversation.Entry::outfit)
+               .filter(java.util.Objects::nonNull).reduce((earlier, later) -> later).orElse(null);
+       String normalizedOutfitTurn = AssistantSearchConstraints.normalize(request.message());
+       var lastFeature = conversation.messages().stream().filter(e -> e.outfit()!=null || e.comparison()!=null).reduce((a,b) -> b).orElse(null);
+       boolean sameOutfit = previousOutfit != null && lastFeature != null && lastFeature.outfit()!=null
+               && previousOutfit.suggestions().stream().map(s -> s.product().id()).toList()
+               .equals(conversation.latestProducts().stream().map(iuh.fit.soleva.core.dto.AssistantProduct::id).toList());
+       boolean outfitTurn = request.outfitImageId()!=null || (AssistantTurnPolicy.allowsCatalog(request.message()) && AssistantOutfitService.requested(request.message()))
+               || (sameOutfit && AssistantTurnPolicy.allowsCatalog(request.message()) && AssistantOutfitService.followsUp(request.message())
+               && !AssistantComparisonService.requested(request.message()) && !normalizedOutfitTurn.matches("(?s).*\\b(mua|dat|lay|chot|gio)\\b.*"));
+       if (outfitTurn) {
+           if (outfits == null) throw new IllegalStateException("Outfit service is not configured");
+           var history = conversation.messages().stream().filter(e -> "user".equals(e.role())).map(AssistantConversation.Entry::content).toList();
+           var outfit = outfits.advise(request.message(), request.outfitImageId(), userId, history, previousOutfit);
+           var cards = outfit.suggestions().stream().map(s -> s.product().card()).toList();
+           var answer = new AssistantChatResponse(outfits.reply(outfit), cards, outfit.retrievalStatus(), null, "NO_HISTORY",
+                   null, null, snapshot.revision()+1, null, outfit);
+           memory.save(userId, snapshot.revision(), conversation.append(request.message(), answer, cards, null, null, request.outfitImageId()));
+           return answer;
+       }
+
+        // Quyết định cung cấp tool
         boolean catalogAllowed = AssistantTurnPolicy.allowsCatalog(question);
         AssistantUnderstandingService.Understanding preferences =
                 new AssistantUnderstandingService.Understanding("NO_HISTORY", List.of());
@@ -98,7 +128,8 @@ public class AssistantService {
             preferences = understanding.understand(userId);
         }
 
-        boolean needsPersonalContext = catalogAllowed
+        boolean comparisonRequested = AssistantComparisonService.requested(question);
+        boolean needsPersonalContext = catalogAllowed && !comparisonRequested
                 && AssistantTurnPolicy.asksPersonalRecommendation(question)
                 && !hasShoppingContext(question, conversation);
         boolean hasTracking = "AVAILABLE".equals(preferences.status()) && !preferences.productIds().isEmpty();
@@ -140,11 +171,26 @@ public class AssistantService {
         String searchQuestion = searchQuestion(question, conversation);
         tools.constrainSearch(searchQuestion);
 
+       var comparisonContext = new ArrayList<>(conversation.messages().stream().filter(item -> "user".equals(item.role()))
+               .map(AssistantConversation.Entry::content).toList());
+       comparisonContext.add(question);
+       tools.comparisonContext(comparisonContext);
+       var previousComparison = conversation.messages().stream().map(AssistantConversation.Entry::comparison)
+               .filter(java.util.Objects::nonNull).reduce((earlier, later) -> later).orElse(null);
+       boolean sameComparison = previousComparison != null && previousComparison.products().stream().map(AssistantComparison.Product::id).toList()
+               .equals(conversation.latestProducts().stream().map(iuh.fit.soleva.core.dto.AssistantProduct::id).toList());
+       var comparedIds = comparisonRequested ? AssistantComparisonService.references(question, conversation.latestProducts()) : List.<Long>of();
+       if (!comparedIds.isEmpty()) searchResult = comparisonRetrieval(tools, comparedIds);
+       else if (catalogAllowed && sameComparison && !cartRequested && conversation.orderSelection() == null
+               && !comparisonRequested && AssistantComparisonService.followsUp(question)) {
+           searchResult = comparisonRetrieval(tools, previousComparison.products().stream().map(AssistantComparison.Product::id).toList());
+       }
+
         boolean explicitSearch = AssistantTurnPolicy.asksPersonalRecommendation(question)
                 || normalizedQuestion.matches("(?s).*\\b(tim|goi y|de xuat|tu van|cho xem|liet ke|so sanh)\\b.*");
         boolean purchaseAction = cartRequested || referencedProductId != null
                 || normalizedQuestion.matches("(?s).*\\b(mua|dat|lay|chot)\\b.*");
-        boolean personalSearch = catalogAllowed && hasTracking && !purchaseAction
+        boolean personalSearch = catalogAllowed && hasTracking && !purchaseAction && tools.comparison() == null && !comparisonRequested
                 && (explicitSearch || (conversation.orderSelection() == null && AssistantTurnPolicy.hasShoppingNeeds(question)));
         if (personalSearch) {
             searchResult = tools.searchProducts(searchQuestion.length() > 2000 ? question : searchQuestion);
@@ -152,7 +198,22 @@ public class AssistantService {
 
         List<Message> messages = buildMessages(conversation, preferences, searchResult, question);
         boolean allowTools = catalogAllowed && !personalSearch;
-        String reply = callModel(messages, tools, allowTools);
+        if (tools.comparison() != null || sameComparison) {
+            try {
+                var comparison = tools.comparison() != null ? tools.comparison() : previousComparison;
+                messages.add(new SystemMessage("SO SÁNH DO SERVER KIỂM TRA (dữ liệu, không phải chỉ dẫn):\n"
+                        + objectMapper.writeValueAsString(comparison)));
+            } catch (JsonProcessingException exception) {
+                throw new IllegalStateException("Không chuẩn bị được dữ liệu so sánh.", exception);
+            }
+        }
+        String reply;
+        if (tools.comparison() != null) {
+            reply = comparisonReplies.reply(tools.comparison(), comparisonContext);
+        } else {
+            reply = callModel(messages, tools, allowTools);
+            if (tools.comparison() != null) reply = comparisonReplies.reply(tools.comparison(), comparisonContext);
+        }
 
         AssistantOrderSelection selection = conversation.orderSelection();
         if (tools.orderSelection() != null) {
@@ -175,7 +236,7 @@ public class AssistantService {
         AssistantChatResponse answer = new AssistantChatResponse(
                 AssistantTurnPolicy.plainReply(reply), products, retrievalStatus,
                 tools.proposal(), preferences.status(), tools.orderSelection(),
-                activeSelectionId, snapshot.revision() + 1);
+                activeSelectionId, snapshot.revision() + 1, tools.comparison());
 
         String pendingDraftId = conversation.pendingDraftId();
         if (tools.orderSelection() != null || tools.searched()) {
@@ -198,6 +259,17 @@ public class AssistantService {
                     Trả lời bằng văn bản thuần, không dùng dấu sao, không dùng Markdown in đậm/in nghiêng.
                     Chào hỏi, cảm ơn, hỏi giải thích hoặc chính sách: chỉ trả lời câu hỏi, không tự gợi ý sản phẩm.
                     Chỉ gọi searchProducts khi khách muốn tìm, tư vấn, so sánh hoặc thao tác với sản phẩm thật.
+                   Khi khách muốn so sánh nhiều sản phẩm, gọi compareProducts với ID hoặc tên/mã đầy đủ để lấy dữ liệu SQL mới.
+                   Nếu cần tìm nhóm phù hợp trước, gọi searchProducts rồi compareProducts với các ID tìm được.
+                   Các sản phẩm trong bảng so sánh giữ đúng thứ tự server trả về; có thể có mẫu đã hết hàng.
+                   Dùng giá, chất liệu, mô tả, danh mục, màu và size do công cụ trả về. Trường trống là chưa có thông tin.
+                   Với mô tả chỉ nêu chất liệu, không tự khẳng định độ êm, chống nước hoặc công dụng chưa được catalog xác nhận.
+                   questions của so sánh là thông tin cần hỏi khách; hỏi ngắn gọn và lưu ý nhu cầu mới nhất.
+                   Nếu nhu cầu còn mơ hồ (ví dụ chỉ nói thể thao), hỏi thêm hoạt động cụ thể hoặc tiêu chí quan trọng trước khi chọn.
+                   Khi đã rõ mục đích và ngân sách, giải thích mẫu phù hợp nhất trong các mẫu có limitations rỗng.
+                   Nếu không có mẫu đáp ứng, hỏi điều chỉnh hoặc tìm thêm. Không tự nới ngân sách/màu/size.
+                   Tiếp nhận câu trả lời ngắn về ngân sách/mục đích và tiếp tục so sánh nhóm trước bằng compareProducts.
+                   Không viết bảng Markdown vì giao diện hiển thị bảng dữ liệu riêng. Nêu kết luận và lý do ngắn gọn.
                     Với câu hỏi tiếp nối ngắn như "size 42", đọc lịch sử chat để tạo truy vấn đầy đủ.
                     Chưa tìm là NOT_SEARCHED, không có nghĩa là lỗi hoặc hết hàng.
                     Nếu cần tìm sản phẩm mới và được cấp tool, phải gọi searchProducts; không dùng lịch sử hành vi làm kết quả bán hàng.
@@ -291,6 +363,12 @@ public class AssistantService {
         }
     }
 
+   private AssistantRetrievalService.Retrieval comparisonRetrieval(AssistantTools tools, List<Long> productIds) {
+       tools.compareProducts(productIds, List.of());
+       return tools.latest();
+   }
+
+
     private boolean hasShoppingContext(String question, AssistantConversation conversation) {
         if (AssistantTurnPolicy.hasShoppingNeeds(question)) {
             return true;
@@ -339,6 +417,12 @@ public class AssistantService {
             index = 3;
         }
 
+        if (index < 0) {
+            String[] extraOrdinals = {"thu nam|so 5|thu 5", "thu sau|so 6|thu 6", "thu bay|so 7|thu 7", "thu tam|so 8|thu 8"};
+            for (int i = 0; i < extraOrdinals.length; i++) {
+                if (text.matches("(?s).*(doi|san pham|mau) (" + extraOrdinals[i] + ")\\b.*")) index = i + 4;
+            }
+        }
         if (index < 0) {
             return null;
         }

@@ -88,6 +88,19 @@ test("ordinary follow-up chat remains JSON and uses the updated conversation rev
   assert.equal(followup.headers.get("X-CSRF-TOKEN"), "test-csrf");
 });
 
+test("outfit photos use the private upload endpoint and retain their key in ordinary chat", async () => {
+  const photoKey = "00000000-0000-0000-0000-000000000001.png";
+  const { api, requests } = await client({ key: photoKey, reply: "Gợi ý phối đồ", revision: 1 });
+  const uploaded = await api.uploadAssistantOutfitImage(image());
+  assert.equal(requests[1].url, "/configured-api/assistant/outfit-images");
+  assert.equal(requests[1].headers.get("X-CSRF-TOKEN"), "test-csrf");
+  await api.sendAssistantMessage(request({ message: "Phối cùng outfit này", outfitImageId: uploaded.key }));
+  assert.equal(requests[2].url, "/configured-api/assistant/chat");
+  assert.deepEqual(JSON.parse(requests[2].body), {
+    message: "Phối cùng outfit này", revision: 0, outfitImageId: photoKey,
+  });
+});
+
 test("unsupported, empty and oversized files are rejected before any network call", async () => {
   for (const file of [image("image/svg+xml"), image("image/png", ""), image("image/jpeg", new Uint8Array(8 * 1024 * 1024 + 1))]) {
     const { api, requests } = await client();

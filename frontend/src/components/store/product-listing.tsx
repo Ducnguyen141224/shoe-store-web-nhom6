@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ProductCard } from "@/components/store/product-card";
 import { Button } from "@/components/ui/button";
@@ -5,6 +6,25 @@ import { useAttributes, useCategories, useProductCards } from "@/services/catalo
 
 export function ProductListing() {
   const [params, setParams] = useSearchParams();
+  const searchQuery = params.get("q") || "";
+  const [searchInput, setSearchInput] = useState({ source: searchQuery, value: searchQuery, composing: false });
+  // Only external URL changes replace the draft; never feed each keystroke through navigation.
+  if (searchInput.source !== searchQuery) {
+    setSearchInput({ source: searchQuery, value: searchQuery, composing: false });
+  }
+  useEffect(() => {
+    if (searchInput.composing || searchInput.value === searchQuery) return;
+    const timeout = window.setTimeout(() => {
+      setParams(current => {
+        const next = new URLSearchParams(current);
+        if (searchInput.value) next.set("q", searchInput.value);
+        else next.delete("q");
+        next.delete("page");
+        return next;
+      }, { replace: true });
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [searchInput.value, searchInput.composing, searchQuery, setParams]);
   const categories = useCategories(), attributes = useAttributes();
   const page = Number(params.get("page") || 0);
   const gender = params.get("gender") || ({ nam: "MALE", nu: "FEMALE" }[params.get("gioi-tinh") || ""] ?? "");
@@ -18,7 +38,7 @@ export function ProductListing() {
   const change = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); if (key === "gender") next.delete("gioi-tinh"); if (key !== "page") next.delete("page"); setParams(next); };
   const activeCount = [categoryId, gender, params.get("colorIds"), params.get("sizeIds"), params.get("minPrice"), params.get("maxPrice")].filter(Boolean).length;
   const filters = <div className="filter-panel catalog-filter-panel">
-      <div className="filter-heading"><strong>Bộ lọc</strong><button type="button" onClick={() => setParams({})}>Xóa tất cả</button></div>
+      <div className="filter-heading"><strong>Bộ lọc</strong><button type="button" onClick={() => { setSearchInput({ source: searchQuery, value: "", composing: false }); setParams({}); }}>Xóa tất cả</button></div>
       <fieldset><legend>Danh mục và đối tượng</legend>
       <label className="field">Danh mục<select value={String(categoryId ?? "")} onChange={e => { const next = new URLSearchParams(params); next.delete("danh-muc"); next.set("categoryId", e.target.value); next.delete("page"); setParams(next); }}>
         <option value="">Tất cả</option>{categories.data?.items.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -35,7 +55,10 @@ export function ProductListing() {
     <aside className="desktop-filters" aria-label="Bộ lọc sản phẩm">{filters}</aside>
     <section className="listing-results">
       <div className="listing-toolbar">
-        <label className="search-field"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm sản phẩm</span><input type="search" placeholder="Tìm theo tên sản phẩm" value={params.get("q") || ""} onChange={e => change("q", e.target.value)} /></label>
+        <label className="search-field"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm sản phẩm</span><input type="search" placeholder="Tìm theo tên sản phẩm" value={searchInput.value}
+          onChange={e => { const value = e.target.value; setSearchInput(current => ({ ...current, source: searchQuery, value })); }}
+          onCompositionStart={() => setSearchInput(current => ({ ...current, composing: true }))}
+          onCompositionEnd={e => setSearchInput({ source: searchQuery, value: e.currentTarget.value, composing: false })} /></label>
         <Dialog.Root><Dialog.Trigger asChild><Button variant="outline" className="mobile-filter-button"><SlidersHorizontal size={18} aria-hidden="true" />Bộ lọc{activeCount > 0 && ` (${activeCount})`}</Button></Dialog.Trigger>
           <Dialog.Portal><Dialog.Overlay className="mobile-drawer-overlay" /><Dialog.Content className="filter-sheet" aria-describedby={undefined}><div className="filter-sheet-head"><Dialog.Title>Bộ lọc sản phẩm</Dialog.Title><Dialog.Close asChild><button type="button" className="icon-button" aria-label="Đóng bộ lọc"><X size={21} aria-hidden="true" /></button></Dialog.Close></div>{filters}<Dialog.Close asChild><Button variant="cobalt" className="w-full">Xem sản phẩm</Button></Dialog.Close></Dialog.Content></Dialog.Portal>
         </Dialog.Root>
