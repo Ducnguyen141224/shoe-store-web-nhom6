@@ -114,7 +114,7 @@ public class AssistantOutfitService {
         if (candidates.isEmpty()) return List.of();
         try {
             String output = client.prompt().system("""
-                    Chọn tối đa 3 đôi giày phối với outfit và dịp sử dụng của khách, chỉ dùng candidates trong JSON.
+                    Chọn tối đa 3 sản phẩm phối với outfit và dịp sử dụng của khách, chỉ dùng candidates trong JSON.
                     Chỉ trả JSON với suggestions là mảng. Mỗi phần tử có productId, color (tên màu có trong variants),
                     strategy (NEUTRAL, TONAL, CONTRAST hoặc OCCASION), outfitReference (trích chính xác một phần description của outfit),
                     evidence là mảng 1-2 object field và quote: field chỉ description/material/category, quote trích nguyên văn catalog.
@@ -147,20 +147,36 @@ public class AssistantOutfitService {
                     if (source != null && !quote.isBlank() && quotedIn(source, quote) && evidence.size() < 2) evidence.add(quote);
                 }
                 if (evidence.isEmpty()) continue;
+                String footwear = footwearLabel(product);
                 String reason = switch (strategy) {
                     case "NEUTRAL" -> normalize(color).matches(".*\\b(trang|den|kem|be|xam|nau)\\b.*")
-                            ? "Gợi ý phối màu trung tính: giày " + color + " kết hợp cùng " + reference + "." : null;
+                            ? "Gợi ý phối màu trung tính: " + footwear + " màu " + color + " kết hợp cùng " + reference + "." : null;
                     case "TONAL" -> normalize(reference).contains(normalize(color))
-                            ? "Gợi ý phối đồng điệu: giày " + color + " cùng tông với " + reference + "." : null;
+                            ? "Gợi ý phối đồng điệu: " + footwear + " màu " + color + " cùng tông với " + reference + "." : null;
                     case "CONTRAST" -> !normalize(reference).contains(normalize(color))
-                            ? "Gợi ý tạo điểm nhấn: giày " + color + " phối với " + reference + "." : null;
-                    case "OCCASION" -> "Gợi ý phối kiểu dáng: mẫu thuộc " + product.category() + " kết hợp cùng " + reference + ".";
+                            ? "Gợi ý tạo điểm nhấn: " + footwear + " màu " + color + " phối với " + reference + "." : null;
+                    case "OCCASION" -> "Gợi ý phối kiểu dáng: " + footwear + " thuộc danh mục " + product.category() + " kết hợp cùng " + reference + ".";
                     default -> null;
                 };
                 if (reason != null) { used.add(id); result.add(new AssistantOutfit.Suggestion(product, variant.color(), variant.size(), reason, List.copyOf(evidence))); }
             }
             return List.copyOf(result);
-        } catch (Exception error) { throw new CatalogException(503, "OUTFIT_SUGGESTION_UNAVAILABLE", "Sole đã nhận outfit nhưng chưa chọn được giày lúc này. Bạn thử lại nhé."); }
+        } catch (Exception error) { throw new CatalogException(503, "OUTFIT_SUGGESTION_UNAVAILABLE", "Sole đã nhận outfit nhưng chưa chọn được mẫu phối lúc này. Bạn thử lại nhé."); }
+    }
+
+    private static String footwearLabel(AssistantComparison.Product product) {
+        // A broad category such as "Giày dép mùa hè" cannot identify the individual type.
+        String description = normalize(Objects.toString(product.description(), ""));
+        if (description.matches("^(?:sandal|xang dan)\\b.*")) return "sandal";
+        if (description.matches("^dep\\b.*")) return "dép";
+        if (description.matches("^(?:giay|sneaker|boot|loafer)\\b.*")) return "giày";
+        String category = normalize(Objects.toString(product.category(), ""));
+        if (category.matches(".*\\b(?:sandal|xang dan)\\b.*")) return "sandal";
+        boolean slippers = category.matches(".*\\bdep\\b.*");
+        boolean shoes = category.matches(".*\\b(?:giay|sneaker|boot|loafer)\\b.*");
+        if (slippers && !shoes) return "dép";
+        if (shoes && !slippers) return "giày";
+        return "mẫu";
     }
 
     public String reply(AssistantOutfit outfit) {
@@ -168,7 +184,7 @@ public class AssistantOutfitService {
         if (!outfit.profile().description().isBlank()) lines.add("Outfit Sole ghi nhận: " + outfit.profile().description());
         lines.addAll(outfit.questions()); lines.addAll(outfit.notices());
         if (!outfit.suggestions().isEmpty()) {
-            lines.add("Sole gợi ý " + outfit.suggestions().size() + " mẫu giày còn hàng để phối cùng:");
+            lines.add("Sole gợi ý " + outfit.suggestions().size() + " mẫu còn hàng để phối cùng:");
             for (var s : outfit.suggestions()) lines.add("- " + s.product().name() + " — "
                     + NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(s.product().price()) + " đ; " + s.color() + ", size " + s.size() + ". " + s.reason());
         }

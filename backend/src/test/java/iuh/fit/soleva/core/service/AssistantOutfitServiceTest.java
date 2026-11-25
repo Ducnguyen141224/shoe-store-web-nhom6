@@ -99,4 +99,38 @@ class AssistantOutfitServiceTest {
         when(response.content()).thenReturn("Không thể phân tích ảnh");
         assertThatThrownBy(() -> service.advise("Phối đồ", null, 7, List.of(), null)).isInstanceOf(CatalogException.class);
     }
+
+    @Test void footwearNamesUseSpecificCatalogFactsAndDoNotAssumeAMixedCategoryMeansShoes() {
+        for (var example : List.of(
+                List.of("Soft Slide", "Giày dép mùa hè", "Dép quai ngang nhẹ, dễ vệ sinh", "dép"),
+                List.of("Coast Sandal", "Giày dép mùa hè", "Sandal quai ngang với đế êm", "sandal"),
+                List.of("Canvas", "Sneaker đô thị", "Thiết kế tối giản", "giày"),
+                List.of("Mẫu mới", "Dép", "Thiết kế tối giản", "dép"),
+                List.of("Mẫu chưa rõ", "Giày dép mùa hè", "Thiết kế tối giản", "mẫu"))) {
+            var fact = new AssistantComparison.Product(1L, example.get(0), "test", example.get(1), "Cao su", example.get(2),
+                    "Unisex", new BigDecimal("790000"), product.variants(), List.of());
+            when(catalog.comparisonProducts(List.of(1L))).thenReturn(List.of(fact));
+            String selection = SELECTION.replace("Giày đi phố tối giản", example.get(2));
+            when(response.content()).thenReturn(PROFILE, selection);
+            var result = service.advise("Phối đồ đi chơi dưới 1 triệu size 39", null, 7, List.of(), null);
+            assertThat(result.suggestions()).as(example.getFirst()).hasSize(1);
+            assertThat(result.suggestions().getFirst().reason()).contains(": " + example.get(3) + " màu Trắng");
+            assertThat(service.reply(result)).contains("1 mẫu còn hàng").doesNotContain("mẫu giày còn hàng");
+        }
+    }
+
+    @Test void slipperTerminologyIsPreservedAcrossAllStylingStrategies() {
+        var fact = new AssistantComparison.Product(1L, "Soft Slide", "soft-slide", "Giày dép mùa hè", "Cao su",
+                "Dép quai ngang nhẹ", "Unisex", product.price(), product.variants(), List.of());
+        when(catalog.comparisonProducts(List.of(1L))).thenReturn(List.of(fact));
+        for (String strategy : List.of("TONAL", "CONTRAST", "OCCASION")) {
+            String profile = strategy.equals("TONAL") ? PROFILE.replace("đỏ", "trắng") : PROFILE;
+            String selection = SELECTION.replace("NEUTRAL", strategy).replace("Giày đi phố tối giản", fact.description());
+            if (strategy.equals("TONAL")) selection = selection.replace("đỏ", "trắng");
+            when(response.content()).thenReturn(profile, selection);
+            var result = service.advise("Phối đồ đi chơi dưới 1 triệu size 39", null, 7, List.of(), null);
+            assertThat(result.suggestions()).as(strategy).hasSize(1);
+            assertThat(result.suggestions().getFirst().reason()).contains(": dép ").doesNotContain(": giày ");
+        }
+    }
 }

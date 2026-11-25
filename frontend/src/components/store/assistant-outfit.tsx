@@ -26,7 +26,7 @@ export function OutfitAttachmentPreview({ attachment, disabled, onRemove }: { at
   return <div className="mb-2 flex items-center gap-3 rounded-xl border border-black/15 bg-neutral-50 p-2">
     <img src={attachment.previewUrl} alt="Ảnh outfit đang chờ gửi" className="h-20 w-16 rounded-lg bg-white object-contain" />
     <div className="min-w-0 flex-1 text-xs"><p className="truncate font-medium">{attachment.file.name}</p>
-      <p className="mt-1 text-black/65">Gửi ảnh cùng ngân sách, size và dịp sử dụng để Sole gợi ý giày.</p></div>
+      <p className="mt-1 text-black/65">Gửi ảnh cùng ngân sách, size và dịp sử dụng để Sole gợi ý mẫu phối.</p></div>
     <button type="button" aria-label="Bỏ ảnh outfit" disabled={disabled} onClick={onRemove}
       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-neutral-200 disabled:opacity-40 ${focus}`}><X size={17} aria-hidden="true" /></button>
   </div>;
@@ -45,8 +45,8 @@ export function AssistantOutfitPhoto({ imageId, previewUrl }: { imageId?: string
 }
 
 export function AssistantOutfitCard({ outfit, onProductClick }: { outfit: AssistantOutfit; onProductClick: (id: number) => void }) {
-  return <section aria-label="Gợi ý giày phối outfit" className="mt-2 w-full min-w-0 rounded-xl border border-black/20 p-3 text-xs leading-relaxed">
-    <p className="font-semibold">Phối giày cùng outfit</p>
+  return <section aria-label="Gợi ý giày, dép phối outfit" className="mt-2 w-full min-w-0 rounded-xl border border-black/20 p-3 text-xs leading-relaxed">
+    <p className="font-semibold">Phối giày, dép cùng outfit</p>
     {outfit.profile.description && <p className="mt-1 text-black/70">{outfit.profile.description}</p>}
     {outfit.profile.style && <p className="mt-1 text-black/65">Phong cách: {outfit.profile.style}</p>}
     {assistantBudgetLabel(outfit.needs) && <p className="mt-1 text-black/65">Ngân sách: {assistantBudgetLabel(outfit.needs)}</p>}
