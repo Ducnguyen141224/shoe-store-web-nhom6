@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest, apiAsset } from "@/services/http";
 import type { Product } from "@/types/product";
+import { imagesForColor } from "@/lib/product-images";
 
 export type Page<T> = { items: T[]; page: number; size: number; totalElements: number; totalPages: number };
 export type Category = { id: number; code: string; name: string; slug: string; description: string | null; active: boolean };
@@ -23,21 +24,30 @@ export const queryString = (values: Record<string, string | number | undefined>)
 
 export function storefront(detail: Detail): Product {
   const p = detail.product, variants = detail.variants;
-  const primary = detail.primaryImage ?? detail.gallery[0];
+  const primary = imagesForColor(detail.gallery, detail.selectedColorId)[0];
   const sizes = [...new Set(variants.map(v => Number(v.size.label)).filter(Number.isFinite))].sort((a,b) => a-b);
   return { id: p.id, name: p.name, slug: p.slug, category: p.category.name,
     gender: p.gender === "MALE" ? "Nam" : p.gender === "FEMALE" ? "Nữ" : "Unisex", price: Number(p.price ?? 0),
     oldPrice: p.compareAtPrice ? Number(p.compareAtPrice) : undefined,
     status: p.badges.includes("SALE") ? "sale" : p.badges.includes("NEW") ? "new" : "standard",
     imageIndex: (primary?.spriteIndex ?? 0) as 0 | 1 | 2 | 3, imageUrl: apiAsset(primary?.url),
+    selectedColorId: detail.selectedColorId,
     colors: detail.colors.map(c => ({ name: c.name, value: c.hexValue })), sizes,
     unavailableSizes: sizes.filter(size => !variants.some(v => Number(v.size.label) === size && v.available)),
     stock: variants.reduce((sum, v) => sum + (v.available ? v.availableQuantity : 0), 0),
     description: p.description ?? "", material: p.material ?? "", variants, gallery: detail.gallery, api: p };
 }
+export const productDetailForColor = (productId: number, colorId: number) =>
+  apiRequest<Detail>(`/products/${productId}/detail?${queryString({ colorId })}`);
 export async function productCards(filter: Record<string, string | number | undefined> = {}) {
   const page = await apiRequest<Page<CatalogProduct>>("/products?" + queryString({ size: 12, ...filter }));
-  const items = await Promise.all(page.items.map(p => apiRequest<Detail>("/products/" + p.id + "/detail").then(storefront)));
+  const requestedColors = String(filter.colorIds ?? "").split(",").map(Number).filter(id => id > 0);
+  const items = await Promise.all(page.items.map(async p => {
+    let detail = await apiRequest<Detail>("/products/" + p.id + "/detail");
+    const requested = detail.colors.find(color => requestedColors.includes(color.id));
+    if (requested && requested.id !== detail.selectedColorId) detail = await productDetailForColor(p.id, requested.id);
+    return storefront(detail);
+  }));
   return { ...page, items };
 }
 export function useProductCards(filter: Record<string, string | number | undefined> = {}) {

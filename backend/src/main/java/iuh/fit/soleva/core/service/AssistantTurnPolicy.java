@@ -66,7 +66,7 @@ public final class AssistantTurnPolicy {
 
     public static boolean hasShoppingNeeds(String message) {
         AssistantSearchConstraints constraints = AssistantSearchConstraints.parse(message);
-        if (constraints.maxPrice() != null || constraints.size() != null
+        if (constraints.minPrice() != null || constraints.maxPrice() != null || constraints.size() != null
                 || constraints.color() != null || constraints.gender() != null) {
             return true;
         }

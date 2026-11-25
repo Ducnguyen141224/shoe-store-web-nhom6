@@ -6,13 +6,16 @@ import { ImagePlus, X } from "lucide-react";
 import { useAuth } from "@/components/store/auth-provider";
 import { trackInteraction } from "@/services/interactions";
 import type { AssistantChatRequest, AssistantChatResponse, AssistantProduct } from "@/services/assistant";
-import { ASSISTANT_IMAGE_ACCEPT, loadAssistantConversation, resetAssistantConversation, validateAssistantImage } from "@/services/assistant";
+import { ASSISTANT_IMAGE_ACCEPT, loadAssistantConversation, resetAssistantConversation, validateAssistantImage, uploadAssistantOutfitImage } from "@/services/assistant";
+import { useOutfitAttachment } from "@/hooks/use-outfit-attachment";
+import { AssistantOutfitCard, AssistantOutfitPhoto, OutfitAttachButton, OutfitAttachmentPreview } from "@/components/store/assistant-outfit";
 import { formatPrice } from "@/lib/format";
 import { AssistantCartAction } from "@/components/store/assistant-cart-action";
 import { AssistantOrderAction } from "@/components/store/assistant-order-action";
+import { AssistantComparisonTable } from "@/components/store/assistant-comparison";
 
 type MascotState = "idle" | "greeting" | "thinking" | "talking" | "happy";
-type Message = { id: string; role: "user" | "assistant"; content: string; imageUrl?: string; products?: AssistantProduct[]; retrievalStatus?: AssistantChatResponse["retrievalStatus"]; cartProposal?: AssistantChatResponse["cartProposal"]; understandingStatus?: AssistantChatResponse["understandingStatus"]; orderSelection?: AssistantChatResponse["orderSelection"] };
+type Message = { id: string; role: "user" | "assistant"; content: string; imageUrl?: string; products?: AssistantProduct[]; retrievalStatus?: AssistantChatResponse["retrievalStatus"]; cartProposal?: AssistantChatResponse["cartProposal"]; understandingStatus?: AssistantChatResponse["understandingStatus"]; orderSelection?: AssistantChatResponse["orderSelection"]; comparison?: AssistantChatResponse["comparison"]; outfit?: AssistantChatResponse["outfit"]; outfitImageId?: string | null; localImageUrl?: string };
 type ChatbotProps = {
   /** Backend adapter: return the complete assistant reply. Keep API keys on the server. */
   onSend?: (request: AssistantChatRequest) => Promise<string | AssistantChatResponse>;
@@ -271,6 +274,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
   const [attachment, setAttachment] = useState<{ file: File; url: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageUrlsRef = useRef(new Set<string>());
+  const outfitAttachment = useOutfitAttachment();
   const [waiting, setWaiting] = useState(false);
   const [typing, setTyping] = useState(false);
   const [greeting, setGreeting] = useState(false);
@@ -321,6 +325,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
     if (problem) { setAttachment(null); setError(problem); return; }
     const url = URL.createObjectURL(file);
     imageUrlsRef.current.add(url);
+    outfitAttachment.clear();
     setAttachment({ file, url });
     setError("");
     inputRef.current?.focus();
@@ -354,6 +359,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
     try {
       const conversation = await resetAssistantConversation();
       setMessages([initialMessage]); setRevision(conversation.revision); setActiveSelectionId(null);
+      outfitAttachment.clear();
       setHistoryFailed(false);
       setAttachment(null); setDraft("");
     } catch (cause) {
@@ -405,33 +411,44 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
     const image = attachment;
     const originalDraft = draft;
     const caption = draft.trim();
-    const displayText = caption || (image ? "Tìm giày tương tự ảnh này" : "");
+    const displayText = caption || (image ? "Tìm giày tương tự ảnh này" : outfitAttachment.attachment ? "Gợi ý giày phù hợp với outfit trong ảnh này." : "");
     if (!displayText || sendingRef.current || orderBusy || historyLoading || historyFailed || (user && backendConnected && revision === undefined)) return;
     followLatest();
     sendingRef.current = true;
     setDemoState(null); setGreeting(false); setError(""); setDraft(""); setAttachment(null); setWaiting(true);
-    const nextMessages: Message[] = [...messages, { id: crypto.randomUUID(), role: "user", content: displayText, imageUrl: image?.url }];
+    const sentId = crypto.randomUUID();
+    const nextMessages: Message[] = [...messages, { id: sentId, role: "user", content: displayText, imageUrl: image?.url,
+      outfitImageId: outfitAttachment.attachment?.imageId, localImageUrl: outfitAttachment.attachment?.previewUrl }];
     setMessages(nextMessages);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       let result: string | AssistantChatResponse;
-      if (onSend) result = await onSend({ message: image ? caption : displayText, history: [], revision, image: image?.file, signal: controller.signal });
+      if (onSend) {
+        let imageId = outfitAttachment.attachment?.imageId;
+        if (outfitAttachment.attachment && !imageId) {
+          const uploaded = await uploadAssistantOutfitImage(outfitAttachment.attachment.file, controller.signal);
+          imageId = uploaded.key; outfitAttachment.uploaded(imageId);
+          setMessages(previous => previous.map(message => message.id === sentId ? { ...message, outfitImageId: uploaded.key } : message));
+        }
+        result = await onSend({ message: image ? caption : displayText, history: [], revision, image: image?.file, signal: controller.signal, outfitImageId: imageId });
+      }
       else {
         await new Promise<void>(resolve => { demoWaitRef.current = setTimeout(resolve, 1100); });
         result = demoReply(displayText);
       }
       const response = typeof result === "string" ? result : result.reply;
-      const details = typeof result === "string" ? {} : { products: result.products, retrievalStatus: result.retrievalStatus, cartProposal: result.cartProposal, understandingStatus: result.understandingStatus, orderSelection: result.orderSelection };
+      const details = typeof result === "string" ? {} : { products: result.products, retrievalStatus: result.retrievalStatus, cartProposal: result.cartProposal, understandingStatus: result.understandingStatus, orderSelection: result.orderSelection, comparison: result.comparison, outfit: result.outfit };
       if (controller.signal.aborted) return;
       if (typeof result !== "string") {
         setRevision(result.revision);
         setActiveSelectionId(result.activeOrderSelectionId ?? null);
       }
       if (!response?.trim()) throw new Error("Chưa nhận được nội dung trả lời. Bạn thử lại nhé.");
+      outfitAttachment.clear();
       setWaiting(false);
       const replyId = crypto.randomUUID();
-      if (reduced) {
+      if (reduced || (typeof result !== "string" && result.outfit)) {
         setMessages(previous => [...previous, { id: replyId, role: "assistant", content: response, ...details }]);
         sendingRef.current = false;
         return;
@@ -518,17 +535,22 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
               </div>}
               {historyLoading && <p role="status" className="text-xs">Đang tải hội thoại…</p>}
               {messages.map(message => <div key={message.id} className={`flex flex-col ${message.role === "user" ? "items-end" : "items-start"}`}>
-                <div className={`max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[13px] leading-5 ${message.role === "user" ? "rounded-br-sm bg-black text-white" : "rounded-bl-sm bg-neutral-100 text-black"}`}>
+                {message.role === "assistant" && message.outfit ? <span className="sr-only">Sole:</span> : <div className={`max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[13px] leading-5 ${message.role === "user" ? "rounded-br-sm bg-black text-white" : "rounded-bl-sm bg-neutral-100 text-black"}`}>
                   {message.imageUrl && <img src={message.imageUrl} alt="Ảnh giày bạn gửi để tìm kiếm" className="mb-2 max-h-36 w-full rounded-lg object-contain" />}
                   <span className="sr-only">{message.role === "user" ? "Bạn: " : "Sole: "}</span>{message.content || "…"}
-                </div>
+                </div>}
+                {message.role === "user" && <AssistantOutfitPhoto imageId={message.outfitImageId} previewUrl={message.localImageUrl} />}
                 {message.role === "assistant" && message.understandingStatus === "AVAILABLE" && <p className="mt-1 text-[10px] text-black/60">Có tham khảo tương tác của bạn trong 30 ngày; yêu cầu hiện tại được ưu tiên.</p>}
                 {message.cartProposal && <AssistantCartAction proposal={message.cartProposal} replying={typing} />}
                 {message.orderSelection && (message.orderSelection.id === activeSelectionId
                   ? <AssistantOrderAction selection={message.orderSelection} disabled={waiting || typing || historyLoading}
                       onRevision={setRevision} onBusyChange={setOrderBusy} />
                   : <p className="mt-2 text-xs text-black/60">Lựa chọn trước đây. Dùng thẻ đặt hàng mới nhất hoặc kiểm tra danh sách đơn hàng.</p>)}
-                {message.role === "assistant" && message.products && <>
+                {message.comparison && <AssistantComparisonTable comparison={message.comparison}
+                  onProductClick={productId => { trackInteraction("AI_RECOMMENDATION_CLICK", productId, user?.id); changeOpen(false); }} />}
+                {message.outfit && <AssistantOutfitCard outfit={message.outfit}
+                  onProductClick={productId => { trackInteraction("AI_RECOMMENDATION_CLICK", productId, user?.id); changeOpen(false); }} />}
+                {message.role === "assistant" && message.products && !message.comparison && !message.outfit && !message.orderSelection && <>
                   {message.retrievalStatus === "UNAVAILABLE" && <p className="mt-1 text-[11px] text-black/60">Chưa kết nối được dữ liệu sản phẩm.</p>}
                   {message.retrievalStatus === "DISABLED" && <p className="mt-1 text-[11px] text-black/60">Chưa bật tra cứu catalog.</p>}
                   {message.products.length > 0 && <ul className="mt-2 w-full space-y-2" aria-label="Sản phẩm tìm được từ catalog">
@@ -537,7 +559,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                         onClick={() => { trackInteraction("AI_RECOMMENDATION_CLICK", product.id, user?.id); changeOpen(false); }}
                         className={`block rounded-xl border border-black/15 p-3 text-[12px] hover:border-black ${focusClass}`}>
                         <strong className="block">{product.name}</strong>
-                        <span className="mt-1 block">{formatPrice(Number(product.price))}</span>
+                        <span className="mt-1 block">{product.price != null ? formatPrice(Number(product.price)) : "Chưa có giá"}</span>
                         <span className="mt-1 block text-black/60">{product.variants.slice(0, 4).map(v => `${v.color} · ${v.size}`).join(" / ")}</span>
                         <span className="mt-1 block underline underline-offset-2">Xem sản phẩm →</span>
                       </Link>
@@ -549,7 +571,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                 <span>{messages.at(-1)?.imageUrl ? "Sole đang tìm giày theo ảnh" : "Sole đang suy nghĩ"}</span><span className="flex gap-1" aria-hidden="true">{[0, 1, 2].map(n => <motion.span key={n} className="h-1 w-1 rounded-full bg-black"
                   animate={{ y: reduced ? 0 : [0, -3, 0] }} transition={{ duration: 0.8, repeat: Infinity, delay: n * 0.15 }} />)}</span>
               </div>}
-              {messages.length === 1 && <div className="flex flex-wrap gap-2">{["Sneaker đi học dưới 1 triệu", "Giày trắng đen size 40"].map(text => <button key={text} type="button" onClick={() => { setDraft(text); setDemoState(null); inputRef.current?.focus(); }}
+              {messages.length === 1 && <div className="flex flex-wrap gap-2">{["Sneaker đi học dưới 1 triệu", "Giày trắng đen size 40", "Phối giày với áo thun trắng và quần jean"].map(text => <button key={text} type="button" onClick={() => { setDraft(text); setDemoState(null); inputRef.current?.focus(); }}
                 className={`flex min-h-9 items-center gap-2 rounded-lg border border-black/15 px-2.5 py-1.5 text-left text-[11px] hover:border-black ${focusClass}`}>{text}<SmallIcon name="arrow" /></button>)}</div>}
             </div>
             <footer className="shrink-0 border-t border-black/10 bg-white p-3">
@@ -559,6 +581,8 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                   className={`mt-1 min-h-9 underline underline-offset-2 ${focusClass}`}
                   onClick={() => { setError(""); setHistoryLoading(true); setHistoryVersion(v => v+1); }}>Tải lại hội thoại</button>}
               </div>}
+              {outfitAttachment.attachment && <OutfitAttachmentPreview attachment={outfitAttachment.attachment}
+                disabled={waiting || typing || orderBusy || historyLoading} onRemove={outfitAttachment.clear} />}
               {attachment && <div className="mb-2 flex items-center gap-2 rounded-xl border border-black/15 p-2">
                 <img src={attachment.url} alt="Ảnh đã chọn để tìm giày" className="h-14 w-14 shrink-0 rounded-lg object-contain" />
                 <div className="min-w-0 flex-1 text-[11px]">
@@ -576,13 +600,15 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                   disabled={!backendConnected || waiting || typing || orderBusy || historyLoading || historyFailed}
                   onClick={() => fileInputRef.current?.click()}
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-black/5 disabled:opacity-30 ${focusClass}`}><ImagePlus size={20} /></button>
+                <OutfitAttachButton disabled={!user || !backendConnected || waiting || typing || orderBusy || historyLoading || historyFailed}
+                  onSelect={file => { try { outfitAttachment.select(file); setAttachment(null); setError(""); } catch (cause) { setError(cause instanceof Error ? cause.message : "Không chọn được ảnh."); } }} />
                 <label htmlFor={`${transcriptId}-input`} className="sr-only">Tin nhắn cho trợ lý Sole</label>
                 <textarea id={`${transcriptId}-input`} ref={inputRef} value={draft} rows={1} maxLength={2000} disabled={waiting || typing || orderBusy || historyLoading || historyFailed}
                   placeholder={attachment ? "Thêm size, ngân sách…" : "Nhắn tin hoặc gửi ảnh giày"} onChange={event => { setDraft(event.target.value); setDemoState(null); }}
                   onCompositionStart={() => { composingRef.current = true; }} onCompositionEnd={() => { composingRef.current = false; }}
                   onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !composingRef.current) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
                   className="max-h-20 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-base leading-6 text-black outline-none placeholder:text-black/45 disabled:opacity-60 sm:text-sm" />
-                <button type="submit" disabled={(!draft.trim() && !attachment) || waiting || typing || orderBusy || historyLoading || historyFailed} aria-label={attachment ? "Gửi ảnh tìm giày" : "Gửi tin nhắn"} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black text-white disabled:cursor-not-allowed disabled:opacity-30 ${focusClass}`}><SmallIcon name="send" /></button>
+                <button type="submit" disabled={(!draft.trim() && !attachment && !outfitAttachment.attachment) || waiting || typing || orderBusy || historyLoading || historyFailed} aria-label={attachment ? "Gửi ảnh tìm giày" : "Gửi tin nhắn"} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black text-white disabled:cursor-not-allowed disabled:opacity-30 ${focusClass}`}><SmallIcon name="send" /></button>
               </form>
               <p className="mt-1.5 text-center text-[10px] leading-4 text-black/50">{onSend ? "Kiểm tra sản phẩm trước khi đặt hàng." : "Demo giao diện, chưa tra cứu sản phẩm thật."}</p>
             </footer>

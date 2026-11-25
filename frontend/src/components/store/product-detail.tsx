@@ -8,12 +8,13 @@ import { ProductReviews } from "@/components/store/product-reviews";
 import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/format";
 import { useWishlist } from "@/services/wishlist";
-import { apiAsset, apiRequest } from "@/services/http";
-import type { Detail } from "@/services/catalog";
+import { apiAsset } from "@/services/http";
+import { productDetailForColor } from "@/services/catalog";
 import type { Product } from "@/types/product";
+import { imagesForColor, initialColorName } from "@/lib/product-images";
 
 export function ProductDetail({ product }: { product: Product }) {
-  const [selectedColor, setSelectedColor] = useState(product.colors[0]?.name ?? "");
+  const [selectedColor, setSelectedColor] = useState(() => initialColorName(product));
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const [imageIndex, setImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -23,10 +24,10 @@ export function ProductDetail({ product }: { product: Product }) {
   const { addItem, pending, loading } = useCart();
   const colorId = product.variants?.find(v => v.color.name === selectedColor)?.color.id;
   const colorImages = useQuery({ queryKey: ["catalog", "gallery", product.id, colorId], enabled: !!colorId,
-    queryFn: () => apiRequest<Detail>("/products/" + product.id + "/detail?colorId=" + colorId) });
+    queryFn: () => productDetailForColor(product.id, colorId!), staleTime: 30000 });
   const variant = product.variants?.find(v => v.color.name === selectedColor && Number(v.size.label) === selectedSize);
   const stock = variant?.available ? variant.availableQuantity : 0;
-  const gallery = (colorImages.data?.gallery ?? product.gallery)?.filter(i => !i.colorId || i.colorId === colorId) ?? [];
+  const gallery = imagesForColor(colorImages.data?.gallery ?? product.gallery, colorId);
   const image = gallery[imageIndex] ?? gallery[0];
   const add = async () => {
     if (!selectedSize) { setMessage("Vui lòng chọn size."); return; }
@@ -41,8 +42,9 @@ export function ProductDetail({ product }: { product: Product }) {
     <div className="product-detail-layout">
       <section className="product-gallery" aria-label="Ảnh sản phẩm">
         {colorImages.error && <p role="alert">{colorImages.error.message}</p>}
-        <div className="gallery-main"><ProductMedia index={image?.spriteIndex ?? product.imageIndex} src={apiAsset(image?.url) ?? product.imageUrl} alt={image?.altText || product.name} />
-          <span className="gallery-index">{gallery.length ? Math.min(imageIndex + 1, gallery.length) : 1} / {gallery.length || 1}</span></div>
+        <div className="gallery-main">{(!product.api || image) ? <ProductMedia index={image?.spriteIndex ?? product.imageIndex} src={image ? apiAsset(image.url) : product.imageUrl} alt={`${image?.altText || product.name}, màu ${selectedColor}`} />
+          : <p role="status" className="px-4 text-center text-sm text-black/60">{colorImages.isFetching ? "Đang tải ảnh màu…" : `Chưa có ảnh cho màu ${selectedColor}.`}</p>}
+          <span className="gallery-index">{gallery.length ? Math.min(imageIndex + 1, gallery.length) : 0} / {gallery.length}</span></div>
         <div className="gallery-thumbs" aria-label="Chọn ảnh">{gallery.map((photo, index) => <button key={photo.id} aria-label={`Ảnh ${index + 1}`} aria-pressed={index === imageIndex} data-active={index === imageIndex} onClick={() => setImageIndex(index)}>
           <ProductMedia index={photo.spriteIndex ?? 0} src={apiAsset(photo.url)} alt={photo.altText} /></button>)}</div>
       </section>

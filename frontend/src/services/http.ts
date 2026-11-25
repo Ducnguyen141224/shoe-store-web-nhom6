@@ -31,6 +31,8 @@ function url(path: string) {
   return `${apiBaseUrl}${path}`;
 }
 
+export const apiResourceUrl = (path: string) => url(path);
+
 async function parseProblem(response: Response): Promise<ApiError> {
   const contentType = response.headers.get("content-type") ?? "";
   let problem: ApiProblem = {};

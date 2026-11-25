@@ -1,0 +1,21 @@
+{
+  "checkedAt": "2026-11-25T11:17:06.366Z",
+  "validationDatabase": "soleva_catalog_validation_20261125",
+  "products": 200,
+  "colorways": 393,
+  "variants": 2261,
+  "uniqueImageHashes": 393,
+  "localStockAfterMainImport": 0,
+  "demoAvailableVariants": 1294,
+  "checks": {
+    "repeatImport": true,
+    "colorImageCoverage": true,
+    "noDuplicateVariants": true,
+    "repeatDemoInitialization": true,
+    "preservesLaterStockChanges": true,
+    "inventoryLedgerReconciles": true,
+    "sourceImageAssociations": true,
+    "imageFilesHashVerified": true
+  },
+  "actualApplicationDatabaseModified": false
+}
