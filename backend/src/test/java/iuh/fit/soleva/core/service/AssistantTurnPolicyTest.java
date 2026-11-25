@@ -32,4 +32,11 @@ class AssistantTurnPolicyTest {
         for (String text : new String[]{"Gợi ý đôi phù hợp với tôi", "Xin chào", "Cảm ơn", "Cho tôi gợi ý nhé"})
             assertThat(AssistantTurnPolicy.hasShoppingNeeds(text)).as(text).isFalse();
     }
+    @Test void whyARecommendationWasMadeDoesNotSearchAgainUnlessRequested() {
+        for (String text : new String[]{"tại sao lại gợi ý như vậy", "Vì sao bạn đề xuất đôi này?",
+                "Giải thích lý do gợi ý những đôi trên"})
+            assertThat(AssistantTurnPolicy.allowsCatalog(text)).as(text).isFalse();
+        for (String text : new String[]{"Tại sao gợi ý vậy? Tìm đôi khác dưới 1 triệu", "Giải thích rồi gợi ý thêm đôi khác", "Vì sao gợi ý này, thêm đôi thứ hai vào giỏ"})
+            assertThat(AssistantTurnPolicy.allowsCatalog(text)).as(text).isTrue();
+    }
 }

@@ -45,7 +45,7 @@ public class InteractionRepository {
                 JOIN categories c ON c.id=p.category_id
                 WHERE e.user_id=? AND e.occurred_at>=? AND p.lifecycle_status='ACTIVE' AND c.active=true
                 GROUP BY p.id,p.name,p.category_id,c.name,p.price,p.gender
-                ORDER BY interestScore DESC, p.id LIMIT 8
+                ORDER BY interestScore DESC, p.id LIMIT 100
                 """, userId, since);
     }
 }

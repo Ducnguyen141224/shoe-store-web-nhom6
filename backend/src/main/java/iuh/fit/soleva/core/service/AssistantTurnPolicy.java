@@ -1,41 +1,94 @@
 package iuh.fit.soleva.core.service;
 
-/** Excludes social/explanation turns; remaining turns may search only if the model needs catalog data. */
 public final class AssistantTurnPolicy {
-    private AssistantTurnPolicy() { }
+
+    private static final String SOCIAL_MESSAGE =
+            "(?:xin chao|chao|hello|hi|hey|cam on|thank you|thanks|ok|oke|okay|tam biet|bye)"
+                    + "(?:\\s+(?:ban|sole|nhe|nha|a|nhieu|rat nhieu|shop))*";
+    private static final String STOP_RECOMMENDATION =
+            "(?s).*(?:khong can|dung|ngung|thoi) (?:goi y|tim|hien thi|hien|liet ke) (?:san pham|giay).*";
+    private static final String EXPLAIN_RECOMMENDATION =
+            "(?s).*(?:tai sao|vi sao|ly do|giai thich).*\\b(?:goi y|de xuat)\\b.*";
+    private static final String PRODUCT_ACTION =
+            "(?s).*\\b(?:tim|cho xem|liet ke|them|dat|mua|so sanh)\\b.*";
+    private static final String MORE_RECOMMENDATIONS =
+            "(?s).*\\b(?:goi y|de xuat) (?:them|khac|lai|moi)\\b.*";
+    private static final String SEARCH_REQUEST =
+            "(?s).*(?:tim |goi y |de xuat |tu van |cho xem |them .*gio|bo .*gio|so sanh ).*";
+    private static final String GENERAL_EXPLANATION =
+            "(?s).*(?:la gi|tai sao|vi sao|giai thich|hoat dong the nao|cach hoat dong|cam on|xin chao|chao ban|chinh sach|doi tra|bao hanh|van chuyen|phi ship).*";
+
+    private AssistantTurnPolicy() {
+    }
 
     public static boolean allowsCatalog(String message) {
-        String text = AssistantSearchConstraints.normalize(message).trim()
-                .replaceAll("[!?.…,]+", " ").replaceAll("\\s+", " ").trim();
-        if (text.matches("(?:xin chao|chao|hello|hi|hey|cam on|thank you|thanks|ok|oke|okay|tam biet|bye)(?:\\s+(?:ban|sole|nhe|nha|a|nhieu|rat nhieu|shop))*")) return false;
-        if (text.matches("(?s).*(?:khong can|dung|ngung|thoi) (?:goi y|tim|hien thi|hien|liet ke) (?:san pham|giay).*")) return false;
-        // General explanations should not trigger product recommendations. An explicit search request takes precedence.
-        boolean wantsSearch = text.matches("(?s).*(?:tim |goi y |de xuat |tu van |cho xem |them .*gio|bo .*gio|so sanh ).*");
-        boolean explanation = text.matches("(?s).*(?:la gi|tai sao|vi sao|giai thich|hoat dong the nao|cach hoat dong|cam on|xin chao|chao ban|chinh sach|doi tra|bao hanh|van chuyen|phi ship).*");
-        return wantsSearch || !explanation;
+        String text = cleanMessage(message);
+
+        if (text.matches(SOCIAL_MESSAGE)) {
+            return false;
+        }
+        if (text.matches(STOP_RECOMMENDATION)) {
+            return false;
+        }
+
+        boolean asksWhy = text.matches(EXPLAIN_RECOMMENDATION);
+        String textWithoutRecommendationWords = text.replaceAll("(?:goi y|de xuat)", " ");
+        boolean requestsAnotherAction = textWithoutRecommendationWords.matches(PRODUCT_ACTION)
+                || text.matches(MORE_RECOMMENDATIONS);
+        if (asksWhy && !requestsAnotherAction) {
+            return false;
+        }
+
+        if (text.matches(SEARCH_REQUEST)) {
+            return true;
+        }
+        if (text.matches(GENERAL_EXPLANATION)) {
+            return false;
+        }
+        return true;
     }
 
     public static String plainReply(String reply) {
         return reply.replaceAll("(?m)^\\h*\\*\\h+", "- ").replace("*", "").trim();
     }
 
-    /** A request for a personal recommendation, rather than a product action or a social turn. */
     public static boolean asksPersonalRecommendation(String message) {
         String text = AssistantSearchConstraints.normalize(message);
         boolean recommendation = text.matches("(?s).*\\b(goi y|de xuat|tu van)\\b.*");
         boolean personal = text.matches("(?s).*(phu hop(?: nhat)? (?:voi |cho )?(?:toi|minh)\\b"
-                + "|(?:cho|voi) (?:toi|minh)\\b|so thich (?:cua )?(?:toi|minh)\\b|ca nhan\\b|lich su\\b|tuong tac\\b|toi (?:vua|da) xem\\b).*");
+                + "|(?:cho|voi) (?:toi|minh)\\b|so thich\\b|ca nhan\\b|lich su\\b|tuong tac\\b|toi (?:vua|da) xem\\b).*");
         boolean generalRequest = text.trim().matches("(?:goi y|de xuat|tu van) (?:cho )?(?:toi|minh)[!?.… ]*");
-        return recommendation && (personal || generalRequest);
+        if (!recommendation) {
+            return false;
+        }
+        return personal || generalRequest;
     }
 
-    /** Only concrete user text is considered; the caller excludes assistant/client-supplied history. */
     public static boolean hasShoppingNeeds(String message) {
-        var constraints = AssistantSearchConstraints.parse(message);
-        if (constraints.maxPrice()!=null || constraints.size()!=null || constraints.color()!=null || constraints.gender()!=null)
+        AssistantSearchConstraints constraints = AssistantSearchConstraints.parse(message);
+        if (constraints.maxPrice() != null || constraints.size() != null
+                || constraints.color() != null || constraints.gender() != null) {
             return true;
+        }
         String text = AssistantSearchConstraints.normalize(message);
         return text.matches("(?s).*\\b(di hoc|di lam|di choi|di bo|chay bo|tap gym|tap luyen|du lich"
                 + "|the thao|canvas|sandal|sneaker|boot|em chan|nhe chan|thoang khi|chong truot)\\b.*");
+    }
+
+    public static boolean needsSemanticMatch(String query) {
+        String text = AssistantSearchConstraints.normalize(query);
+        text = text.replaceAll("(?:duoi|toi da|khong qua|ngan sach)\\s*\\d+(?:[.,]\\d+)*\\s*(?:trieu|tr|nghin|ngan|k|vnd|dong)?", " ");
+        text = text.replaceAll("(?:size|co)\\s*\\d{2}(?:[.,]5)?", " ");
+        text = text.replaceAll("(?:mau\\s+)?(?:den|trang|xanh|do|hong|vang|nau|xam|be)\\b", " ");
+        text = text.replaceAll("\\b(?:goi y|de xuat|tu van|phu hop|so thich|ca nhan|lich su|tuong tac|san pham)\\b", " ");
+        text = text.replaceAll("\\b(?:tim|giay|dep|doi|mau|gia|nam|nu|toi|minh|voi|cho|theo|cua|nhat|nhung|cac|mot|vai|ban|sole|nhe|nha|a)\\b", " ");
+        return !text.replaceAll("[\\p{Punct}\\s…]+", "").isBlank();
+    }
+
+    private static String cleanMessage(String message) {
+        String text = AssistantSearchConstraints.normalize(message).trim();
+        text = text.replaceAll("[!?.…,]+", " ");
+        text = text.replaceAll("\\s+", " ");
+        return text.trim();
     }
 }

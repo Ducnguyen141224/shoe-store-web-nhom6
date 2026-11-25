@@ -29,4 +29,17 @@ class AssistantSearchConstraintsTest {
         assertThat(filter.maxPrice()).isNull();
         assertThat(filter.matchesVariant("Xanh", "39")).isTrue();
     }
+    @Test void underIsStrictButAtMostIncludesBoundaryAndTrAbbreviationWorks() {
+        var under = AssistantSearchConstraints.parse("Giày size 40 giá dưới 1tr");
+        assertThat(under.maxPrice()).isEqualByComparingTo("1000000");
+        assertThat(under.matchesProduct(new BigDecimal("1000000"), Product.Gender.UNISEX)).isFalse();
+        assertThat(under.matchesProduct(new BigDecimal("999999"), Product.Gender.UNISEX)).isTrue();
+        assertThat(AssistantSearchConstraints.parse("tối đa 1 triệu")
+                .matchesProduct(new BigDecimal("1000000"), Product.Gender.UNISEX)).isTrue();
+    }
+    @Test void genericShoeRequestDoesNotBecomeSlipperFilter() {
+        assertThat(AssistantSearchConstraints.parse("Tìm giày dép dưới 1tr").productType()).isNull();
+        assertThat(AssistantSearchConstraints.parse("Không cần giày chạy bộ. Tìm sandal dưới 500k").productType())
+                .isEqualTo("sandal");
+    }
 }

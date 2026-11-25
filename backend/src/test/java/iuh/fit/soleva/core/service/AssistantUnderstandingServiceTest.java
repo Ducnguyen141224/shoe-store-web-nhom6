@@ -13,10 +13,10 @@ class AssistantUnderstandingServiceTest {
     private final AssistantUnderstandingService service = new AssistantUnderstandingService(interactions);
 
     @Test void readsOnlyAuthenticatedUsersHistory() {
-        when(interactions.interests(eq(7L),any())).thenReturn(List.of(Map.of("categoryName","Sneaker","interestScore",8)));
+        when(interactions.interests(eq(7L),any())).thenReturn(List.of(Map.of("productId",5L,"categoryName","Sneaker","interestScore",8)));
         var profile = service.understand(7L);
         assertThat(profile.status()).isEqualTo("AVAILABLE");
-        assertThat(profile.searchHint()).isEqualTo("Sneaker");
+        assertThat(profile.productIds()).containsExactly(5L);
         verify(interactions).interests(eq(7L),any());
     }
     @Test void noHistoryIsNotInvented() {
