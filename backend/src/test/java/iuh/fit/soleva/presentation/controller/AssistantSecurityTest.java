@@ -17,11 +17,14 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import iuh.fit.soleva.presentation.exception.ApiExceptionHandler;
+
 @WebMvcTest({AssistantController.class, AssistantAdminController.class, InteractionController.class})
-@Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class})
+@Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class, ApiExceptionHandler.class})
 class AssistantSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean AssistantService assistant;
+    @MockitoBean AssistantImageSearchService imageSearch;
     @MockitoBean AssistantOrderService assistantOrders;
     @MockitoBean AssistantRetrievalService retrieval;
     @MockitoBean AssistantCatalogSyncService catalogSync;
@@ -112,5 +115,71 @@ class AssistantSecurityTest {
                 .with(user("c").roles("CUSTOMER")).with(csrf()).contentType("application/json").content("{\"confirmed\":false}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(assistantOrders);
+    }
+
+    private org.springframework.mock.web.MockMultipartFile image() {
+        return new org.springframework.mock.web.MockMultipartFile("image", "shoe.png", "image/png", new byte[]{1});
+    }
+
+    @Test void imageSearchRequiresLoginAllowedRoleAndCsrf() throws Exception {
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(csrf()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(user("c").roles("CUSTOMER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(user("s").roles("STAFF")).with(csrf()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(imageSearch);
+    }
+
+    @Test void imageSearchBindsFileCaptionAndRevisionToTheAuthenticatedAccount() throws Exception {
+        var account = new iuh.fit.soleva.core.entity.UserAccount();
+        account.setStatus("ACTIVE"); account.setSecurityVersion(0);
+        when(users.findById(7L)).thenReturn(java.util.Optional.of(account));
+        when(imageSearch.search(any(), eq(7L))).thenReturn(new AssistantChatResponse("Kết quả theo ảnh"));
+        for (String role : new String[]{"CUSTOMER", "ADMIN"}) {
+            mvc.perform(multipart("/api/v1/assistant/search/image").file(image())
+                    .param("message", "size 42 dưới 1 triệu").param("revision", "3")
+                    .with(user(new AccountPrincipal(7L,"u","unused",role,"ACTIVE",0))).with(csrf()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.reply").value("Kết quả theo ảnh"));
+        }
+        verify(imageSearch, times(2)).search(argThat(request -> request.image().getOriginalFilename().equals("shoe.png")
+                && request.message().equals("size 42 dưới 1 triệu") && request.revision() == 3L), eq(7L));
+    }
+
+    @Test void imageSearchRejectsMissingImageLongCaptionAndInvalidRevision() throws Exception {
+        var customer = user(new AccountPrincipal(7L,"u","unused","CUSTOMER","ACTIVE",0));
+        var account = new iuh.fit.soleva.core.entity.UserAccount();
+        account.setStatus("ACTIVE"); account.setSecurityVersion(0);
+        when(users.findById(7L)).thenReturn(java.util.Optional.of(account));
+        mvc.perform(multipart("/api/v1/assistant/search/image").with(customer).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).param("message", "x".repeat(2001)).with(customer).with(csrf()))
+                .andExpect(status().isBadRequest());
+        for (String revision : new String[]{"-1", "undefined"}) {
+            mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).param("revision", revision).with(customer).with(csrf()))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(imageSearch);
+    }
+
+    @Test void imageSearchSerializesProviderAndConflictErrorsAsActionableProblemDetail() throws Exception {
+        var customer = user(new AccountPrincipal(7L, "u", "unused", "CUSTOMER", "ACTIVE", 0));
+        var account = new iuh.fit.soleva.core.entity.UserAccount();
+        account.setStatus("ACTIVE"); account.setSecurityVersion(0);
+        when(users.findById(7L)).thenReturn(java.util.Optional.of(account));
+
+        when(imageSearch.search(any(), eq(7L)))
+                .thenThrow(new CatalogException(503, "IMAGE_ANALYSIS_UNAVAILABLE", "Chưa phân tích được ảnh."));
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(customer).with(csrf()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("IMAGE_ANALYSIS_UNAVAILABLE"))
+                .andExpect(jsonPath("$.detail").value("Chưa phân tích được ảnh."));
+
+        when(imageSearch.search(any(), eq(7L)))
+                .thenThrow(new OrderConflictException("ASSISTANT_CHANGED", "Hội thoại đã thay đổi."));
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(customer).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ASSISTANT_CHANGED"))
+                .andExpect(jsonPath("$.detail").value("Hội thoại đã thay đổi."));
     }
 }

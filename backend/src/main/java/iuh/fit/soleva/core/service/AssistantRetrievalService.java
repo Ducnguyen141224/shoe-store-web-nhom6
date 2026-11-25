@@ -29,6 +29,10 @@ public class AssistantRetrievalService {
         return retrieve(query, List.of(), AssistantSearchConstraints.parse(query));
     }
 
+    public Retrieval retrieve(String query, AssistantSearchConstraints constraints) {
+        return retrieve(query, List.of(), constraints);
+    }
+
     public Retrieval retrieve(String query, List<Long> trackedIds, AssistantSearchConstraints constraints) {
         var ranked = new LinkedHashMap<Long, AssistantProduct>();
         try {

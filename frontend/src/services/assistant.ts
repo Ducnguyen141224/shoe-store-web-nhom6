@@ -10,7 +10,23 @@ export type AssistantChatRequest = {
     history: ReadonlyArray<AssistantMessage>;
     signal: AbortSignal;
     revision?: number;
+    image?: File;
 };
+
+export const ASSISTANT_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
+export const ASSISTANT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+
+export function validateAssistantImage(file: File): string | null {
+    const allowedTypes = ASSISTANT_IMAGE_ACCEPT.split(",");
+    if (file.type) {
+        if (!allowedTypes.includes(file.type)) return "Chỉ nhận ảnh JPEG, PNG hoặc WebP.";
+    } else if (!/\.(jpe?g|jfif|png|webp)$/i.test(file.name)) {
+        return "Chỉ nhận ảnh JPEG, PNG hoặc WebP.";
+    }
+    if (!file.size) return "Ảnh đang trống. Bạn chọn ảnh khác nhé.";
+    if (file.size > ASSISTANT_IMAGE_MAX_BYTES) return "Mỗi ảnh tối đa 8 MB. Bạn chọn ảnh nhỏ hơn nhé.";
+    return null;
+}
 
 export type AssistantProduct = {
     id: number; name: string; slug: string; price: string | number;
@@ -75,15 +91,24 @@ export const confirmAssistantOrder = (id: string) =>
 export async function sendAssistantMessage(
     request: AssistantChatRequest,
 ): Promise<AssistantChatResponse> {
+    let body: BodyInit;
+    if (request.image) {
+        const error = validateAssistantImage(request.image);
+        if (error) throw new Error(error);
+        const form = new FormData();
+        form.append("image", request.image);
+        form.append("message", request.message);
+        if (request.revision !== undefined) form.append("revision", String(request.revision));
+        body = form;
+    } else {
+        body = JSON.stringify({ message: request.message, revision: request.revision });
+    }
     const response = await apiRequest<AssistantChatResponse>(
-        "/assistant/chat",
+        request.image ? "/assistant/search/image" : "/assistant/chat",
         {
             method: "POST",
             signal: request.signal,
-            body: JSON.stringify({
-                message: request.message,
-                revision: request.revision,
-            }),
+            body,
         },
     );
 

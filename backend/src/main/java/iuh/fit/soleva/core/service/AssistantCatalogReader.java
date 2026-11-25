@@ -23,19 +23,38 @@ public class AssistantCatalogReader {
 
     @Transactional(readOnly = true)
     public List<CatalogText> documents() {
-        return products.findAll().stream().filter(this::visible).map(this::text).toList();
+        var visible = products.findAll().stream().filter(this::visible).toList();
+        if (visible.isEmpty()) return List.of();
+        var colorsByProduct = activeColorsByProduct(visible.stream().map(Product::getId).toList());
+        return visible.stream().map(p -> text(p, colorsByProduct.getOrDefault(p.getId(), Set.of()))).toList();
     }
 
     @Transactional(readOnly = true)
     public Optional<CatalogText> document(long productId) {
-        return products.findById(productId).filter(this::visible).map(this::text);
+        return products.findById(productId).filter(this::visible)
+                .map(p -> text(p, activeColorsByProduct(List.of(productId)).getOrDefault(productId, Set.of())));
     }
 
-    private CatalogText text(Product p) {
-        return new CatalogText(p.getId(),String.join("\n", "Sản phẩm: " + p.getName(),
-                "Danh mục: " + p.getCategory().getName(), "Giới tính: " + gender(p),
-                "Chất liệu: " + Objects.toString(p.getMaterial(), ""),
-                "Mô tả: " + Objects.toString(p.getDescription(), "")));
+    private Map<Long, Set<String>> activeColorsByProduct(Collection<Long> productIds) {
+        if (productIds.isEmpty()) return Map.of();
+        var colors = new HashMap<Long, Set<String>>();
+        variants.findForAssistant(productIds).stream()
+                .filter(v -> v.isActive() && v.getColor() != null && v.getColor().isActive()
+                        && v.getColor().getName() != null && !v.getColor().getName().isBlank())
+                .forEach(v -> colors.computeIfAbsent(v.getProduct().getId(), ignored -> new LinkedHashSet<>())
+                        .add(v.getColor().getName().trim()));
+        return colors;
+    }
+
+    private CatalogText text(Product p, Collection<String> colors) {
+        var lines = new ArrayList<String>();
+        lines.add("Sản phẩm: " + p.getName());
+        lines.add("Danh mục: " + p.getCategory().getName());
+        lines.add("Giới tính: " + gender(p));
+        if (!colors.isEmpty()) lines.add("Màu sắc: " + String.join(", ", colors));
+        lines.add("Chất liệu: " + Objects.toString(p.getMaterial(), ""));
+        lines.add("Mô tả: " + Objects.toString(p.getDescription(), ""));
+        return new CatalogText(p.getId(), String.join("\n", lines));
     }
 
     @Transactional(readOnly = true)
