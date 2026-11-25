@@ -11,7 +11,7 @@ Dự án được chia thành hai ứng dụng độc lập:
 
 - `frontend/`: ứng dụng React và Vite; chạy các lệnh npm trong thư mục này.
 - `backend/`: khung project Java Maven, Java 21, package gốc `iuh.fit.soleva`; đã khai báo dependencies Spring Boot 3.5.16, MariaDB và thư viện theo kế hoạch. Các package vẫn trống, chưa có class khởi động/API. Cấu hình kết nối mẫu nằm trong `src/main/resources/application.properties` và lấy thông tin nhạy cảm từ biến môi trường. `mvn verify` kiểm tra khung; bỏ `spring-boot.repackage.skip` khi thêm main class để đóng gói executable JAR.
-- Hai ứng dụng dùng chung repository Git; hướng dẫn và tài liệu chung nằm ở thư mục gốc.
+- Hai ứng dụng dùng chung repository Git; tài liệu chung nằm trong `docs/`, báo cáo Word trong `docs/reports/`. `README.md` và hướng dẫn cho AI vẫn nằm ở thư mục gốc.
 
 Backend tổ chức theo tầng trong package gốc `iuh.fit.soleva`:
 

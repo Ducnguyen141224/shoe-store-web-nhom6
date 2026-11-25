@@ -58,9 +58,13 @@ backend/
       java/iuh/fit/soleva/
       resources/
 AGENTS.md              # Hướng dẫn chung cho hai ứng dụng
-BACKEND_PLAN.md        # Kế hoạch triển khai backend
+docs/                 # Tài liệu, hướng dẫn và báo cáo Word
+  BACKEND_PLAN.md      # Kế hoạch triển khai backend
+  reports/             # Báo cáo V2, phân công và tài liệu AI
 README.md              # Hướng dẫn chạy dự án
 ```
+
+Tài liệu được tổng hợp tại [docs/README.md](docs/README.md).
 
 ## Định tuyến
 
@@ -68,11 +72,11 @@ Các tuyến đường được khai báo tập trung trong `frontend/src/App.ts
 
 ## Kết nối hệ thống máy chủ
 
-Thành viên mới xem [hướng dẫn dựng SOLEVA trên máy riêng](TEAM_SETUP.md) để import MariaDB, cấu hình email/Google và chạy hai ứng dụng theo đúng thứ tự.
+Thành viên mới xem [hướng dẫn dựng SOLEVA trên máy riêng](docs/TEAM_SETUP.md) để import MariaDB, cấu hình email/Google và chạy hai ứng dụng theo đúng thứ tự.
 
-Backend đã có Spring Boot và API REST cho tài khoản, phân quyền, hồ sơ, quản trị khách hàng và email. Cấu hình MariaDB dùng biến môi trường trong `backend/src/main/resources/application.properties`. Xem `backend/README.md` và `backend/ACCOUNT_API.md` để chạy và tích hợp API; kế hoạch tổng thể nằm trong `BACKEND_PLAN.md`.
+Backend đã có Spring Boot và API REST cho tài khoản, phân quyền, hồ sơ, quản trị khách hàng và email. Cấu hình MariaDB dùng biến môi trường trong `backend/src/main/resources/application.properties`. Xem `backend/README.md` và `docs/backend/ACCOUNT_API.md` để chạy và tích hợp API; kế hoạch tổng thể nằm trong `docs/BACKEND_PLAN.md`.
 
-Backend tổ chức theo tầng `core`, `infrastructure`, `presentation`, gần mẫu học trên lớp. Các thành viên vẫn phụ trách chức năng riêng, nhưng đặt lớp vào package tầng dùng chung. React đảm nhiệm giao diện phía client; backend sẽ cung cấp Spring MVC REST API trả JSON. Chi tiết nhiệm vụ nằm trong `PHAN_CONG_NHOM_6.md` và bản Word cùng tên.
+Backend tổ chức theo tầng `core`, `infrastructure`, `presentation`, gần mẫu học trên lớp. Các thành viên vẫn phụ trách chức năng riêng, nhưng đặt lớp vào package tầng dùng chung. React đảm nhiệm giao diện phía client; backend sẽ cung cấp Spring MVC REST API trả JSON. Chi tiết nhiệm vụ nằm trong `docs/PHAN_CONG_NHOM_6.md` và bản Word cùng tên.
 
 Frontend đã có `frontend/src/services` cho các API tài khoản. Sao chép `frontend/.env.example` thành `frontend/.env.local` trước khi chạy Vite. Bản mẫu dùng proxy cho `/api/v1`; khi triển khai độc lập, đặt `VITE_API_URL` và CORS theo môi trường. Ví dụ:
 
