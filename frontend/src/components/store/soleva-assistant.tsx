@@ -524,7 +524,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                   onProductClick={productId => { trackInteraction("AI_RECOMMENDATION_CLICK", productId, user?.id); changeOpen(false); }} />}
                 {message.outfit && <AssistantOutfitCard outfit={message.outfit}
                   onProductClick={productId => { trackInteraction("AI_RECOMMENDATION_CLICK", productId, user?.id); changeOpen(false); }} />}
-                {message.role === "assistant" && message.products && !message.comparison && !message.outfit && <>
+                {message.role === "assistant" && message.products && !message.comparison && !message.outfit && !message.orderSelection && <>
                   {message.retrievalStatus === "UNAVAILABLE" && <p className="mt-1 text-[11px] text-black/60">Chưa kết nối được dữ liệu sản phẩm.</p>}
                   {message.retrievalStatus === "DISABLED" && <p className="mt-1 text-[11px] text-black/60">Chưa bật tra cứu catalog.</p>}
                   {message.products.length > 0 && <ul className="mt-2 w-full space-y-2" aria-label="Sản phẩm tìm được từ catalog">
