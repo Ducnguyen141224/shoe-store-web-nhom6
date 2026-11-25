@@ -423,7 +423,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
       outfitAttachment.clear();
       setWaiting(false);
       const replyId = crypto.randomUUID();
-      if (reduced) {
+      if (reduced || (typeof result !== "string" && result.outfit)) {
         setMessages(previous => [...previous, { id: replyId, role: "assistant", content: response, ...details }]);
         sendingRef.current = false;
         return;
@@ -510,9 +510,9 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
               </div>}
               {historyLoading && <p role="status" className="text-xs">Đang tải hội thoại…</p>}
               {messages.map(message => <div key={message.id} className={`flex flex-col ${message.role === "user" ? "items-end" : "items-start"}`}>
-                <div className={`max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[13px] leading-5 ${message.role === "user" ? "rounded-br-sm bg-black text-white" : "rounded-bl-sm bg-neutral-100 text-black"}`}>
+                {message.role === "assistant" && message.outfit ? <span className="sr-only">Sole:</span> : <div className={`max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[13px] leading-5 ${message.role === "user" ? "rounded-br-sm bg-black text-white" : "rounded-bl-sm bg-neutral-100 text-black"}`}>
                   <span className="sr-only">{message.role === "user" ? "Bạn: " : "Sole: "}</span>{message.content || "…"}
-                </div>
+                </div>}
                 {message.role === "user" && <AssistantOutfitPhoto imageId={message.outfitImageId} previewUrl={message.localImageUrl} />}
                 {message.role === "assistant" && message.understandingStatus === "AVAILABLE" && <p className="mt-1 text-[10px] text-black/60">Có tham khảo tương tác của bạn trong 30 ngày; yêu cầu hiện tại được ưu tiên.</p>}
                 {message.cartProposal && <AssistantCartAction proposal={message.cartProposal} replying={typing} />}
