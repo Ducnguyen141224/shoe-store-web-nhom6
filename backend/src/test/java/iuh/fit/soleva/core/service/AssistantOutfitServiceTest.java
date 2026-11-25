@@ -133,4 +133,25 @@ class AssistantOutfitServiceTest {
             assertThat(result.suggestions().getFirst().reason()).contains(": dép ").doesNotContain(": giày ");
         }
     }
+
+    @Test void severalShoesInTheSameCategoryHaveExplanationsBasedOnTheirOwnDesigns() {
+        var variants = List.of(new AssistantProduct.AvailableVariant("Trắng", "39", 3));
+        var first = new AssistantComparison.Product(1L, "Urban Court", "urban", "Sneaker đô thị", "Mesh và cao su",
+                "Sneaker cổ thấp với đường nét gọn gàng, dễ phối trang phục.", "Unisex", new BigDecimal("990000"), variants, List.of());
+        var second = new AssistantComparison.Product(2L, "Canvas Weekend", "canvas", "Sneaker đô thị", "Canvas và cao su",
+                "Giày đi phố phong cách tối giản, gọn nhẹ và dễ kết hợp.", "Unisex", new BigDecimal("790000"), variants, List.of());
+        when(retrieval.retrieveOutfit(anyString(), any())).thenReturn(new AssistantRetrievalService.Retrieval("MATCHED", List.of(first.card(), second.card())));
+        when(catalog.comparisonProducts(List.of(1L, 2L))).thenReturn(List.of(first, second));
+        String selection = """
+                {"suggestions":[
+                {"productId":1,"color":"Trắng","strategy":"OCCASION","outfitReference":"Áo thun đỏ","evidence":[{"field":"category","quote":"Sneaker đô thị"}]},
+                {"productId":2,"color":"Trắng","strategy":"NEUTRAL","outfitReference":"Quần jean xanh","evidence":[{"field":"description","quote":"Giày đi phố phong cách tối giản, gọn nhẹ và dễ kết hợp."}]}]}
+                """;
+        when(response.content()).thenReturn(PROFILE, selection);
+        var result = service.advise("Phối đồ đi chơi dưới 1 triệu size 39", null, 7, List.of(), null);
+        assertThat(result.suggestions()).hasSize(2);
+        assertThat(result.suggestions().getFirst().reason()).contains("Áo thun đỏ", "Urban Court", "cổ thấp với đường nét gọn gàng");
+        assertThat(result.suggestions().getLast().reason()).contains("Quần jean xanh", "Canvas Weekend", "phong cách tối giản");
+        assertThat(service.reply(result)).contains("Urban Court", "Canvas Weekend", "cổ thấp", "tối giản");
+    }
 }

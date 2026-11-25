@@ -96,6 +96,14 @@ class AssistantOutfitLiveTest {
         var photo = service.advise(message, uploaded.key(), 7, List.of(), null);
         assertThat(photo.profile().description()).containsIgnoringCase("đỏ").containsIgnoringCase("xanh");
         assertThat(photo.suggestions()).isNotEmpty();
+        for (var suggestion : photo.suggestions()) {
+            assertThat(suggestion.reason()).contains(suggestion.product().name());
+            assertThat(suggestion.reason()).containsAnyOf("Catalog mô tả", "Chất liệu");
+            assertThat(suggestion.evidence()).anySatisfy(fact -> {
+                assertThat(suggestion.reason()).contains(fact);
+                assertThat(suggestion.product().description() + " " + suggestion.product().material()).contains(fact);
+            });
+        }
         var raised = service.advise("mình đổi ngân sách từ 1 triệu 5 trở lên", null, 7, List.of(message), photo);
         assertThat(raised.profile()).isSameAs(photo.profile());
         assertThat(raised.needs().minPrice()).isEqualByComparingTo("1500000");
@@ -110,8 +118,13 @@ class AssistantOutfitLiveTest {
     }
 
     private AssistantComparison.Product shoe(long id, String name, String price, String color) {
+        String description = switch ((int) id) {
+            case 1 -> "Sneaker vải canvas cổ thấp, phom tối giản dễ phối quần jean.";
+            case 2 -> "Giày court cổ điển với đường nét gọn gàng cho trang phục hằng ngày.";
+            default -> "Sneaker kiểu dáng thể thao với mảng màu đỏ tạo điểm nhấn.";
+        };
         return new AssistantComparison.Product(id, name, "test-" + id, "Sneaker đô thị", "Canvas và cao su",
-                "Sneaker cổ thấp tối giản, dễ phối quần jean và trang phục hằng ngày", "Unisex", new BigDecimal(price),
+                description, "Unisex", new BigDecimal(price),
                 List.of(new AssistantProduct.AvailableVariant(color, "39", 5)), List.of());
     }
 }

@@ -118,6 +118,11 @@ public class AssistantOutfitService {
                     Chỉ trả JSON với suggestions là mảng. Mỗi phần tử có productId, color (tên màu có trong variants),
                     strategy (NEUTRAL, TONAL, CONTRAST hoặc OCCASION), outfitReference (trích chính xác một phần description của outfit),
                     evidence là mảng 1-2 object field và quote: field chỉ description/material/category, quote trích nguyên văn catalog.
+                    Giải thích riêng từng mẫu: chọn một chi tiết thiết kế hoặc chất liệu cụ thể từ description/material,
+                    không chỉ lặp tên danh mục. Trích đoạn có ý nghĩa đầy đủ, không bỏ từ phủ định, không chọn hướng dẫn vệ sinh/giao hàng.
+                    outfitReference nên là món đồ hoặc chi tiết màu cụ thể trong outfit để thấy mối liên hệ khi phối.
+                    Ưu tiên nêu điểm khác nhau có thật giữa các mẫu; nếu dữ liệu giống nhau thì không bịa khác biệt.
+                    Chỉ dùng category làm căn cứ duy nhất khi catalog không có mô tả/chất liệu cụ thể.
                     NEUTRAL chỉ dùng màu giày trắng, đen, kem, be, xám, nâu. TONAL dùng cùng màu với món được trích.
                     CONTRAST tạo điểm nhấn màu; OCCASION dựa vào phom/danh mục theo dịp khách nêu.
                     Màu áo/quần không bắt buộc màu giày giống hệt. Chỉ chọn màu giày còn đúng size và thỏa yêu cầu màu giày nếu có.
@@ -140,25 +145,11 @@ public class AssistantOutfitService {
                 var variant = product.variants().stream().filter(v -> v.quantity() > 0 && normalize(v.color()).equals(normalize(color))
                         && constraints.matchesVariant(v.color(), v.size())).findFirst().orElse(null);
                 if (variant == null) continue;
-                var evidence = new ArrayList<String>();
-                if (item.path("evidence").isArray()) for (var fact : item.path("evidence")) {
-                    String quote = value(fact, "quote", 200), field = value(fact, "field", 20);
-                    String source = switch (field) { case "description" -> product.description(); case "material" -> product.material(); case "category" -> product.category(); default -> null; };
-                    if (source != null && !quote.isBlank() && quotedIn(source, quote) && evidence.size() < 2) evidence.add(quote);
+                var explanation = AssistantOutfitExplanation.create(product, footwearLabel(product), variant.color(), strategy, reference, item.path("evidence"));
+                if (explanation != null) {
+                    used.add(id);
+                    result.add(new AssistantOutfit.Suggestion(product, variant.color(), variant.size(), explanation.reason(), explanation.evidence()));
                 }
-                if (evidence.isEmpty()) continue;
-                String footwear = footwearLabel(product);
-                String reason = switch (strategy) {
-                    case "NEUTRAL" -> normalize(color).matches(".*\\b(trang|den|kem|be|xam|nau)\\b.*")
-                            ? "Gợi ý phối màu trung tính: " + footwear + " màu " + color + " kết hợp cùng " + reference + "." : null;
-                    case "TONAL" -> normalize(reference).contains(normalize(color))
-                            ? "Gợi ý phối đồng điệu: " + footwear + " màu " + color + " cùng tông với " + reference + "." : null;
-                    case "CONTRAST" -> !normalize(reference).contains(normalize(color))
-                            ? "Gợi ý tạo điểm nhấn: " + footwear + " màu " + color + " phối với " + reference + "." : null;
-                    case "OCCASION" -> "Gợi ý phối kiểu dáng: " + footwear + " thuộc danh mục " + product.category() + " kết hợp cùng " + reference + ".";
-                    default -> null;
-                };
-                if (reason != null) { used.add(id); result.add(new AssistantOutfit.Suggestion(product, variant.color(), variant.size(), reason, List.copyOf(evidence))); }
             }
             return List.copyOf(result);
         } catch (Exception error) { throw new CatalogException(503, "OUTFIT_SUGGESTION_UNAVAILABLE", "Sole đã nhận outfit nhưng chưa chọn được mẫu phối lúc này. Bạn thử lại nhé."); }
