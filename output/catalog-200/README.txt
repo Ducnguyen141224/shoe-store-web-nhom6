@@ -16,13 +16,15 @@ THÀNH PHẦN
 
 CÁCH NHẬP TRÊN MÁY CỦA BẠN
 1. Giải nén toàn bộ gói, giữ thư mục media bên cạnh các file SQL.
-2. Copy các ảnh trong media vào:
-   D:\Video OBS\shoe-store-web-nhom6\backend\uploads\catalog
-   Hoặc mở PowerShell tại thư mục gói và chạy:
+2. Cập nhật backend có hỗ trợ ảnh theo danh mục trước khi cài đặt ảnh.
+   Mở PowerShell tại thư mục gói và chạy (cần Node.js):
    .\install-images.ps1 -ProjectRoot 'D:\Video OBS\shoe-store-web-nhom6'
-   Không cần thay tên ảnh; UUID trong tên ảnh phải khớp storage_key của SQL.
+   Ảnh được lưu một bản trong backend/uploads/catalog/theo-danh-muc, tên có
+   mã mẫu và màu. File .catalog-200-images.properties tại catalog liên kết mã
+   UUID trong database đến đúng ảnh; phải giữ file này cùng thư mục ảnh.
 3. Khi chạy backend trong IntelliJ, đặt Working directory là thư mục backend.
-   Nếu bạn đã đặt app.catalog.storage-root riêng, copy ảnh vào đúng thư mục đó.
+   Nếu bạn đã đặt app.catalog.storage-root riêng, thêm -StorageRoot 'duong-dan-do'
+   khi chạy install-images.ps1 để cài ảnh và file liên kết đúng thư mục.
    Tên thư mục mặc định được backend dùng là ./uploads/catalog.
 4. Trong HeidiSQL, chọn database soleva hiện tại. Chạy TOÀN BỘ file:
    01_import_catalog.sql
@@ -57,20 +59,22 @@ TÁI TẠO ẢNH SAU KHI LẤY CODE TỪ GIT
 Tại thư mục dự án chạy:
 node backend/scripts/build-real-catalog.mjs --materialize
 Ảnh tải về output/catalog-200/media, kiểm tra SHA-256 theo catalog.json.
-Sau đó copy ảnh vào thư mục uploads/catalog như bước 2.
+Sau đó chạy install-images.ps1 như bước 2; không copy ảnh UUID vào catalog.
 
-XEM ẢNH THEO DANH MỤC VÀ TÊN MÀU
-Sau khi copy ảnh vào uploads/catalog, tại thư mục dự án chạy:
+CHUYỂN ẢNH ĐANG CÓ SANG DANH MỤC, CHỈ GIỮ MỘT BẢN
+Sau khi cập nhật backend, tại thư mục dự án chạy:
 node backend/scripts/organize-catalog-images.mjs
 Nếu bạn dùng thư mục ảnh riêng, truyền đường dẫn đó làm tham số:
 node backend/scripts/organize-catalog-images.mjs 'D:/duong-dan/catalog'
 Script tạo thư mục theo-danh-muc ngay bên trong thư mục ảnh:
 - giay-the-thao/HBW000400_nau.jpg
 - dep-thong-dung/BEW001107_kem.jpg
-- danh-sach-anh.csv: đối chiếu danh mục, sản phẩm, màu, tên dễ đọc và tên gốc.
-Đây là các bản sao để quản lý ảnh; file UUID gốc vẫn dùng cho website/database.
-Không xóa hoặc đổi tên các file UUID gốc. Chạy lại script không nhân đôi ảnh,
-không ghi đè ảnh đã khác nội dung so với catalog.
+- danh-sach-anh.csv: đối chiếu danh mục, sản phẩm, màu, tên file và mã database.
+Backend lấy trực tiếp ảnh trong danh mục. Script kiểm tra hash tất cả ảnh,
+ghi file liên kết rồi xóa các bản UUID tương ứng ngoài danh mục.
+Đường dẫn ảnh trên web và dữ liệu đơn hàng vẫn giữ nguyên; không nhập lại SQL.
+Chạy lại script không nhân đôi ảnh, không ghi đè ảnh khác nội dung catalog.
+Khởi động lại backend sau khi cập nhật mã Java.
 
 KIỂM THỬ ĐÃ THỰC HIỆN
 - Nhập SQL 2 lần trong database thử nghiệm riêng: vẫn đúng 200 sản phẩm.

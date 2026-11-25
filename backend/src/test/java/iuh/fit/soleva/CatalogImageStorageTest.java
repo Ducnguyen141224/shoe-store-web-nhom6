@@ -33,6 +33,56 @@ class CatalogImageStorageTest {
         assertThat(storage.store(file("shoe.JPEG", CatalogImageTestSupport.pixels("jpg"))).key()).endsWith(".jpg");
     }
 
+    @Test void readsCategorizedImageUsingExistingPublicKeyAfterOriginalWasRemoved() throws Exception {
+        String key = "00000000-0000-0000-0000-000000000001.jpg";
+        String relative = "theo-danh-muc/giay-the-thao/HBW000400_nau.jpg";
+        Path image = root.resolve(relative);
+        Files.createDirectories(image.getParent());
+        byte[] pixels = CatalogImageTestSupport.pixels("jpg");
+        Files.write(image, pixels);
+        Files.writeString(root.resolve(".catalog-200-images.properties"), key + "=" + relative + "\n");
+        assertThat(Files.exists(root.resolve(key))).isFalse();
+        assertThat(storage.read(key).bytes()).isEqualTo(pixels);
+        assertThat(storage.read(key).contentType()).isEqualTo("image/jpeg");
+    }
+
+    @Test void rejectsUnsafeAliasTargetsAndMismatchedExtensions() throws Exception {
+        String key = "00000000-0000-0000-0000-000000000001.jpg";
+        for (String target : List.of("../secret.jpg", "theo-danh-muc/giay/../../secret.jpg",
+                "C:/secret.jpg", "theo-danh-muc/giay/SHOE_den.png")) {
+            Files.writeString(root.resolve(".catalog-200-images.properties"), key + "=" + target + "\n");
+            assertThatThrownBy(() -> storage.read(key)).isInstanceOf(CatalogException.class);
+        }
+    }
+
+    @Test void uploadsLiveInCategorizedFolderAndRollbackOnlyRemovesTheNewUpload() throws Exception {
+        var saved = storage.store(file("shoe.jpg", CatalogImageTestSupport.pixels("jpg")));
+        Path uploaded = root.resolve("theo-danh-muc/tai-len/" + saved.key());
+        assertThat(uploaded).isRegularFile();
+        assertThat(root.resolve(saved.key())).doesNotExist();
+        storage.discardNewUpload(saved.key());
+        assertThat(uploaded).doesNotExist();
+        Path legacy = root.resolve(saved.key());
+        Files.write(legacy, CatalogImageTestSupport.pixels("jpg"));
+        assertThat(storage.read(saved.key()).bytes()).isEqualTo(Files.readAllBytes(legacy));
+        storage.discardNewUpload(saved.key());
+        assertThat(legacy).isRegularFile();
+    }
+
+    @Test void refusesSymlinkedCategoryDirectories() throws Exception {
+        Path outside = Files.createTempDirectory("catalog-outside-");
+        try {
+            Files.createDirectories(root.resolve("theo-danh-muc"));
+            try { Files.createSymbolicLink(root.resolve("theo-danh-muc/giay"), outside); }
+            catch (java.io.IOException | UnsupportedOperationException ex) {
+                Assumptions.assumeTrue(false, "Symlinks are unavailable on this machine");
+            }
+            String key = "00000000-0000-0000-0000-000000000001.jpg";
+            Files.writeString(root.resolve(".catalog-200-images.properties"), key + "=theo-danh-muc/giay/SHOE_den.jpg\n");
+            assertThatThrownBy(() -> storage.read(key)).isInstanceOf(CatalogException.class);
+        } finally { Files.deleteIfExists(outside); }
+    }
+
     @Test void rejectsSpoofedContentAndWrongExtension() {
         assertThatThrownBy(() -> storage.store(file("shoe.png", "not an image".getBytes()))).isInstanceOf(CatalogException.class);
         assertThatThrownBy(() -> storage.store(file("shoe.jpg", CatalogImageTestSupport.pixels("png")))).hasMessageContaining("khớp");

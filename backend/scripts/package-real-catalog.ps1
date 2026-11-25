@@ -7,7 +7,7 @@ if (Test-Path -LiteralPath $taskZipPath) { throw 'Archive already exists; choose
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $taskZip = [System.IO.Compression.ZipFile]::Open($taskZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
 try {
-    foreach ($taskName in @('README.txt','install-images.ps1','01_import_catalog.sql','02_demo_stock.sql','03_hide_old_placeholder_products.sql','04_verify.sql','catalog.json','products.csv','verification.json')) {
+    foreach ($taskName in @('README.txt','install-images.ps1','organize-images.mjs','01_import_catalog.sql','02_demo_stock.sql','03_hide_old_placeholder_products.sql','04_verify.sql','catalog.json','products.csv','verification.json')) {
         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($taskZip, (Join-Path $taskPack $taskName), $taskName, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
     }
     foreach ($taskProduct in $taskManifest.products) {
