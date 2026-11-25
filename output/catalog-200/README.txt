@@ -59,6 +59,19 @@ node backend/scripts/build-real-catalog.mjs --materialize
 Ảnh tải về output/catalog-200/media, kiểm tra SHA-256 theo catalog.json.
 Sau đó copy ảnh vào thư mục uploads/catalog như bước 2.
 
+XEM ẢNH THEO DANH MỤC VÀ TÊN MÀU
+Sau khi copy ảnh vào uploads/catalog, tại thư mục dự án chạy:
+node backend/scripts/organize-catalog-images.mjs
+Nếu bạn dùng thư mục ảnh riêng, truyền đường dẫn đó làm tham số:
+node backend/scripts/organize-catalog-images.mjs 'D:/duong-dan/catalog'
+Script tạo thư mục theo-danh-muc ngay bên trong thư mục ảnh:
+- giay-the-thao/HBW000400_nau.jpg
+- dep-thong-dung/BEW001107_kem.jpg
+- danh-sach-anh.csv: đối chiếu danh mục, sản phẩm, màu, tên dễ đọc và tên gốc.
+Đây là các bản sao để quản lý ảnh; file UUID gốc vẫn dùng cho website/database.
+Không xóa hoặc đổi tên các file UUID gốc. Chạy lại script không nhân đôi ảnh,
+không ghi đè ảnh đã khác nội dung so với catalog.
+
 KIỂM THỬ ĐÃ THỰC HIỆN
 - Nhập SQL 2 lần trong database thử nghiệm riêng: vẫn đúng 200 sản phẩm.
 - Kiểm tra SKU và tổ hợp màu–size không trùng; mỗi màu đều có ảnh tương ứng.
