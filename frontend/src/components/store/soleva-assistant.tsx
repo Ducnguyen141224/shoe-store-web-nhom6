@@ -318,7 +318,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
   function chooseImage(file: File | undefined) {
     if (!file || sendingRef.current || orderBusy || historyLoading || historyFailed) return;
     const problem = validateAssistantImage(file);
-    if (problem) { setError(problem); return; }
+    if (problem) { setAttachment(null); setError(problem); return; }
     const url = URL.createObjectURL(file);
     imageUrlsRef.current.add(url);
     setAttachment({ file, url });
@@ -404,21 +404,22 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
     event.preventDefault();
     const image = attachment;
     const originalDraft = draft;
-    const text = draft.trim() || (image ? "Tìm giày tương tự ảnh này" : "");
-    if (!text || sendingRef.current || orderBusy || historyLoading || historyFailed || (user && backendConnected && revision === undefined)) return;
+    const caption = draft.trim();
+    const displayText = caption || (image ? "Tìm giày tương tự ảnh này" : "");
+    if (!displayText || sendingRef.current || orderBusy || historyLoading || historyFailed || (user && backendConnected && revision === undefined)) return;
     followLatest();
     sendingRef.current = true;
     setDemoState(null); setGreeting(false); setError(""); setDraft(""); setAttachment(null); setWaiting(true);
-    const nextMessages: Message[] = [...messages, { id: crypto.randomUUID(), role: "user", content: text, imageUrl: image?.url }];
+    const nextMessages: Message[] = [...messages, { id: crypto.randomUUID(), role: "user", content: displayText, imageUrl: image?.url }];
     setMessages(nextMessages);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       let result: string | AssistantChatResponse;
-      if (onSend) result = await onSend({ message: text, history: [], revision, image: image?.file, signal: controller.signal });
+      if (onSend) result = await onSend({ message: image ? caption : displayText, history: [], revision, image: image?.file, signal: controller.signal });
       else {
         await new Promise<void>(resolve => { demoWaitRef.current = setTimeout(resolve, 1100); });
-        result = demoReply(text);
+        result = demoReply(displayText);
       }
       const response = typeof result === "string" ? result : result.reply;
       const details = typeof result === "string" ? {} : { products: result.products, retrievalStatus: result.retrievalStatus, cartProposal: result.cartProposal, understandingStatus: result.understandingStatus, orderSelection: result.orderSelection };

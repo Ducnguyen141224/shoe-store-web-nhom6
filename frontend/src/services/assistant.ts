@@ -17,7 +17,12 @@ export const ASSISTANT_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
 export const ASSISTANT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
 export function validateAssistantImage(file: File): string | null {
-    if (!ASSISTANT_IMAGE_ACCEPT.split(",").includes(file.type)) return "Chỉ nhận ảnh JPEG, PNG hoặc WebP.";
+    const allowedTypes = ASSISTANT_IMAGE_ACCEPT.split(",");
+    if (file.type) {
+        if (!allowedTypes.includes(file.type)) return "Chỉ nhận ảnh JPEG, PNG hoặc WebP.";
+    } else if (!/\.(jpe?g|jfif|png|webp)$/i.test(file.name)) {
+        return "Chỉ nhận ảnh JPEG, PNG hoặc WebP.";
+    }
     if (!file.size) return "Ảnh đang trống. Bạn chọn ảnh khác nhé.";
     if (file.size > ASSISTANT_IMAGE_MAX_BYTES) return "Mỗi ảnh tối đa 8 MB. Bạn chọn ảnh nhỏ hơn nhé.";
     return null;

@@ -118,4 +118,32 @@ class AssistantImageSearchServiceTest {
         verifyNoInteractions(retrieval);
         verify(memory, never()).save(anyLong(), anyLong(), any());
     }
+
+    @Test void realWorldSmartphoneJpegAndMismatchedWebExtensionsAreAccepted() throws Exception {
+        byte[] jpeg = CatalogImageTestSupport.pixels("jpg");
+        byte[] paddedJpeg = new byte[jpeg.length + 12];
+        System.arraycopy(jpeg, 0, paddedJpeg, 0, jpeg.length);
+        paddedJpeg[jpeg.length] = 0x4D;
+        paddedJpeg[jpeg.length + 1] = 0x50;
+        service.search(new AssistantImageSearchRequest(
+                new MockMultipartFile("image", "photo.jfif", "image/jpeg", paddedJpeg), "", 3L), 7L);
+        verify(analyzer).describe(argThat(img -> img.contentType().equals("image/jpeg")));
+
+        byte[] webp = getClass().getResourceAsStream("/seed/shoe-sample.webp").readAllBytes();
+        service.search(new AssistantImageSearchRequest(
+                new MockMultipartFile("image", "downloaded-shoe.jpg", "image/jpeg", webp), "", 3L), 7L);
+        verify(analyzer).describe(argThat(img -> img.contentType().equals("image/webp")));
+    }
+
+    @Test void truncatedJpegIsRejectedAndEmptyCaptionDoesNotPolluteVectorQuery() {
+        byte[] jpeg = CatalogImageTestSupport.pixels("jpg");
+        byte[] truncated = java.util.Arrays.copyOf(jpeg, jpeg.length - 4);
+        assertThatThrownBy(() -> service.search(new AssistantImageSearchRequest(
+                new MockMultipartFile("image", "broken.jpg", "image/jpeg", truncated), "", 3L), 7L))
+                .isInstanceOf(CatalogException.class);
+        verifyNoInteractions(analyzer);
+
+        service.search(new AssistantImageSearchRequest(image(), "   ", 3L), 7L);
+        verify(retrieval).retrieve(argThat(q -> q.contains("Sneaker trắng đế thấp") && !q.contains("Yêu cầu của khách:")), any());
+    }
 }

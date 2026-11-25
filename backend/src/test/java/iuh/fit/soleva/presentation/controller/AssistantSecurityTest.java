@@ -17,8 +17,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import iuh.fit.soleva.presentation.exception.ApiExceptionHandler;
+
 @WebMvcTest({AssistantController.class, AssistantAdminController.class, InteractionController.class})
-@Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class})
+@Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class, ApiExceptionHandler.class})
 class AssistantSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean AssistantService assistant;
@@ -146,5 +148,26 @@ class AssistantSecurityTest {
                     .andExpect(status().isBadRequest());
         }
         verifyNoInteractions(imageSearch);
+    }
+
+    @Test void imageSearchSerializesProviderAndConflictErrorsAsActionableProblemDetail() throws Exception {
+        var customer = user(new AccountPrincipal(7L, "u", "unused", "CUSTOMER", "ACTIVE", 0));
+        var account = new iuh.fit.soleva.core.entity.UserAccount();
+        account.setStatus("ACTIVE"); account.setSecurityVersion(0);
+        when(users.findById(7L)).thenReturn(java.util.Optional.of(account));
+
+        when(imageSearch.search(any(), eq(7L)))
+                .thenThrow(new CatalogException(503, "IMAGE_ANALYSIS_UNAVAILABLE", "Chưa phân tích được ảnh."));
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(customer).with(csrf()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("IMAGE_ANALYSIS_UNAVAILABLE"))
+                .andExpect(jsonPath("$.detail").value("Chưa phân tích được ảnh."));
+
+        when(imageSearch.search(any(), eq(7L)))
+                .thenThrow(new OrderConflictException("ASSISTANT_CHANGED", "Hội thoại đã thay đổi."));
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(customer).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ASSISTANT_CHANGED"))
+                .andExpect(jsonPath("$.detail").value("Hội thoại đã thay đổi."));
     }
 }

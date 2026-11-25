@@ -108,3 +108,16 @@ test("an empty assistant reply is rejected instead of displaying a successful bl
   const { api } = await client({ reply: " " });
   await assert.rejects(api.sendAssistantMessage(request({ image: image() })), /chưa trả về/);
 });
+
+test("jfif and webp files with empty browser MIME type pass client validation while unknown extensions fail", async () => {
+  for (const name of ["shoe.jfif", "shoe.webp"]) {
+    const { api, requests } = await client();
+    const file = new File(["image bytes"], name, { type: "" });
+    await api.sendAssistantMessage(request({ message: "", image: file }));
+    assert.equal(requests.length, 2);
+  }
+  const { api, requests } = await client();
+  const bad = new File(["image bytes"], "shoe.bmp", { type: "" });
+  await assert.rejects(api.sendAssistantMessage(request({ message: "", image: bad })), /Chỉ nhận ảnh/);
+  assert.equal(requests.length, 0);
+});

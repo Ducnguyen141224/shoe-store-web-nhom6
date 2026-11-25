@@ -32,19 +32,20 @@ public class AssistantImageSearchService {
             throw conflict("ASSISTANT_CHANGED", "Hội thoại đã thay đổi. Hãy tải lại hội thoại trước khi gửi tiếp.");
         }
         String caption = request.message() == null ? "" : request.message().trim();
-        var description = analyzer.describe(images.validate(request.image()));
+        var description = analyzer.describe(images.validateSearchImage(request.image()));
         String question = "[Tìm giày bằng ảnh]" + (caption.isEmpty() ? "" : " " + caption);
         AssistantRetrievalService.Retrieval found;
         String reply;
-        if (!description.footwear()) {
+        String visual = Boolean.TRUE.equals(description.footwear()) && description.description() != null
+                ? AssistantTurnPolicy.plainReply(description.description().trim()) : "";
+        if (!Boolean.TRUE.equals(description.footwear()) || visual.isBlank()) {
             found = new AssistantRetrievalService.Retrieval("NO_MATCH", List.of());
             reply = "Sole chưa nhận diện được giày dép trong ảnh này. Bạn gửi ảnh rõ hơn, chụp trọn đôi giày hoặc dép nhé.";
         } else {
-            String visual = AssistantTurnPolicy.plainReply(description.description().trim());
             question += "\nĐặc điểm trong ảnh: " + visual;
             // Only the customer's caption may impose hard price/size/gender constraints.
-            found = retrieval.retrieve("Tìm giày dép tương tự: " + visual + "\nYêu cầu của khách: " + caption,
-                    AssistantSearchConstraints.parse(caption));
+            String query = "Tìm giày dép tương tự: " + visual + (caption.isEmpty() ? "" : "\nYêu cầu của khách: " + caption);
+            found = retrieval.retrieve(query, AssistantSearchConstraints.parse(caption));
             reply = "Sole nhận diện: " + visual + "\n" + switch (found.status()) {
                 case "MATCHED" -> "Đây là những sản phẩm có đặc điểm tương tự trong cửa hàng, chưa phải xác nhận đúng mẫu trong ảnh. Bạn có thể bổ sung size hoặc ngân sách để chọn tiếp.";
                 case "NO_MATCH" -> "Chưa tìm được sản phẩm phù hợp với ảnh và yêu cầu này. Bạn thử ảnh khác hoặc điều chỉnh yêu cầu nhé.";

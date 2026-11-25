@@ -75,6 +75,42 @@ public class CatalogImageStorage {
         return new ValidatedImage(bytes, type(ext), width, height);
     }
 
+    /** Decode and validate a customer search photo without enforcing filename extensions or strict trailing-byte layouts. */
+    public ValidatedImage validateSearchImage(MultipartFile file) {
+        if (file == null) throw invalid("Vui lòng chọn ảnh để tìm kiếm.");
+        String filename = file.getOriginalFilename();
+        if (filename != null && (filename.length() > 200
+                || filename.contains("/") || filename.contains("\\") || filename.contains(":")
+                || filename.chars().anyMatch(Character::isISOControl))) {
+            throw invalid("Tên file không hợp lệ.");
+        }
+        if (file.getSize() > MAX_BYTES) throw tooLarge();
+        byte[] bytes;
+        try (InputStream stream = file.getInputStream()) { bytes = stream.readNBytes(MAX_BYTES + 1); }
+        catch (IOException ex) { throw invalid("Không đọc được file ảnh."); }
+        if (bytes.length > MAX_BYTES) throw tooLarge();
+        if (bytes.length == 0) throw invalid("File ảnh rỗng.");
+        String format;
+        int width;
+        int height;
+        try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) throw invalid("Nội dung file không phải ảnh hợp lệ.");
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input, true, true);
+                format = reader.getFormatName().toLowerCase(Locale.ROOT).replace("jpeg", "jpg");
+                if (!Set.of("png", "jpg", "webp").contains(format)) throw invalid("Chỉ nhận PNG, JPEG và WebP.");
+                checkSearchImageIntegrity(bytes, format);
+                width = reader.getWidth(0);
+                height = reader.getHeight(0);
+                if (width < 1 || height < 1 || (long) width * height > MAX_PIXELS) throw invalid("Ảnh vượt quá 25 triệu điểm ảnh.");
+                if (reader.read(0) == null) throw invalid("Không giải mã được ảnh.");
+            } finally { reader.dispose(); }
+        } catch (IOException | IllegalArgumentException ex) { throw invalid("File ảnh bị hỏng hoặc không được hỗ trợ."); }
+        return new ValidatedImage(bytes, type(format), width, height);
+    }
+
     public Media read(String key) {
         Path path = resolve(key);
         try {
@@ -106,6 +142,33 @@ public class CatalogImageStorage {
             default -> false;
         };
         if (!valid) throw invalid("Ảnh bị cắt cụt hoặc có nội dung dư không hợp lệ.");
+    }
+
+    private void checkSearchImageIntegrity(byte[] b, String format) {
+        int n = b.length;
+        boolean valid = switch (format) {
+            case "jpg" -> n >= 4 && (b[0] & 255) == 0xFF && (b[1] & 255) == 0xD8 && containsJpegEoi(b);
+            case "png" -> containsPngIend(b);
+            case "webp" -> n >= 12 && (8L + Integer.toUnsignedLong((b[4] & 255) | (b[5] & 255) << 8
+                    | (b[6] & 255) << 16 | (b[7] & 255) << 24)) <= n;
+            default -> false;
+        };
+        if (!valid) throw invalid("Ảnh bị cắt cụt hoặc không hợp lệ.");
+    }
+
+    private static boolean containsJpegEoi(byte[] b) {
+        for (int i = 2; i < b.length - 1; i++) {
+            if ((b[i] & 255) == 0xFF && (b[i + 1] & 255) == 0xD9) return true;
+        }
+        return false;
+    }
+
+    private static boolean containsPngIend(byte[] b) {
+        byte[] iend = {0, 0, 0, 0, 73, 69, 78, 68, (byte) 174, 66, 96, (byte) 130};
+        for (int i = 8; i <= b.length - iend.length; i++) {
+            if (Arrays.equals(b, i, i + iend.length, iend, 0, iend.length)) return true;
+        }
+        return false;
     }
 
     private String type(String ext) { return ext.equals("jpg") ? "image/jpeg" : "image/" + ext; }

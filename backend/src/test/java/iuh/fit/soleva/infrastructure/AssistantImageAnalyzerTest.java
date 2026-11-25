@@ -62,4 +62,24 @@ class AssistantImageAnalyzerTest {
         assertThatThrownBy(() -> analyzer.describe(image)).hasMessageContaining("hỗ trợ ảnh")
                 .hasMessageNotContaining("secret upstream payload");
     }
+
+    @Test void parsesMarkdownFencedOrProseWrappedJsonAndTruncatesLongDescription() {
+        response("Đây là kết quả:\n```json\n{\"footwear\":true,\"description\":\"Sneaker đen đế trắng\"}\n```");
+        assertThat(analyzer.describe(image).description()).isEqualTo("Sneaker đen đế trắng");
+
+        String longText = "Giày thể thao màu trắng ".repeat(50).trim();
+        response("{\"footwear\":true,\"description\":\"" + longText + "\"}");
+        var truncated = analyzer.describe(image);
+        assertThat(truncated.footwear()).isTrue();
+        assertThat(truncated.description().length()).isLessThanOrEqualTo(600);
+    }
+
+    @Test void blankVisionModelFallsBackToDefaultChatClientModel() {
+        var defaultAnalyzer = new AssistantImageAnalyzer(ChatClient.builder(model).build(), "  ");
+        response("{\"footwear\":true,\"description\":\"Giày chạy bộ\"}");
+        assertThat(defaultAnalyzer.describe(image).description()).isEqualTo("Giày chạy bộ");
+        var captured = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(captured.capture());
+        assertThat(captured.getValue().getOptions()).isNull();
+    }
 }
