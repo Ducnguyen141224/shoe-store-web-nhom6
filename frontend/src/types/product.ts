@@ -11,6 +11,7 @@ export type Product = {
   status: ProductStatus;
   imageIndex: 0 | 1 | 2 | 3;
   imageUrl?: string;
+  selectedColorId?: number | null;
   colors: { name: string; value: string }[];
   sizes: number[];
   unavailableSizes: number[];
