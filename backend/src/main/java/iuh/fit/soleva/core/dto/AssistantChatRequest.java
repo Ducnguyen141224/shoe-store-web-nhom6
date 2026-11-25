@@ -20,10 +20,12 @@ public record AssistantChatRequest(
                 message = "Chỉ gửi tối đa 20 tin nhắn gần nhất."
         )
         List<@NotNull @Valid HistoryMessage> history,
-        @jakarta.validation.constraints.PositiveOrZero Long revision
+        @jakarta.validation.constraints.PositiveOrZero Long revision,
+        @Pattern(regexp = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)", message = "Ảnh outfit không hợp lệ.") String outfitImageId
 ) {
     // Compatibility only: client history is validated but never used as trusted memory.
     public AssistantChatRequest(String message, List<HistoryMessage> history) { this(message, history, null); }
+    public AssistantChatRequest(String message, List<HistoryMessage> history, Long revision) { this(message, history, revision, null); }
     public record HistoryMessage(
             @NotBlank(message = "vai trò tin nhắn không được để trống")
             @Pattern(

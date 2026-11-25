@@ -13,7 +13,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class AssistantOutfitConversationTest {
-    @Test void textOutfitAndFollowUpAreStoredAndReloaded() throws Exception {
+    @Test void uploadedOutfitAndFollowUpAreStoredAndReloadedWithTheOwnerImageReference() throws Exception {
         var client = mock(ChatClient.class); var retrieval = mock(AssistantRetrievalService.class);
         var catalog = mock(AssistantCatalogReader.class); var memory = mock(AssistantMemoryRepository.class);
         var outfits = mock(AssistantOutfitService.class); var json = new ObjectMapper();
@@ -23,18 +23,19 @@ class AssistantOutfitConversationTest {
         var outfit = new AssistantOutfit(new AssistantOutfit.Profile("Áo đỏ quần xanh",List.of(new AssistantOutfit.Garment("Áo","đỏ")),"casual"),
                 AssistantComparisonService.needs(List.of("Đi học dưới 1 triệu size 39")),List.of(new AssistantOutfit.Suggestion(product,"Trắng","39","Phối trung tính",List.of("Giày đi phố"))),List.of(),List.of(),"MATCHED");
         when(memory.load(7L,false)).thenReturn(new AssistantMemoryRepository.Snapshot(0,AssistantConversation.empty()));
-        when(outfits.advise(anyString(),anyList(),any())).thenReturn(outfit);
+        when(outfits.advise(anyString(),any(),eq(7L),anyList(),any())).thenReturn(outfit);
         when(outfits.reply(outfit)).thenReturn("Sole gợi ý Canvas");
-        var result = service.chat(new AssistantChatRequest("Phối đồ áo đỏ quần xanh",List.of(),0L),7L);
+        String image = "00000000-0000-0000-0000-000000000007.png";
+        var result = service.chat(new AssistantChatRequest("Phối đồ theo ảnh",List.of(),0L,image),7L);
         assertThat(result.outfit()).isEqualTo(outfit);
         var state = org.mockito.ArgumentCaptor.forClass(AssistantConversation.class);
         verify(memory).save(eq(7L),eq(0L),state.capture());
         var reloaded = json.readValue(json.writeValueAsString(state.getValue()),AssistantConversation.class);
-        assertThat(reloaded.messages().getFirst().content()).isEqualTo("Phối đồ áo đỏ quần xanh");
+        assertThat(reloaded.messages().getFirst().outfitImageId()).isEqualTo(image);
         assertThat(reloaded.messages().getLast().outfit()).isEqualTo(outfit);
         when(memory.load(7L,false)).thenReturn(new AssistantMemoryRepository.Snapshot(1,reloaded));
         service.chat(new AssistantChatRequest("Ngân sách tối đa 800 nghìn",List.of(),1L),7L);
-        verify(outfits).advise(eq("Ngân sách tối đa 800 nghìn"),anyList(),eq(outfit));
+        verify(outfits).advise(eq("Ngân sách tối đa 800 nghìn"),isNull(),eq(7L),anyList(),eq(outfit));
         verifyNoInteractions(client);
     }
 }

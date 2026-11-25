@@ -87,17 +87,17 @@ public class AssistantService {
        boolean sameOutfit = previousOutfit != null && lastFeature != null && lastFeature.outfit()!=null
                && previousOutfit.suggestions().stream().map(s -> s.product().id()).toList()
                .equals(state.latestProducts().stream().map(iuh.fit.soleva.core.dto.AssistantProduct::id).toList());
-       boolean outfitTurn = (AssistantTurnPolicy.allowsCatalog(request.message()) && AssistantOutfitService.requested(request.message()))
+       boolean outfitTurn = request.outfitImageId()!=null || (AssistantTurnPolicy.allowsCatalog(request.message()) && AssistantOutfitService.requested(request.message()))
                || (sameOutfit && AssistantTurnPolicy.allowsCatalog(request.message()) && AssistantOutfitService.followsUp(request.message())
                && !AssistantComparisonService.requested(request.message()) && !normalizedOutfitTurn.matches("(?s).*\\b(mua|dat|lay|chot|gio)\\b.*"));
        if (outfitTurn) {
            if (outfits == null) throw new IllegalStateException("Outfit service is not configured");
            var history = state.messages().stream().filter(e -> "user".equals(e.role())).map(AssistantConversation.Entry::content).toList();
-           var outfit = outfits.advise(request.message(), history, previousOutfit);
+           var outfit = outfits.advise(request.message(), request.outfitImageId(), userId, history, previousOutfit);
            var cards = outfit.suggestions().stream().map(s -> s.product().card()).toList();
            var answer = new AssistantChatResponse(outfits.reply(outfit), cards, outfit.retrievalStatus(), null, "NO_HISTORY",
                    null, null, snapshot.revision()+1, null, outfit);
-           memory.save(userId, snapshot.revision(), state.append(request.message(), answer, cards, null, null));
+           memory.save(userId, snapshot.revision(), state.append(request.message(), answer, cards, null, null, request.outfitImageId()));
            return answer;
        }
        List<Message> messages = new ArrayList<>();

@@ -10,6 +10,7 @@ export type AssistantChatRequest = {
     history: ReadonlyArray<AssistantMessage>;
     signal: AbortSignal;
     revision?: number;
+    outfitImageId?: string;
 };
 
 export type AssistantProduct = {
@@ -70,6 +71,7 @@ export type AssistantStoredMessage = AssistantMessage & {
     orderSelection?: AssistantOrderSelection | null;
     comparison?: AssistantComparison | null;
     outfit?: AssistantOutfit | null;
+    outfitImageId?: string | null;
 };
 export type AssistantConversation = {
     revision: number;
@@ -94,6 +96,10 @@ export const loadAssistantConversation = (signal?: AbortSignal) =>
 export const resetAssistantConversation = () =>
     apiRequest<AssistantConversation>("/assistant/conversation", { method: "DELETE" });
 
+export const uploadAssistantOutfitImage = (file: File, signal?: AbortSignal) => {
+    const body = new FormData(); body.append("file", file);
+    return apiRequest<{ key: string; contentType: string; width: number; height: number }>("/assistant/outfit-images", { method: "POST", body, signal });
+};
 export const loadAssistantOrderDraft = async (signal?: AbortSignal): Promise<AssistantOrderDraft | null> => {
     // Accept the old backend's empty 200 as well as 204 and a JSON null response.
     const draft = await apiRequest<AssistantOrderDraft | null | undefined>("/assistant/orders/draft", { signal }, { allowEmptyResponse: true });
@@ -117,6 +123,7 @@ export async function sendAssistantMessage(
             body: JSON.stringify({
                 message: request.message,
                 revision: request.revision,
+                outfitImageId: request.outfitImageId,
             }),
         },
     );

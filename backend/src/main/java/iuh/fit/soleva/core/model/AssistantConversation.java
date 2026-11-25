@@ -8,10 +8,10 @@ public record AssistantConversation(List<Entry> messages, List<AssistantProduct>
                                     AssistantOrderSelection orderSelection, String pendingDraftId) {
     public record Entry(String id, String role, String content, List<AssistantProduct> products,
                         AssistantCartProposal cartProposal, AssistantOrderSelection orderSelection, AssistantComparison comparison,
-                        AssistantOutfit outfit) {
+                        AssistantOutfit outfit, String outfitImageId) {
         public Entry(String id, String role, String content, List<AssistantProduct> products,
                      AssistantCartProposal cartProposal, AssistantOrderSelection orderSelection, AssistantComparison comparison) {
-            this(id, role, content, products, cartProposal, orderSelection, comparison, null);
+            this(id, role, content, products, cartProposal, orderSelection, comparison, null, null);
         }
         public Entry(String id, String role, String content, List<AssistantProduct> products,
                      AssistantCartProposal cartProposal, AssistantOrderSelection orderSelection) {
@@ -26,10 +26,16 @@ public record AssistantConversation(List<Entry> messages, List<AssistantProduct>
     public AssistantConversation append(String question, AssistantChatResponse answer,
                                         List<AssistantProduct> results, AssistantOrderSelection selection,
                                         String draftId) {
+        return append(question, answer, results, selection, draftId, null);
+    }
+
+    public AssistantConversation append(String question, AssistantChatResponse answer,
+                                        List<AssistantProduct> results, AssistantOrderSelection selection,
+                                        String draftId, String outfitImageId) {
         var entries = new ArrayList<>(messages);
-        entries.add(new Entry(UUID.randomUUID().toString(), "user", question, List.of(), null, null));
+        entries.add(new Entry(UUID.randomUUID().toString(), "user", question, List.of(), null, null, null, null, outfitImageId));
         entries.add(new Entry(UUID.randomUUID().toString(), "assistant", answer.reply(), answer.products(),
-                answer.cartProposal(), answer.orderSelection(), answer.comparison(), answer.outfit()));
+                answer.cartProposal(), answer.orderSelection(), answer.comparison(), answer.outfit(), null));
         return new AssistantConversation(List.copyOf(entries.subList(Math.max(0, entries.size()-20), entries.size())),
                 List.copyOf(results), selection, draftId);
     }

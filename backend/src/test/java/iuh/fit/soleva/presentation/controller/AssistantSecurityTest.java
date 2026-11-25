@@ -17,7 +17,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest({AssistantController.class, AssistantAdminController.class, InteractionController.class})
+@WebMvcTest({AssistantController.class, AssistantAdminController.class, InteractionController.class, AssistantOutfitImageController.class})
 @Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class})
 class AssistantSecurityTest {
     @Autowired MockMvc mvc;
@@ -25,10 +25,29 @@ class AssistantSecurityTest {
     @MockitoBean AssistantOrderService assistantOrders;
     @MockitoBean AssistantRetrievalService retrieval;
     @MockitoBean AssistantCatalogSyncService catalogSync;
+    @MockitoBean iuh.fit.soleva.infrastructure.storage.AssistantOutfitImageStorage outfitImages;
     @MockitoBean InteractionService interactions;
     @MockitoBean UserRepository users;
     @MockitoBean UserDetailsService userDetails;
     private static final String CHAT = "{\"message\":\"Chào Sole\",\"history\":[]}";
+
+    @Test void outfitPhotosRequireLoginAndUploadRequiresCsrf() throws Exception {
+        var file = new org.springframework.mock.web.MockMultipartFile("file","outfit.png","image/png",new byte[]{1,2});
+        mvc.perform(get("/api/v1/assistant/outfit-images/test.png")).andExpect(status().isUnauthorized());
+        mvc.perform(multipart("/api/v1/assistant/outfit-images").file(file).with(csrf())).andExpect(status().isUnauthorized());
+        mvc.perform(multipart("/api/v1/assistant/outfit-images").file(file).with(user("c").roles("CUSTOMER"))).andExpect(status().isForbidden());
+        verifyNoInteractions(outfitImages);
+    }
+
+    @Test void privatePhotoReadsUseTheAuthenticatedOwnerAndDisableCaching() throws Exception {
+        var account=new iuh.fit.soleva.core.entity.UserAccount(); account.setStatus("ACTIVE"); account.setSecurityVersion(0);
+        when(users.findById(7L)).thenReturn(java.util.Optional.of(account));
+        when(outfitImages.read(7L,"test.png")).thenReturn(new iuh.fit.soleva.infrastructure.storage.CatalogImageStorage.Media(new byte[]{1,2},"image/png"));
+        mvc.perform(get("/api/v1/assistant/outfit-images/test.png").with(user(new AccountPrincipal(7L,"u","unused","CUSTOMER","ACTIVE",0))))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(header().string("X-Content-Type-Options","nosniff"));
+        verify(outfitImages).read(7L,"test.png");
+    }
 
     @Test void noDraftReturnsExplicitNoContentInsteadOfAnEmptyJsonResponse() throws Exception {
         var account=new iuh.fit.soleva.core.entity.UserAccount();
