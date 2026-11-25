@@ -17,7 +17,7 @@ public class CatalogImageStorage {
     public static final int MAX_BYTES = 8 * 1024 * 1024;
     private static final long MAX_PIXELS = 25_000_000;
     private static final String KEY = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)";
-    private static final String CATALOG_PATH = "theo-danh-muc/[a-z0-9]+(?:-[a-z0-9]+)*/[A-Z0-9]+_[a-z0-9]+(?:-[a-z0-9]+)*\\.(png|jpg|webp)";
+    private static final String CATALOG_PATH = "theo-danh-muc/[a-z0-9]+(?:-[a-z0-9]+)*/(?:[A-Z0-9]+|[a-z0-9]+(?:-[a-z0-9]+)*)_[a-z0-9]+(?:-[a-z0-9]+)*\\.(png|jpg|webp)";
     private static final String IMAGE_INDEX = ".catalog-200-images.properties";
     private final Path root;
 

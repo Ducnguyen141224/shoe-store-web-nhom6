@@ -20,7 +20,7 @@ CÁCH NHẬP TRÊN MÁY CỦA BẠN
    Mở PowerShell tại thư mục gói và chạy (cần Node.js):
    .\install-images.ps1 -ProjectRoot 'D:\Video OBS\shoe-store-web-nhom6'
    Ảnh được lưu một bản trong backend/uploads/catalog/theo-danh-muc, tên có
-   mã mẫu và màu. File .catalog-200-images.properties tại catalog liên kết mã
+   tên sản phẩm không dấu và màu. File .catalog-200-images.properties liên kết mã
    UUID trong database đến đúng ảnh; phải giữ file này cùng thư mục ảnh.
 3. Khi chạy backend trong IntelliJ, đặt Working directory là thư mục backend.
    Nếu bạn đã đặt app.catalog.storage-root riêng, thêm -StorageRoot 'duong-dan-do'
@@ -67,11 +67,14 @@ node backend/scripts/organize-catalog-images.mjs
 Nếu bạn dùng thư mục ảnh riêng, truyền đường dẫn đó làm tham số:
 node backend/scripts/organize-catalog-images.mjs 'D:/duong-dan/catalog'
 Script tạo thư mục theo-danh-muc ngay bên trong thư mục ảnh:
-- giay-the-thao/HBW000400_nau.jpg
-- dep-thong-dung/BEW001107_kem.jpg
+- giay-the-thao/giay-the-thao-nu-bitis-hunter-aura-2-0_nau.jpg
+- dep-thong-dung/dep-nu-bitis-ben-thanh_kem.jpg
+- Tên sản phẩm và màu viết thường, không dấu, nối các từ bằng dấu gạch ngang.
+- Bỏ mã mẫu khỏi tên file; nếu tên sản phẩm trùng trong danh mục thì thêm -2,
+  -3... để phân biệt. Mã mẫu vẫn có trong danh-sach-anh.csv để tra cứu.
 - danh-sach-anh.csv: đối chiếu danh mục, sản phẩm, màu, tên file và mã database.
 Backend lấy trực tiếp ảnh trong danh mục. Script kiểm tra hash tất cả ảnh,
-ghi file liên kết rồi xóa các bản UUID tương ứng ngoài danh mục.
+ghi file liên kết rồi xóa các bản UUID và các tên file mã mẫu cũ tương ứng.
 Đường dẫn ảnh trên web và dữ liệu đơn hàng vẫn giữ nguyên; không nhập lại SQL.
 Chạy lại script không nhân đôi ảnh, không ghi đè ảnh khác nội dung catalog.
 Khởi động lại backend sau khi cập nhật mã Java.

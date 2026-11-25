@@ -55,6 +55,17 @@ class CatalogImageStorageTest {
         }
     }
 
+    @Test void readsProductNameWithoutAccentsThroughExistingPublicKey() throws Exception {
+        String key = "00000000-0000-0000-0000-000000000002.jpg";
+        String relative = "theo-danh-muc/giay-the-thao/giay-the-thao-nu-bitis-hunter-aura-2-0_nau.jpg";
+        Path image = root.resolve(relative);
+        Files.createDirectories(image.getParent());
+        byte[] pixels = CatalogImageTestSupport.pixels("jpg");
+        Files.write(image, pixels);
+        Files.writeString(root.resolve(".catalog-200-images.properties"), key + "=" + relative + "\n");
+        assertThat(storage.read(key).bytes()).isEqualTo(pixels);
+    }
+
     @Test void uploadsLiveInCategorizedFolderAndRollbackOnlyRemovesTheNewUpload() throws Exception {
         var saved = storage.store(file("shoe.jpg", CatalogImageTestSupport.pixels("jpg")));
         Path uploaded = root.resolve("theo-danh-muc/tai-len/" + saved.key());
