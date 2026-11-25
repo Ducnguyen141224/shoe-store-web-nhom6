@@ -12,6 +12,37 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class AssistantComparisonServiceTest {
+    @Test void changedLowerUpperAndRangeBudgetsReplaceEarlierBoundsAcrossTurns() throws Exception {
+        var lower = AssistantComparisonService.needs(List.of("Đi chơi dưới 1 triệu size 39", "mình đổi ngân sách từ 1 triệu 5 trở lên"));
+        assertThat(lower.minPrice()).isEqualByComparingTo("1500000");
+        assertThat(lower.maxPrice()).isNull();
+        assertThat(lower.size()).isEqualTo("39");
+        var range = AssistantComparisonService.needs(List.of("trên 2 triệu", "từ 800k đến 1tr5", "màu trắng"));
+        assertThat(range.minPrice()).isEqualByComparingTo("800000");
+        assertThat(range.maxPrice()).isEqualByComparingTo("1500000");
+        var upper = AssistantComparisonService.needs(List.of("từ 1tr5 trở lên", "dưới 1 triệu"));
+        assertThat(upper.minPrice()).isNull();
+        assertThat(upper.maxPrice()).isEqualByComparingTo("1000000");
+        var unlimited = AssistantComparisonService.needs(List.of("trên 2 triệu", "không giới hạn ngân sách"));
+        assertThat(unlimited.minPrice()).isNull();
+        assertThat(unlimited.maxPrice()).isNull();
+        assertThat(unlimited.unlimitedBudget()).isTrue();
+        var legacy = new ObjectMapper().readValue("{\"purpose\":\"di hoc\",\"maxPrice\":1000000,\"color\":null,\"size\":\"39\",\"gender\":null,\"unlimitedBudget\":false}", AssistantComparison.Needs.class);
+        assertThat(legacy.minPrice()).isNull();
+        assertThat(legacy.maxPrice()).isEqualByComparingTo("1000000");
+    }
+
+    @Test void comparisonExplainsLowerBudgetExclusionsAndAsksAboutReversedRanges() {
+        var variants = List.of(new AssistantProduct.AvailableVariant("Trắng", "39", 3));
+        when(catalog.comparisonProducts(List.of(1L, 2L))).thenReturn(List.of(product(1, "990000", variants), product(2, "1590000", variants)));
+        var result = service.compare(List.of(1L, 2L), List.of(), List.of("Đi chơi dưới 1 triệu size 39", "Từ 1tr5 trở lên"));
+        assertThat(result.questions()).isEmpty();
+        assertThat(result.products().getFirst().limitations()).contains("Thấp hơn giá tối thiểu đã chọn");
+        assertThat(result.products().getLast().limitations()).isEmpty();
+        assertThat(service.compare(List.of(1L, 2L), List.of(), List.of("Đi chơi từ 2 triệu đến 1 triệu")).questions())
+                .anyMatch(q -> q.contains("tối thiểu đang lớn hơn"));
+    }
+
     private final AssistantCatalogReader catalog = mock(AssistantCatalogReader.class);
     private final AssistantComparisonService service = new AssistantComparisonService(catalog);
 

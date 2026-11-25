@@ -32,7 +32,7 @@ public final class AssistantTurnPolicy {
     /** Only concrete user text is considered; the caller excludes assistant/client-supplied history. */
     public static boolean hasShoppingNeeds(String message) {
         var constraints = AssistantSearchConstraints.parse(message);
-        if (constraints.maxPrice()!=null || constraints.size()!=null || constraints.color()!=null || constraints.gender()!=null)
+        if (constraints.minPrice()!=null || constraints.maxPrice()!=null || constraints.size()!=null || constraints.color()!=null || constraints.gender()!=null)
             return true;
         String text = AssistantSearchConstraints.normalize(message);
         return text.matches("(?s).*\\b(di hoc|di lam|di choi|di bo|chay bo|tap gym|tap luyen|du lich"

@@ -5,6 +5,7 @@ import { apiResourceUrl } from "@/services/http";
 import type { AssistantOutfit } from "@/services/assistant";
 import type { OutfitAttachment } from "@/hooks/use-outfit-attachment";
 import { formatPrice } from "@/lib/format";
+import { assistantBudgetLabel } from "@/lib/assistant-budget";
 
 const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2";
 
@@ -48,6 +49,7 @@ export function AssistantOutfitCard({ outfit, onProductClick }: { outfit: Assist
     <p className="font-semibold">Phối giày cùng outfit</p>
     {outfit.profile.description && <p className="mt-1 text-black/70">{outfit.profile.description}</p>}
     {outfit.profile.style && <p className="mt-1 text-black/65">Phong cách: {outfit.profile.style}</p>}
+    {assistantBudgetLabel(outfit.needs) && <p className="mt-1 text-black/65">Ngân sách: {assistantBudgetLabel(outfit.needs)}</p>}
     {outfit.suggestions.length > 0 && <ul className="mt-3 space-y-3">{outfit.suggestions.map(item => <li key={item.product.id} className="rounded-lg border border-black/15 p-3">
       <Link to={`/san-pham/${encodeURIComponent(item.product.slug)}`} onClick={() => onProductClick(item.product.id)}
         className={`inline-flex min-h-9 items-center font-semibold underline underline-offset-2 ${focus}`}>{item.product.name}</Link>

@@ -6,22 +6,14 @@ import java.text.Normalizer;
 import java.util.regex.Pattern;
 
 /** Explicit common constraints are enforced against live SQL data, not similarity scores. */
-public record AssistantSearchConstraints(BigDecimal maxPrice, String size, String color, Product.Gender gender) {
+public record AssistantSearchConstraints(BigDecimal minPrice, BigDecimal maxPrice, String size, String color, Product.Gender gender) {
+    public AssistantSearchConstraints(BigDecimal maxPrice, String size, String color, Product.Gender gender) {
+        this(null, maxPrice, size, color, gender);
+    }
+
     public static AssistantSearchConstraints parse(String text) {
         String normalized = normalize(text);
-        var budget = Pattern.compile("(?:duoi|toi da|khong qua|ngan sach)\\s*(\\d+(?:[.,]\\d{3})+|\\d+(?:[.,]\\d+)?)\\s*(trieu|tr|nghin|ngan|k|vnd|dong)?\\b").matcher(normalized);
-        BigDecimal max = null;
-        while (budget.find()) {
-            String amount = budget.group(1);
-            if (amount.matches("\\d{1,3}(?:[.,]\\d{3})+")) amount = amount.replaceAll("[.,]", "");
-            max = new BigDecimal(amount.replace(',', '.'));
-            String unit = budget.group(2);
-            if (unit != null) max = max.multiply(new BigDecimal(switch (unit) {
-                case "trieu", "tr" -> "1000000";
-                case "nghin", "ngan", "k" -> "1000";
-                default -> "1";
-            }));
-        }
+        var budget = AssistantBudget.parse(text);
         var sizeMatch = Pattern.compile("(?:size|co)\\s*(\\d{2}(?:[.,]5)?)\\b").matcher(normalized);
         String size = null;
         while (sizeMatch.find()) size = sizeMatch.group(1).replace(',', '.');
@@ -31,12 +23,17 @@ public record AssistantSearchConstraints(BigDecimal maxPrice, String size, Strin
         Product.Gender gender = null;
         var genderMatch = Pattern.compile("\\b(nam|nu)\\b").matcher(normalized);
         while (genderMatch.find()) gender = "nu".equals(genderMatch.group(1)) ? Product.Gender.FEMALE : Product.Gender.MALE;
-        return new AssistantSearchConstraints(max, size, color, gender);
+        return new AssistantSearchConstraints(budget.minPrice(), budget.maxPrice(), size, color, gender);
     }
 
     public boolean matchesProduct(BigDecimal price, Product.Gender productGender) {
-        return (maxPrice == null || price.compareTo(maxPrice) <= 0)
+        return matchesPrice(price)
                 && (gender == null || productGender == gender || productGender == Product.Gender.UNISEX);
+    }
+
+    public boolean matchesPrice(BigDecimal price) {
+        return price != null && (minPrice == null || price.compareTo(minPrice) >= 0)
+                && (maxPrice == null || price.compareTo(maxPrice) <= 0);
     }
 
     public boolean matchesVariant(String variantColor, String variantSize) {

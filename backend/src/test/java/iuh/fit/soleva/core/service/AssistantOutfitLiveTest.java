@@ -96,10 +96,17 @@ class AssistantOutfitLiveTest {
         var photo = service.advise(message, uploaded.key(), 7, List.of(), null);
         assertThat(photo.profile().description()).containsIgnoringCase("đỏ").containsIgnoringCase("xanh");
         assertThat(photo.suggestions()).isNotEmpty();
+        var raised = service.advise("mình đổi ngân sách từ 1 triệu 5 trở lên", null, 7, List.of(message), photo);
+        assertThat(raised.profile()).isSameAs(photo.profile());
+        assertThat(raised.needs().minPrice()).isEqualByComparingTo("1500000");
+        assertThat(raised.needs().maxPrice()).isNull();
+        assertThat(raised.suggestions()).isNotEmpty().allSatisfy(s -> assertThat(s.product().id()).isEqualTo(3L));
+        var range = service.advise("Mình đổi ngân sách từ 800k đến 1 triệu", null, 7, List.of(message, "từ 1tr5 trở lên"), raised);
+        assertThat(range.suggestions()).isNotEmpty().allSatisfy(s -> assertThat(s.product().id()).isEqualTo(2L));
         var reduced = service.advise("Ngân sách tối đa 100 nghìn", null, 7, List.of(message), photo);
         assertThat(reduced.suggestions()).isEmpty();
         assertThat(reduced.needs().maxPrice()).isEqualByComparingTo("100000");
-        new ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(Path.of("target/outfit-live-results.json").toFile(), List.of(text, photo, reduced));
+        new ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(Path.of("target/outfit-live-results.json").toFile(), List.of(text, photo, raised, range, reduced));
     }
 
     private AssistantComparison.Product shoe(long id, String name, String price, String color) {

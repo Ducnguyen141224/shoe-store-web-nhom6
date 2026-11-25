@@ -54,8 +54,9 @@ public class AssistantComparisonService {
         if (facts.size() < ids.size()) notices.add("Một số sản phẩm đã ngừng bán hoặc không còn hiển thị trong catalog.");
         if (facts.size() < 2) questions.add("Bạn chọn ít nhất hai sản phẩm đang hiển thị hoặc gửi tên các mẫu muốn so sánh nhé.");
         if (needs.purpose() == null) questions.add("Bạn chủ yếu dùng giày để đi học, đi làm, đi bộ hay hoạt động nào khác?");
-        if (needs.maxPrice() == null && !unlimitedBudget(userMessages))
+        if (needs.minPrice() == null && needs.maxPrice() == null && !needs.unlimitedBudget())
             questions.add("Ngân sách tối đa cho một đôi của bạn khoảng bao nhiêu? Bạn cũng có thể chọn không giới hạn ngân sách.");
+        if (needs.invalidBudget()) questions.add("Giá tối thiểu đang lớn hơn giá tối đa. Bạn cho Sole biết lại khoảng ngân sách nhé.");
         var products = facts.stream().map(product -> product.withLimitations(limitations(product, needs))).toList();
         if (products.size() >= 2 && products.stream().noneMatch(product -> product.limitations().isEmpty()))
             notices.add("Các mẫu hiện tại đều có điều kiện chưa đáp ứng. Bạn muốn điều chỉnh yêu cầu hay tìm thêm sản phẩm khác?");
@@ -66,6 +67,7 @@ public class AssistantComparisonService {
         var reasons = new ArrayList<String>();
         if (product.price() == null || product.price().signum() <= 0) reasons.add("Chưa có giá bán hợp lệ");
         else if (needs.maxPrice() != null && product.price().compareTo(needs.maxPrice()) > 0) reasons.add("Vượt ngân sách");
+        else if (needs.minPrice() != null && product.price().compareTo(needs.minPrice()) < 0) reasons.add("Thấp hơn giá tối thiểu đã chọn");
         if (needs.gender() != null && !"Unisex".equals(product.gender()) && !needs.gender().equals(product.gender()))
             reasons.add("Chưa phù hợp đối tượng đã chọn");
         if (product.variants().isEmpty()) reasons.add("Hiện hết hàng");
@@ -79,16 +81,21 @@ public class AssistantComparisonService {
 
     public static AssistantComparison.Needs needs(List<String> messages) {
         String purpose = null, color = null, size = null, gender = null;
-        BigDecimal budget = null;
+        BigDecimal minPrice = null, maxPrice = null;
+        boolean unlimited = false;
         for (var message : messages) {
             String normalized = AssistantSearchConstraints.normalize(message);
-            var parsed = AssistantSearchConstraints.parse(constraintText(normalized));
-            if (parsed.maxPrice() != null) budget = parsed.maxPrice();
+            var parsed = AssistantSearchConstraints.parse(message);
+            var budget = AssistantBudget.parse(message);
+            if (budget.stated()) {
+                minPrice = budget.minPrice();
+                maxPrice = budget.maxPrice();
+                unlimited = budget.unlimited();
+            }
             if (parsed.color() != null) color = parsed.color();
             if (parsed.size() != null) size = parsed.size();
             var genderMatch = Pattern.compile("\\b(?:giay|cho|danh cho|doi tuong|gioi tinh|la)\\s+(nam|nu)\\b").matcher(normalized);
             while (genderMatch.find()) gender = "nam".equals(genderMatch.group(1)) ? "Nam" : "Nữ";
-            if (normalized.matches("(?s).*(khong gioi han|khong han che|bat ky) ngan sach.*")) budget = null;
             if (normalized.matches("(?s).*(mau nao cung duoc|khong yeu cau mau|khong can mau).*")) color = null;
             if (normalized.matches("(?s).*(khong yeu cau size|khong can size).*")) size = null;
             var matcher = PURPOSE.matcher(normalized);
@@ -111,27 +118,7 @@ public class AssistantComparisonService {
                 if (!value.isBlank() && !value.matches(".*\\d.*")) purpose = value;
             }
         }
-        return new AssistantComparison.Needs(purpose, budget, color, size, gender, unlimitedBudget(messages));
-    }
-
-    private static String constraintText(String text) {
-        String normalized = text.replaceAll("\\b(tam|khoang)\\s+(?=\\d)", "ngan sach ").trim();
-        // Currency units distinguish a short budget answer from sizes and product ordinals.
-        normalized = normalized.replaceAll("(?<![\\w.,])(?=\\d+(?:[.,]\\d+)*\\s*(?:trieu|tr|nghin|ngan|k|vnd|dong)\\b)", "ngan sach ");
-        if (normalized.matches("\\d+(?:[.,]\\d+)*\\s*(trieu|tr|nghin|ngan|k|vnd|dong)"))
-            return "ngan sach " + normalized;
-        if (normalized.matches("\\d{4,9}")) return "ngan sach " + normalized;
-        return normalized;
-    }
-
-    private static boolean unlimitedBudget(List<String> messages) {
-        boolean unlimited = false;
-        for (var message : messages) {
-            String text = AssistantSearchConstraints.normalize(message);
-            if (AssistantSearchConstraints.parse(constraintText(text)).maxPrice() != null) unlimited = false;
-            if (text.matches("(?s).*(khong gioi han|khong han che|bat ky) ngan sach.*")) unlimited = true;
-        }
-        return unlimited;
+        return new AssistantComparison.Needs(purpose, minPrice, maxPrice, color, size, gender, unlimited);
     }
 
     public static boolean requested(String text) {
@@ -142,7 +129,7 @@ public class AssistantComparisonService {
         String normalized = AssistantSearchConstraints.normalize(text);
         if (normalized.matches("(?s).*\\b(tim|cho xem|liet ke)\\b.*")) return false;
         var stated = needs(List.of(text));
-        return AssistantTurnPolicy.hasShoppingNeeds(text) || stated.purpose() != null || stated.maxPrice() != null || stated.unlimitedBudget()
+        return AssistantTurnPolicy.hasShoppingNeeds(text) || stated.purpose() != null || stated.minPrice() != null || stated.maxPrice() != null || stated.unlimitedBudget()
                 || normalized.matches("(?s).*(ngan sach|trieu|\\d+\\s*(tr|k)\\b|phu hop|nen chon|doi nao|mau nao|chon giup|chon cho|chon mot"
                     + "|uu tien|tiet kiem|re nhat|re hon|gia thap|gon nhe|kieu dang|chat lieu).*" );
     }

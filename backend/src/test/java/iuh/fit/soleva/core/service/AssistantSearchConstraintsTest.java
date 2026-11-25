@@ -6,6 +6,43 @@ import java.math.BigDecimal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AssistantSearchConstraintsTest {
+    @Test void lowerBudgetsRecognizeColloquialMillionAmountsAndFilterLivePrices() {
+        for (String amount : java.util.List.of("1 triệu 5", "1tr5", "1,5 triệu", "1.5tr", "1 triệu 500 nghìn", "1.500.000 đồng")) {
+            var filter = AssistantSearchConstraints.parse("Mình đổi ngân sách từ " + amount + " trở lên.");
+            assertThat(filter.minPrice()).as(amount).isEqualByComparingTo("1500000");
+            assertThat(filter.maxPrice()).isNull();
+            assertThat(filter.matchesProduct(new BigDecimal("990000"), Product.Gender.UNISEX)).isFalse();
+            assertThat(filter.matchesProduct(new BigDecimal("1590000"), Product.Gender.UNISEX)).isTrue();
+        }
+        assertThat(AssistantSearchConstraints.parse("trên 1 triệu").minPrice()).isEqualByComparingTo("1000000");
+        assertThat(AssistantSearchConstraints.parse("ít nhất 1500000").minPrice()).isEqualByComparingTo("1500000");
+    }
+
+    @Test void rangesCarryCurrencyUnitsAndRejectPricesOutsideBothBounds() {
+        for (String text : java.util.List.of("từ 800k đến 1 triệu 5", "800 nghìn - 1,5 triệu", "ngân sách từ 800000 đến 1500000", "từ 800000 đến 1,5 triệu")) {
+            var filter = AssistantSearchConstraints.parse(text);
+            assertThat(filter.minPrice()).as(text).isEqualByComparingTo("800000");
+            assertThat(filter.maxPrice()).as(text).isEqualByComparingTo("1500000");
+            assertThat(filter.matchesPrice(new BigDecimal("790000"))).isFalse();
+            assertThat(filter.matchesPrice(new BigDecimal("990000"))).isTrue();
+            assertThat(filter.matchesPrice(new BigDecimal("1590000"))).isFalse();
+        }
+        var sharedUnit = AssistantSearchConstraints.parse("từ 1 đến 2 triệu");
+        assertThat(sharedUnit.minPrice()).isEqualByComparingTo("1000000");
+        assertThat(sharedUnit.maxPrice()).isEqualByComparingTo("2000000");
+    }
+
+    @Test void latestBudgetReplacesTheWholeRangeAndOtherNumbersDoNotBecomeMoney() {
+        var changed = AssistantSearchConstraints.parse("dưới 1 triệu, đổi ngân sách từ 1tr5 trở lên");
+        assertThat(changed.minPrice()).isEqualByComparingTo("1500000");
+        assertThat(changed.maxPrice()).isNull();
+        assertThat(AssistantSearchConstraints.parse("So sánh 3 mẫu, size 39, số lượng 2").maxPrice()).isNull();
+        assertThat(AssistantSearchConstraints.parse("chọn từ 1 đến 3 mẫu size 39").maxPrice()).isNull();
+        assertThat(AssistantSearchConstraints.parse("mã mẫu 1.2.3").maxPrice()).isNull();
+        assertThat(AssistantSearchConstraints.parse("1 triệu, không giới hạn ngân sách").maxPrice()).isNull();
+        assertThat(AssistantSearchConstraints.parse("không giới hạn ngân sách, tối đa 900k").maxPrice()).isEqualByComparingTo("900000");
+    }
+
     @Test void readsVietnameseConstraintsAndChecksVariantTogether() {
         var filter = AssistantSearchConstraints.parse("Giày nam màu đen dưới 1,5 triệu size 42");
         assertThat(filter.maxPrice()).isEqualByComparingTo("1500000");

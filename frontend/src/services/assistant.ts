@@ -28,6 +28,7 @@ export type AssistantComparison = {
     })[];
     needs: {
         purpose: string | null;
+        minPrice?: string | number | null;
         maxPrice: string | number | null;
         color: string | null;
         size: string | null;

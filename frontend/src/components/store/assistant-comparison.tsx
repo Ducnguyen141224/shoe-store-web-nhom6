@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { AssistantComparison } from "@/services/assistant";
 import { formatPrice } from "@/lib/format";
+import { assistantBudgetLabel } from "@/lib/assistant-budget";
 
 const purposeLabels: Record<string, string> = {
   "di hang ngay": "Đi hằng ngày",
@@ -20,7 +21,7 @@ export function AssistantComparisonTable({ comparison, onProductClick }: {
   const { products, needs, questions, notices } = comparison;
   const requirements = [
     needs.purpose ? purposeLabels[needs.purpose] ?? needs.purpose : null,
-    needs.maxPrice != null ? `Tối đa ${formatPrice(Number(needs.maxPrice))}` : needs.unlimitedBudget ? "Không giới hạn ngân sách" : null,
+    assistantBudgetLabel(needs),
     needs.color ? `Màu ${colorLabels[needs.color] ?? needs.color}` : null,
     needs.size ? `Size ${needs.size}` : null,
     needs.gender,

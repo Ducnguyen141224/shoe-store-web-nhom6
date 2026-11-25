@@ -44,7 +44,7 @@ public class AssistantOutfitService {
     public AssistantOutfit advise(String message, String imageId, long userId, List<String> history, AssistantOutfit previous) {
         var messages = new ArrayList<>(history); messages.add(message);
         var base = AssistantComparisonService.needs(messages);
-        var needs = new AssistantComparison.Needs(base.purpose(), base.maxPrice(), shoeColor(messages), base.size(), base.gender(), base.unlimitedBudget());
+        var needs = new AssistantComparison.Needs(base.purpose(), base.minPrice(), base.maxPrice(), shoeColor(messages), base.size(), base.gender(), base.unlimitedBudget());
         boolean changesClothes = normalize(message).matches("(?s).*\\b(ao|quan|vay|dam|outfit|bo do|phoi do|phong cach|streetwear|casual|thanh lich)\\b.*");
         var profile = imageId == null && previous != null && !changesClothes ? previous.profile()
                 : analyze(message, imageId, userId, previous == null ? null : previous.profile());
@@ -52,11 +52,12 @@ public class AssistantOutfitService {
         if (profile.garments().isEmpty() || profile.description().isBlank())
             questions.add("Bạn gửi ảnh rõ bộ đồ hoặc mô tả áo, quần/váy và màu sắc để Sole chọn giày phối cùng nhé.");
         if (needs.purpose() == null) questions.add("Bạn mặc bộ đồ này để đi học, đi làm, đi chơi hay dịp nào khác?");
-        if (needs.maxPrice() == null && !needs.unlimitedBudget()) questions.add("Ngân sách tối đa cho đôi giày khoảng bao nhiêu?");
+        if (needs.minPrice() == null && needs.maxPrice() == null && !needs.unlimitedBudget()) questions.add("Ngân sách tối đa cho đôi giày khoảng bao nhiêu?");
+        if (needs.invalidBudget()) questions.add("Giá tối thiểu đang lớn hơn giá tối đa. Bạn cho Sole biết lại khoảng ngân sách nhé.");
         if (needs.size() == null) questions.add("Bạn mang giày size bao nhiêu?");
         if (!questions.isEmpty()) return new AssistantOutfit(profile, needs, List.of(), questions, List.of(), "NOT_SEARCHED");
 
-        var constraints = new AssistantSearchConstraints(needs.maxPrice(), needs.size(), needs.color(), switch (Objects.toString(needs.gender(), "")) {
+        var constraints = new AssistantSearchConstraints(needs.minPrice(), needs.maxPrice(), needs.size(), needs.color(), switch (Objects.toString(needs.gender(), "")) {
             case "Nam" -> iuh.fit.soleva.core.entity.Product.Gender.MALE;
             case "Nữ" -> iuh.fit.soleva.core.entity.Product.Gender.FEMALE;
             default -> null;
@@ -71,7 +72,7 @@ public class AssistantOutfitService {
             return new AssistantOutfit(profile, needs, List.of(), List.of(), List.of(notice), found.status());
         }
         var candidates = catalog.comparisonProducts(found.products().stream().map(AssistantProduct::id).toList()).stream()
-                .filter(p -> p.price() != null && p.price().signum() > 0 && (needs.maxPrice() == null || p.price().compareTo(needs.maxPrice()) <= 0))
+                .filter(p -> p.price() != null && p.price().signum() > 0 && constraints.matchesPrice(p.price()))
                 .filter(p -> needs.gender() == null || "Unisex".equals(p.gender()) || needs.gender().equals(p.gender()))
                 .filter(p -> p.variants().stream().anyMatch(v -> v.quantity() > 0 && constraints.matchesVariant(v.color(), v.size()))).toList();
         if (candidates.isEmpty()) return new AssistantOutfit(profile, needs, List.of(), List.of(),

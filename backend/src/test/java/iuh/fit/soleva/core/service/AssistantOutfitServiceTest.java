@@ -77,6 +77,21 @@ class AssistantOutfitServiceTest {
         verifyNoInteractions(client, images);
     }
 
+    @Test void photoOutfitFollowUpClearsOldUpperBudgetAndChecksLowerBoundEvenIfRetrievalReturnsCheapProducts() {
+        var history = List.of("Đi chơi dưới 1 triệu size 39");
+        var old = new AssistantOutfit(new AssistantOutfit.Profile("Áo thun đỏ và quần jean xanh", List.of(new AssistantOutfit.Garment("Áo", "đỏ")), "casual"),
+                AssistantComparisonService.needs(history), List.of(), List.of(), List.of(), "MATCHED");
+        var result = service.advise("mình đổi ngân sách từ 1 triệu 5 trở lên", null, 7, history, old);
+        assertThat(result.profile()).isSameAs(old.profile());
+        assertThat(result.questions()).isEmpty();
+        assertThat(result.needs().minPrice()).isEqualByComparingTo("1500000");
+        assertThat(result.needs().maxPrice()).isNull();
+        assertThat(result.suggestions()).isEmpty();
+        assertThat(result.retrievalStatus()).isEqualTo("NO_MATCH");
+        verify(retrieval).retrieveOutfit(anyString(), argThat(c -> c.maxPrice() == null && c.minPrice().compareTo(new BigDecimal("1500000")) == 0));
+        verifyNoInteractions(client, images);
+    }
+
     @Test void explicitShoeColorsAreAppliedAndUnreadableModelOutputIsNotStoredAsAnOutfit() {
         when(response.content()).thenReturn(PROFILE, SELECTION);
         var result = service.advise("Phối đồ áo đỏ quần xanh, giày trắng, đi học, dưới 1 triệu, size 39", null, 7, List.of(), null);
