@@ -1,5 +1,6 @@
 -- SOLEVA / MariaDB 10.6+
 -- File 2/2: Dữ liệu khởi tạo đầy đủ (chạy SAU 01_soleva_schema.sql).
+-- Hai bảng promotions và promotion_products đã được tạo trong file 01; ưu đãi theo đợt do admin thiết lập.
 -- Bao gồm:
 --   1. Dữ liệu nền & vận hành cửa hàng: 2 vai trò, 18 tài khoản (mật khẩu Soleva@123), 7 mã giảm giá,
 --      32 sản phẩm nền (540 biến thể), 60 đơn hàng mẫu, đánh giá, wishlist, trang nội dung.

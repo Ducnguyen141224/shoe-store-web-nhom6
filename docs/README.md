@@ -28,7 +28,7 @@
 
 Toàn bộ SQL thủ công cho MariaDB được gom gọn thành đúng 2 file trong `backend/database/`:
 
-- [Tạo database và 34 bảng nghiệp vụ (DDL)](../backend/database/01_soleva_schema.sql): chạy trước trên database trống.
+- [Tạo database và 34 bảng nghiệp vụ (DDL)](../backend/database/01_soleva_schema.sql): chạy trước trên database trống, đã gồm V9 và hai bảng khuyến mãi.
 - [Toàn bộ dữ liệu cửa hàng & 200 mẫu Biti's (DML)](../backend/database/02_soleva_data.sql): chạy sau `01_soleva_schema.sql` (an toàn khi chạy lặp lại; gồm 32 mẫu nền + 200 mẫu Biti's + tồn kho demo).
 - [Hướng dẫn tải 393 ảnh thật cho bộ 200 mẫu Biti's](../output/catalog-200/README.txt).
 

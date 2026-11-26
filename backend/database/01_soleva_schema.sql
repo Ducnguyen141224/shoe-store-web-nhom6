@@ -1,5 +1,6 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
 -- File 1/2: Tạo database `soleva` và toàn bộ 34 bảng nghiệp vụ (gộp V1..V9).
+-- Đã gồm promotions và promotion_products; database mới không cần chạy riêng migration V9.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
 --   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/01_soleva_schema.sql
