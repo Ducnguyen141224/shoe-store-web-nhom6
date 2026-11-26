@@ -1,5 +1,6 @@
 -- SOLEVA / MariaDB 10.6+
 -- File 2/2: Dữ liệu khởi tạo đầy đủ (chạy SAU 01_soleva_schema.sql).
+-- V10: Creates the STAFF role after base seed; staff accounts are created by admin.
 -- Hai bảng promotions và promotion_products đã được tạo trong file 01; ưu đãi theo đợt do admin thiết lập.
 -- Bao gồm:
 --   1. Dữ liệu nền & vận hành cửa hàng: 2 vai trò, 18 tài khoản (mật khẩu Soleva@123), 7 mã giảm giá,
@@ -4906,3 +4907,6 @@ DROP PROCEDURE soleva_seed_bitis_catalog;
 --   force_refresh = 1,
 --   next_attempt_at = CURRENT_TIMESTAMP(6);
 -- COMMIT;
+
+INSERT INTO roles(code,name) SELECT 'STAFF','Nhân viên xử lý đơn và đổi hàng'
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE code='STAFF');

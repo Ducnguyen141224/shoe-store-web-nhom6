@@ -102,7 +102,12 @@ export function RequireAuth({ children, admin = false }: { children: ReactNode; 
   if (!user) return <Navigate to="/dang-nhap" state={authExit
     ? { from: authExit.returnTo, message: authExit.message }
     : { from: location.pathname + location.search }} replace />;
-  if (admin && user.role !== "ADMIN") {
+  if (admin && user.role === "STAFF") {
+    if (location.pathname === "/admin" || location.pathname === "/admin/") return <Navigate to="/admin/don-hang" replace />;
+    if (!["/admin/don-hang", "/admin/doi-hang"].some(path => location.pathname === path || location.pathname.startsWith(path + "/")))
+      return <div className="shell page-block" role="alert">Nhân viên chỉ được xử lý đơn hàng và yêu cầu đổi hàng.</div>;
+  }
+  if (admin && user.role !== "ADMIN" && user.role !== "STAFF") {
     return <div className="shell page-block" role="alert">Bạn không có quyền truy cập khu vực quản trị.</div>;
   }
   return <>{children}</>;

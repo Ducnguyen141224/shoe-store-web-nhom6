@@ -3,10 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { OrderDetail } from "@/components/store/order-detail";
+import { useAuth } from "@/components/store/auth-provider";
 import { reportApi } from "@/services/report-api";
 import { api, ApiError, statusNames, money, dateTime, type OrderPage } from "@/services/order-api";
 
 export function OrderWorkspace({ admin = false }: { admin?: boolean }) {
+  const { user } = useAuth();
   const [params] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [status, setStatus] = useState("");
@@ -21,7 +23,7 @@ export function OrderWorkspace({ admin = false }: { admin?: boolean }) {
   });
   return <section className={admin ? "admin-management-page admin-orders-page" : "account-content"}>
     {!admin && <header><h1>Đơn hàng của tôi</h1><p>Theo dõi trạng thái và thông tin các đơn đã đặt.</p></header>}
-    {admin && <a className="inline-flex underline my-3" href={reportApi.getOrdersCsvUrl(status || undefined,q,date)}>Xuất CSV theo bộ lọc</a>}
+    {admin && user?.role === "ADMIN" && <a className="inline-flex underline my-3" href={reportApi.getOrdersCsvUrl(status || undefined,q,date)}>Xuất CSV theo bộ lọc</a>}
     <form className="order-filter-toolbar" onSubmit={e => e.preventDefault()}>
       <label className="field">Tìm mã đơn{admin ? " hoặc người nhận" : ""}<input type="search" value={q}
         onChange={e => { setQ(e.target.value); setPage(0); }} /></label>
@@ -47,7 +49,7 @@ export function OrderWorkspace({ admin = false }: { admin?: boolean }) {
             onClick={() => setExpanded(expanded === view.order.id ? null : view.order.id)}>{expanded === view.order.id ? "Thu gọn" : "Chi tiết"}</Button>
         </div>
         {expanded === view.order.id && <>
-          {admin && <a className="inline-flex underline my-3" href={reportApi.getOrderPdfUrl(Number(view.order.id))}>Tải phiếu đơn hàng PDF</a>}
+          {admin && user?.role === "ADMIN" && <a className="inline-flex underline my-3" href={reportApi.getOrderPdfUrl(Number(view.order.id))}>Tải phiếu đơn hàng PDF</a>}
           <OrderDetail view={view} admin={admin} />
         </>}
       </article>)}</div>

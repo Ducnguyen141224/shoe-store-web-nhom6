@@ -14,13 +14,13 @@ public class PaymentController {
     @GetMapping("/methods") public java.util.Map<String,Boolean> methods() { return java.util.Map.of("cod",true,"bankQr",service.qrConfigured()); }
     @PostMapping public PaymentResponse create(@Valid @RequestBody CreatePaymentRequest r) { return service.createPayment(r); }
     @GetMapping("/order/{id}") public PaymentResponse byOrder(@PathVariable Long id,@AuthenticationPrincipal AccountPrincipal user) {
-        var result=service.getPaymentByOrderId(id); service.requireOwner(result.getId(),user.id(),"ADMIN".equals(user.roleCode())); return result;
+        var result=service.getPaymentByOrderId(id); service.requireOwner(result.getId(),user.id(),java.util.List.of("ADMIN","STAFF").contains(user.roleCode())); return result;
     }
     @GetMapping("/{id}/qr-info") public QrPaymentInfoResponse qr(@PathVariable Long id,@AuthenticationPrincipal AccountPrincipal user) {
-        service.requireOwner(id,user.id(),"ADMIN".equals(user.roleCode())); return service.generateQrPaymentInfo(id);
+        service.requireOwner(id,user.id(),java.util.List.of("ADMIN","STAFF").contains(user.roleCode())); return service.generateQrPaymentInfo(id);
     }
     @GetMapping("/{id}/refunds") public List<RefundResponse> refunds(@PathVariable Long id,@AuthenticationPrincipal AccountPrincipal user) {
-        service.requireOwner(id,user.id(),"ADMIN".equals(user.roleCode())); return service.refunds(id);
+        service.requireOwner(id,user.id(),java.util.List.of("ADMIN","STAFF").contains(user.roleCode())); return service.refunds(id);
     }
     @PostMapping("/{id}/confirm") public PaymentResponse confirm(@PathVariable Long id,@Valid @RequestBody ConfirmPaymentRequest r,@AuthenticationPrincipal AccountPrincipal user) {
         r.setConfirmedBy(user.id()); return service.confirmPayment(id,r);

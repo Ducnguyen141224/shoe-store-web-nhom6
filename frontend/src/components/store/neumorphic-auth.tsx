@@ -104,9 +104,9 @@ export function NeumorphicAuth({ defaultMode }: { defaultMode: "login" | "regist
   const onLogin = async (values: LoginValues) => {
     setServerError(null);
     try {
-      await auth.login(values);
+      const user = await auth.login(values);
       const destination = state?.from?.startsWith("/") && !state.from.startsWith("//")
-        ? state.from : "/";
+        ? state.from : user.role === "STAFF" ? "/admin/don-hang" : "/";
       navigate(destination, { replace: true });
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : "Đăng nhập không thành công.");
