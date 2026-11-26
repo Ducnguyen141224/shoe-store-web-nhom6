@@ -62,8 +62,10 @@ public class ProductService {
             case "price-desc" -> Sort.by(Sort.Order.desc("price"), Sort.Order.asc("id"));
             default -> throw new ProductException(INVALID_FILTER, "sort không hợp lệ.");
         };
+        // Public price ordering comes from the promotion-aware expression in the specification.
+        if (!admin && ("price-asc".equals(sortName) || "price-desc".equals(sortName))) sort = Sort.unsorted();
         var result = repository.findAll(ProductSpecifications.search(filter, admin), PageRequest.of(page, size, sort));
-        return new PageResponse<>(result.getContent().stream().map(mapper::toResponse).toList(),
+        return new PageResponse<>(result.getContent().stream().map(p -> admin ? mapper.toResponse(p) : mapper.toStorefront(p)).toList(),
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
 
@@ -71,14 +73,14 @@ public class ProductService {
     public ProductResponse getById(Long id, boolean admin) {
         Product product = repository.findById(id).orElseThrow(this::notFound);
         if (!admin) requireVisible(product);
-        return mapper.toResponse(product);
+        return admin ? mapper.toResponse(product) : mapper.toStorefront(product);
     }
 
     @Transactional(readOnly = true)
     public ProductResponse getBySlug(String slug) {
         Product product = repository.findBySlugIgnoreCase(slug).orElseThrow(this::notFound);
         requireVisible(product);
-        return mapper.toResponse(product);
+        return mapper.toStorefront(product);
     }
 
     public ProductResponse create(ProductRequest request) {

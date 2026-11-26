@@ -13,7 +13,7 @@ const navItems = [
   [FolderTree, "Danh mục", "/admin/danh-muc", "Danh mục", "Nhóm sản phẩm và trạng thái hiển thị tại cửa hàng."],
   [PackageCheck, "Đơn hàng", "/admin/don-hang", "Quản lý đơn hàng", "Đơn hàng, thanh toán và trạng thái giao hàng."],
   [Users, "Khách hàng", "/admin/khach-hang", "Quản lý khách hàng", "Hồ sơ khách hàng và lịch sử mua sắm."],
-  [FolderTree, "Khuyến mãi", "/admin/khuyen-mai", "Mã giảm giá", "Thiết lập điều kiện và thời hạn sử dụng mã."],
+  [FolderTree, "Khuyến mãi", "/admin/khuyen-mai", "Quản lý khuyến mãi", "Quản lý đợt ưu đãi theo sản phẩm và mã giảm giá cho đơn hàng."],
   [Bell, "Liên hệ", "/admin/lien-he", "Liên hệ khách hàng", "Tiếp nhận và theo dõi các yêu cầu hỗ trợ."],
   [FolderTree, "Nội dung", "/admin/noi-dung", "Nội dung và chính sách", "Biên tập các trang thông tin của cửa hàng."],
   [Users, "Đánh giá", "/admin/danh-gia", "Đánh giá sản phẩm", "Quản lý hiển thị các đánh giá từ người mua."],

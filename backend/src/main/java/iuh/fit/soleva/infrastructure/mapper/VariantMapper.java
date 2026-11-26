@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class VariantMapper {
     private final InventoryService inventory;
+    private final iuh.fit.soleva.core.service.PromotionService promotions;
 
     public ColorView color(Color color) {
         return new ColorView(color.getId(), color.getVersion(), color.getCode(), color.getName(), color.getHexValue(), color.isActive());
@@ -29,6 +30,6 @@ public class VariantMapper {
         boolean sellable = usable(variant) && product.getLifecycleStatus() == Product.LifecycleStatus.ACTIVE && product.getCategory().isActive();
         int quantity = admin || sellable ? inventory.availableQuantity(variant) : 0;
         return new VariantView(variant.getId(), variant.getVersion(), variant.getSku(), color(variant.getColor()),
-                size(variant.getSize()), product.getPrice(), variant.isActive(), quantity, sellable && quantity > 0);
+                size(variant.getSize()), admin ? product.getPrice() : promotions.price(product.getId(), product.getPrice()), variant.isActive(), quantity, sellable && quantity > 0);
     }
 }

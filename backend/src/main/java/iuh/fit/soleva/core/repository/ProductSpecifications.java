@@ -3,6 +3,7 @@ package iuh.fit.soleva.core.repository;
 import iuh.fit.soleva.core.dto.ProductSearchRequest;
 import iuh.fit.soleva.core.entity.Product;
 import iuh.fit.soleva.core.entity.ProductVariant;
+import iuh.fit.soleva.core.entity.Promotion;
 import jakarta.persistence.criteria.*;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -29,8 +30,14 @@ public final class ProductSpecifications {
             if (filter.categoryId() != null) conditions.add(cb.equal(product.get("category").get("id"), filter.categoryId()));
             if (filter.categoryIds() != null && !filter.categoryIds().isEmpty()) conditions.add(product.get("category").get("id").in(filter.categoryIds()));
             if (filter.gender() != null) conditions.add(cb.equal(product.get("gender"), filter.gender()));
-            if (filter.minPrice() != null) conditions.add(cb.ge(product.get("price"), filter.minPrice()));
-            if (filter.maxPrice() != null) conditions.add(cb.le(product.get("price"), filter.maxPrice()));
+            Expression<java.math.BigDecimal> price = product.get("price");
+            boolean priceSort = "price-asc".equals(filter.sort()) || "price-desc".equals(filter.sort());
+            if (!admin && (filter.minPrice() != null || filter.maxPrice() != null || priceSort))
+                price = effectivePrice(query, cb, product);
+            if (filter.minPrice() != null) conditions.add(cb.ge(price, filter.minPrice()));
+            if (filter.maxPrice() != null) conditions.add(cb.le(price, filter.maxPrice()));
+            if (!admin && priceSort && query.getResultType() != Long.class && query.getResultType() != long.class)
+                query.orderBy("price-asc".equals(filter.sort()) ? cb.asc(price) : cb.desc(price), cb.asc(product.get("id")));
 
             boolean colors = filter.colorIds() != null && !filter.colorIds().isEmpty();
             boolean sizes = filter.sizeIds() != null && !filter.sizeIds().isEmpty();
@@ -44,6 +51,21 @@ public final class ProductSpecifications {
             }
             return cb.and(conditions.toArray(Predicate[]::new));
         };
+    }
+
+    private static Expression<java.math.BigDecimal> effectivePrice(CriteriaQuery<?> query, CriteriaBuilder cb, Root<Product> product) {
+        var sub = query.subquery(java.math.BigDecimal.class);
+        var promotion = sub.from(Promotion.class);
+        var now = java.time.Instant.now();
+        Expression<java.math.BigDecimal> base = product.get("price");
+        var percent = cb.function("round", java.math.BigDecimal.class,
+                cb.quot(cb.prod(base, promotion.<java.math.BigDecimal>get("discountValue")), cb.literal(100)), cb.literal(0));
+        var discount = cb.<java.math.BigDecimal>selectCase().when(cb.equal(promotion.get("discountType"), "PERCENT"), percent)
+                .otherwise(promotion.<java.math.BigDecimal>get("discountValue"));
+        sub.select(cb.min(cb.function("greatest", java.math.BigDecimal.class, cb.diff(base, discount), cb.literal(java.math.BigDecimal.ONE))))
+                .where(cb.equal(promotion.join("productIds"), product.get("id")), cb.isTrue(promotion.get("active")),
+                        cb.lessThanOrEqualTo(promotion.get("startsAt"), now), cb.greaterThan(promotion.get("endsAt"), now));
+        return cb.coalesce(sub, base);
     }
 
     private static Subquery<Long> matchingVariant(CriteriaQuery<?> query, CriteriaBuilder cb, Root<Product> product,

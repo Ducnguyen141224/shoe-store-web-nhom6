@@ -288,7 +288,7 @@ public class OrderWorkflowService {
                 try {
                     pricing.requireAvailable(row, item.getQuantity());
                     result.put("available", true);
-                    result.put("unitPrice", ((BigDecimal)row.get("price")).toPlainString());
+                    result.put("unitPrice", pricing.unitPrice(row).toPlainString());
                 } catch (OrderConflictException e) {
                     result.put("available", false);
                     result.put("reason", e.getMessage());

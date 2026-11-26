@@ -36,7 +36,7 @@ class ProductServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ProductService(repository, categories, relations, new ProductMapper(new CategoryMapper()),catalogSync);
+        service = new ProductService(repository, categories, relations, new ProductMapper(new CategoryMapper(), mock(iuh.fit.soleva.core.service.PromotionService.class)),catalogSync);
     }
 
     private Product product() {
