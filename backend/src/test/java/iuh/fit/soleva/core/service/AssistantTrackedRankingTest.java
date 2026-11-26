@@ -17,7 +17,9 @@ import static org.mockito.Mockito.*;
 class AssistantTrackedRankingTest {
     private final ProductRepository products = mock(ProductRepository.class);
     private final VariantRepository variants = mock(VariantRepository.class);
-    private final AssistantCatalogReader catalog = new AssistantCatalogReader(products, variants);
+    private final PromotionRepository promotions = mock(PromotionRepository.class);
+    private final AssistantCatalogReader catalog = new AssistantCatalogReader(products, variants,
+            new PromotionService(promotions, products, java.time.Clock.systemUTC()));
     @SuppressWarnings("unchecked")
     private final ObjectProvider<VectorStore> stores = mock(ObjectProvider.class);
     private final VectorStore vector = mock(VectorStore.class);
@@ -57,6 +59,19 @@ class AssistantTrackedRankingTest {
 
     private AssistantRetrievalService.Retrieval search(String query, Long... ids) {
         return retrieval.retrieve(query, List.of(ids), AssistantSearchConstraints.parse(query));
+    }
+
+    @Test void recommendationsAndComparisonUseTheSamePromotionalPrice() {
+        product(1, 1200000, "Sneaker", "40", "Đen", 3);
+        database();
+        var promotion = new Promotion();
+        promotion.discountType = "PERCENT";
+        promotion.discountValue = new BigDecimal("20");
+        when(promotions.applicable(eq(1L), any())).thenReturn(List.of(promotion));
+        var results = catalog.currentProducts(List.of(1L), AssistantSearchConstraints.parse("giày size 40 dưới 1 triệu"));
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().price()).isEqualByComparingTo("960000");
+        assertThat(catalog.comparisonProducts(List.of(1L)).getFirst().price()).isEqualByComparingTo("960000");
     }
 
     @Test void unavailableAIsSkippedAndBThenCAreReturnedInTrackingOrder() {

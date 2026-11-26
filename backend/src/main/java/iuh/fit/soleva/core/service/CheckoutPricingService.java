@@ -19,6 +19,7 @@ import java.util.*;
 public class CheckoutPricingService {
     private final CheckoutDataRepository data;
     private final ObjectMapper json;
+    private final PromotionService promotions;
     @Value("${soleva.shipping.threshold:1500000}")
     private BigDecimal threshold;
     @Value("${soleva.shipping.fee:30000}")
@@ -31,7 +32,7 @@ public class CheckoutPricingService {
         for (var entry : cart.lines.stream().sorted(Comparator.comparingLong(CheckoutCart.Line::variantId)).toList()) {
             var row = data.variant(entry.variantId(), lock);
             requireAvailable(row, entry.quantity());
-            BigDecimal price = (BigDecimal) row.get("price");
+            BigDecimal price = unitPrice(row);
             lines.add(new CheckoutQuote.Line(entry.variantId(), entry.quantity(),
                     (String)row.get("code"), (String)row.get("sku"), (String)row.get("name"),
                     (String)row.get("color_name"), (String)row.get("size_label"), price,
@@ -61,9 +62,13 @@ public class CheckoutPricingService {
             throw conflict("INSUFFICIENT_STOCK", "Không đủ tồn cho SKU " + row.get("sku"));
     }
 
+    public BigDecimal unitPrice(Map<String,Object> row) {
+        BigDecimal base = row.get("price") instanceof BigDecimal p ? p : BigDecimal.ZERO;
+        return promotions.price(((Number) row.get("product_id")).longValue(), base);
+    }
+
     private CheckoutQuote.CouponPolicy coupon(String code, Long userId, BigDecimal subtotal, boolean lock) {
         if (code == null || code.isBlank()) return null;
-        if (userId == null) throw conflict("LOGIN_REQUIRED", "Đăng nhập trước khi dùng mã giảm giá.");
         var row = data.one("SELECT * FROM coupons WHERE code=?" + (lock ? " FOR UPDATE" : ""),
                 code.trim().toUpperCase(Locale.ROOT));
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
@@ -76,10 +81,12 @@ public class CheckoutPricingService {
         if (maximum != null && ((Number)row.get("redemption_count")).intValue() >= maximum.intValue())
             throw conflict("COUPON_LIMIT", "Mã giảm giá đã hết lượt.");
         Number perCustomer = (Number)row.get("max_per_customer");
-        var count = data.one("SELECT COUNT(*) used FROM coupon_redemptions WHERE coupon_id=? AND user_id=? AND status='USED'",
-                row.get("id"), userId);
-        if (perCustomer != null && ((Number)count.get("used")).intValue() >= perCustomer.intValue())
-            throw conflict("COUPON_LIMIT", "Bạn đã dùng hết lượt của mã này.");
+        if (userId != null && perCustomer != null) {
+            var count = data.one("SELECT COUNT(*) used FROM coupon_redemptions WHERE coupon_id=? AND user_id=? AND status='USED'",
+                    row.get("id"), userId);
+            if (((Number)count.get("used")).intValue() >= perCustomer.intValue())
+                throw conflict("COUPON_LIMIT", "Bạn đã dùng hết lượt của mã này.");
+        }
         return new CheckoutQuote.CouponPolicy(((Number)row.get("id")).longValue(),
                 (String)row.get("code"), (String)row.get("discount_type"),
                 (BigDecimal)row.get("discount_value"), (BigDecimal)row.get("max_discount_amount"),

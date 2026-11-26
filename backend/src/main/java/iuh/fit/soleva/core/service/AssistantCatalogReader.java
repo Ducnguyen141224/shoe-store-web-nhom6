@@ -14,10 +14,12 @@ import java.util.*;
 public class AssistantCatalogReader {
     private final ProductRepository products;
     private final VariantRepository variants;
+    private final PromotionService promotions;
 
-    public AssistantCatalogReader(ProductRepository products, VariantRepository variants) {
+    public AssistantCatalogReader(ProductRepository products, VariantRepository variants, PromotionService promotions) {
         this.products = products;
         this.variants = variants;
+        this.promotions = promotions;
     }
 
     public record CatalogText(Long id, String text) { }
@@ -74,13 +76,13 @@ public class AssistantCatalogReader {
         var current = new HashMap<Long, AssistantProduct>();
         products.findAllById(ids).stream().filter(this::visible)
                 .filter(constraints::matchesType)
-                .filter(p -> p.getPrice() != null && constraints.matchesProduct(p.getPrice(), p.getGender()))
+                .filter(p -> p.getPrice() != null && constraints.matchesProduct(promotions.price(p.getId(), p.getPrice()), p.getGender()))
                 .forEach(p -> {
                     var available = byProduct.getOrDefault(p.getId(), List.of()).stream()
                             .map(v -> new AssistantProduct.AvailableVariant(v.getColor().getName(),
                                     v.getSize().getLabel(), v.getStockQuantity())).toList();
                     if (!available.isEmpty()) current.put(p.getId(), new AssistantProduct(p.getId(),
-                            p.getName(), p.getSlug(), p.getPrice(), available));
+                            p.getName(), p.getSlug(), promotions.price(p.getId(), p.getPrice()), available));
                 });
         return ids.stream().map(current::get).filter(Objects::nonNull).limit(Math.clamp(limit, 1, 8)).toList();
     }
@@ -109,7 +111,7 @@ public class AssistantCatalogReader {
                             v.getSize().getLabel(), v.getStockQuantity())).toList();
             current.put(product.getId(), new AssistantComparison.Product(product.getId(), product.getName(),
                     product.getSlug(), product.getCategory().getName(), product.getMaterial(),
-                    product.getDescription(), gender(product), product.getPrice(), options, List.of()));
+                    product.getDescription(), gender(product), promotions.price(product.getId(), product.getPrice()), options, List.of()));
         }
         return ids.stream().map(current::get).filter(Objects::nonNull).toList();
     }
@@ -128,7 +130,7 @@ public class AssistantCatalogReader {
         var variant = matches.getFirst();
         if (variant.getStockQuantity() < quantity) throw new IllegalArgumentException("Biến thể không đủ hàng cho số lượng yêu cầu.");
         return new iuh.fit.soleva.core.dto.AssistantCartProposal(productId, variant.getId(), product.getName(),
-                variant.getColor().getName(), variant.getSize().getLabel(), quantity, product.getPrice());
+                variant.getColor().getName(), variant.getSize().getLabel(), quantity, promotions.price(productId, product.getPrice()));
     }
 
     private String gender(Product product) {

@@ -49,7 +49,7 @@ public class OrderSessionController {
     public List<Map<String,Object>> variants(@PathVariable long productId) {
         return data.variants(productId).stream().map(row -> {
             row.put("id",row.get("id").toString());
-            row.put("price",row.get("price").toString());
+            row.put("price",pricing.unitPrice(row).toPlainString());
             return row;
         }).toList();
     }

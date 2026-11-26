@@ -48,7 +48,7 @@ public class CheckoutDataRepository {
 
     public List<Map<String,Object>> variants(long productId) {
         return query("""
-            SELECT v.id, v.sku, v.stock_quantity, c.name color_name, c.hex_value,
+            SELECT v.id, v.product_id, v.sku, v.stock_quantity, c.name color_name, c.hex_value,
                    s.label size_label, p.price
             FROM product_variants v JOIN products p ON p.id=v.product_id
             JOIN categories cat ON cat.id=p.category_id

@@ -17,7 +17,8 @@ class AssistantComparisonCatalogTest {
     @Test void usesCurrentPublicFactsPreservesChosenOrderAndDoesNotAdvertiseUnavailableVariants() {
         var products = mock(ProductRepository.class);
         var variants = mock(VariantRepository.class);
-        var reader = new AssistantCatalogReader(products, variants);
+        var reader = new AssistantCatalogReader(products, variants,
+                new PromotionService(mock(iuh.fit.soleva.core.repository.PromotionRepository.class), products, java.time.Clock.systemUTC()));
         var category = new Category(); category.setActive(true); category.setName("Sneaker");
         var first = product(1, category);
         var second = product(2, category);

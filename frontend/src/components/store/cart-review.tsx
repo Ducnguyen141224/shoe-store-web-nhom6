@@ -7,6 +7,7 @@ import { ProductMedia } from "@/components/store/product-media";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api, money, type Quote } from "@/services/order-api";
 import { apiResourceUrl } from "@/services/http";
+import { useAuth } from "@/components/store/auth-provider";
 
 const availabilityLabels: Record<string, string> = {
   INSUFFICIENT_STOCK: "Số lượng vượt quá tồn kho. Hãy giảm số lượng để tiếp tục.",
@@ -17,6 +18,7 @@ const availabilityLabels: Record<string, string> = {
 
 export function CartReview({ onQuote, locked = false }: { useServerCart?: boolean; onQuote?: (quote: Quote | undefined) => void; locked?: boolean }) {
   const cart = useCart();
+  const { user } = useAuth();
   const couponId = useId();
   const [couponDraft, setCouponDraft] = useState<string | null>(null);
   const [quote, setQuote] = useState<Quote>();
@@ -89,6 +91,7 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
         : cart.checkoutAllowed ? <Link className={buttonVariants({ variant: "cobalt", className: "w-full" })} to="/thanh-toan">Tiến hành thanh toán <ArrowRight size={17} aria-hidden="true" /></Link>
         : <Button className="w-full" disabled>Chưa thể thanh toán</Button>}
       {quote?.cartVersion === cart.version && <p className="summary-footnote" role="status">Báo giá được xác nhận đến {new Date(quote.expiresAt).toLocaleTimeString("vi-VN")}.</p>}
+      {!user && <p className="summary-footnote">Bạn có thể thêm, sửa, xóa sản phẩm và áp dụng mã ngay. Chỉ cần đăng nhập khi thanh toán; giỏ hàng sẽ được giữ nguyên trong phiên này.</p>}
       <p className="secure-note"><ShieldCheck size={15} aria-hidden="true" /> Tổng tiền được kiểm tra lại trước khi đặt hàng.</p>
     </aside>
   </section>;

@@ -53,6 +53,14 @@ Sau khi tạo schema và đặt biến môi trường, chạy `mvn spring-boot:r
 
 Mở `backend/pom.xml` và chọn mở dưới dạng project Maven, hoặc liên kết file này trong cửa sổ Maven của repository hiện có. Chọn Project SDK là JDK 21. Source root là `src/main/java`; test source root là `src/test/java`.
 
+## Giỏ khách vãng lai và khuyến mãi theo đợt
+
+Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã giảm giá. Giỏ nằm trong HttpSession; đăng nhập chỉ đổi session ID và giữ nguyên sản phẩm, số lượng, mã giảm giá. Trang `/thanh-toan` và API tạo đơn/báo giá đặt hàng yêu cầu đăng nhập. Hạn mức mã giảm giá theo tài khoản được kiểm tra lại sau đăng nhập và trước khi đặt đơn. Giỏ hiện tồn tại trong phiên trình duyệt; phiên hết hạn hoặc đăng xuất sẽ tạo giỏ mới.
+
+Admin vào **Khuyến mãi → Ưu đãi theo đợt** để thêm, sửa, bật/tắt hoặc xóa đợt, chọn sản phẩm và thời gian hiệu lực. Có thể giảm phần trăm (1–99%) hoặc số tiền trên mỗi sản phẩm. Nếu nhiều đợt trùng nhau, áp dụng giá thấp nhất, không cộng dồn các đợt. Mã giảm giá đơn hàng hiện có vẫn áp dụng riêng trên tiền hàng sau ưu đãi sản phẩm. Đơn đã tạo giữ giá chụp tại thời điểm đặt hàng; sửa/xóa ưu đãi không sửa các đơn cũ.
+
+Database đã có dữ liệu: chỉ chạy `src/main/resources/db/migration/V9__product_promotions.sql` trên schema `soleva` trước khi chạy backend mới. Script chỉ thêm hai bảng `promotions` và `promotion_products`. Không import lại schema nền vào database đang sử dụng. Nếu đã quản lý Flyway thì áp dụng V9 qua luồng migration hiện có; cấu hình mặc định của dự án vẫn tắt Flyway.
+
 ## Cấu hình MariaDB
 
 `application.properties` không lưu mật khẩu hoặc địa chỉ production. Trước khi chạy backend, đặt các biến môi trường sau:

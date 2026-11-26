@@ -1,5 +1,5 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 32 bảng nghiệp vụ (gộp V1..V8).
+-- File 1/2: Tạo database `soleva` và toàn bộ 34 bảng nghiệp vụ (gộp V1..V9).
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
 --   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/01_soleva_schema.sql
@@ -619,4 +619,27 @@ CREATE TABLE assistant_catalog_sync_jobs (
   last_error_code VARCHAR(100) NULL,
   last_synced_at DATETIME(6) NULL,
   INDEX idx_assistant_sync_due (pending, next_attempt_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- V9: Khuyến mãi sản phẩm theo đợt.
+-- Additive migration: preserve existing catalog, carts and order price snapshots.
+CREATE TABLE IF NOT EXISTS promotions (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(160) NOT NULL,
+    discount_type VARCHAR(16) NOT NULL,
+    discount_value DECIMAL(19,0) NOT NULL,
+    starts_at DATETIME(6) NOT NULL,
+    ends_at DATETIME(6) NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    version BIGINT NOT NULL DEFAULT 0,
+    INDEX idx_promotions_active_time (active, starts_at, ends_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS promotion_products (
+    promotion_id BIGINT NOT NULL,
+    product_id BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (promotion_id, product_id),
+    INDEX idx_promotion_product (product_id),
+    CONSTRAINT fk_promotion_campaign FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE CASCADE,
+    CONSTRAINT fk_promotion_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
