@@ -19,7 +19,14 @@ Nếu `mvn` không được nhận diện, cài Maven và thêm thư mục `bin`
 
 ## 2. Database MariaDB
 
-**Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 32 bảng nghiệp vụ (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 32 sản phẩm, 540 biến thể, mã giảm giá, 18 tài khoản mẫu (mật khẩu `Soleva@123`) và 60 đơn hàng lịch sử. Không import lại file schema vào database đã có dữ liệu.
+**Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 32 bảng nghiệp vụ (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 18 tài khoản mẫu (mật khẩu `Soleva@123`), 60 đơn hàng, 32 sản phẩm nền và toàn bộ 200 mẫu Biti's (393 ảnh màu, 2.261 biến thể, tồn kho demo). Không import lại file schema vào database đã có dữ liệu.
+
+Tải và sắp xếp 393 file ảnh thật của bộ 200 mẫu Biti's về `backend/uploads/catalog/theo-danh-muc/` (từ thư mục gốc repository):
+
+```powershell
+node backend/scripts/build-real-catalog.mjs --materialize
+.\output\catalog-200\install-images.ps1 -ProjectRoot .
+```
 
 Kiểm tra sau khi import:
 
@@ -30,7 +37,7 @@ SELECT COUNT(*) AS variant_count FROM soleva.product_variants;
 SHOW TABLES FROM soleva LIKE 'registration_challenges';
 ```
 
-Với bộ dữ liệu đầy đủ, ba số đếm lần lượt là `2`, `32`, `540`.
+Với bộ dữ liệu đầy đủ, ba số đếm lần lượt là `2`, `232` (32 sản phẩm nền + 200 mẫu Biti's), `2801`.
 
 Để thử trên máy cá nhân, có thể dùng tài khoản MariaDB `root` đã dùng trong HeidiSQL; **không cần tạo thêm user**. Nếu muốn dùng tài khoản ứng dụng riêng với quyền giới hạn, tạo bằng kết nối quản trị của HeidiSQL. Ví dụ SQL dưới đây dùng mật khẩu **do từng thành viên tự chọn**, chỉ chạy trên database local; không lưu lệnh chứa mật khẩu thật vào repository:
 

@@ -26,25 +26,18 @@ CÁCH NHẬP TRÊN MÁY CỦA BẠN
    Nếu bạn đã đặt app.catalog.storage-root riêng, thêm -StorageRoot 'duong-dan-do'
    khi chạy install-images.ps1 để cài ảnh và file liên kết đúng thư mục.
    Tên thư mục mặc định được backend dùng là ./uploads/catalog.
-4. Trong HeidiSQL, chọn database soleva hiện tại. Chạy TOÀN BỘ file:
-   01_import_catalog.sql
-   File này chỉ thêm danh mục/màu/size/sản phẩm/ảnh/biến thể cần thiết; không xóa
-   đơn hàng cũ. Có thể chạy lại mà không nhân đôi dữ liệu của gói.
-   Cần schema hiện tại của dự án, gồm catalog_revision, stock_initialized,
-   inventory_movements và assistant_catalog_sync_jobs.
-5. TỒN KHO: sau bước 4, số lượng LOCAL là 0 và chưa khởi tạo kho.
-   Đây là lựa chọn chủ động vì tồn kho của cửa hàng bạn không có dữ liệu thực tế.
-   - Nếu nhập kho thật: dùng chức năng kho của dự án để nhập số lượng bạn có.
-   - Nếu cần test AI/giỏ hàng/đặt hàng: tùy chọn chạy 02_demo_stock.sql.
-     Nó khởi tạo 5 đôi/biến thể từng được nguồn báo còn hàng ở thời điểm chụp.
-     ĐÂY LÀ TỒN KHO TEST, KHÔNG PHẢI TỒN KHO THẬT CỦA BITI'S HAY CỬA HÀNG BẠN.
-     Chạy lại không cấp thêm hàng và không ghi đè số lượng đã thay đổi sau đó.
-6. Nếu muốn bỏ các mẫu cũ đang dùng 4 hình giày minh họa, tùy chọn chạy:
-   03_hide_old_placeholder_products.sql
-   Chỉ chuyển sản phẩm placeholder cũ sang INACTIVE, không xóa đơn/biến thể/tồn kho.
-   Sản phẩm cũ đã được thay ảnh FILE sẽ không bị script này ẩn.
-7. Chạy 04_verify.sql để đối chiếu số lượng. Tải lại frontend; chạy lại backend
-   nếu bạn vừa thay Working directory/cấu hình đường dẫn ảnh.
+4. Trong HeidiSQL hoặc MariaDB CLI, chạy 2 file SQL hợp nhất của dự án:
+   - Bước A (database trống): backend/database/01_soleva_schema.sql
+   - Bước B (dữ liệu & 200 mẫu Biti's + tồn kho demo): backend/database/02_soleva_data.sql
+   Dữ liệu 200 sản phẩm Biti's, 393 ảnh theo màu, 2.261 biến thể và tồn kho demo
+   (5 đôi/biến thể còn hàng nguồn = 6.470 đôi trên 1.294 SKU) đã được gộp sẵn vào
+   backend/database/02_soleva_data.sql và an toàn khi chạy lặp lại.
+   (Tùy chọn ẩn 28 sản phẩm mẫu sprite cũ nằm ở phần comment cuối file 02_soleva_data.sql.)
+5. Kiểm tra nhanh sau khi chạy 02_soleva_data.sql:
+   - Tổng products: 232 (200 mã BT-*, 32 sản phẩm nền)
+   - Tổng product_variants: 2.801 (2.261 biến thể BT-*, 6.470 đôi tồn demo BT-*)
+   - Tổng product_images: 441 (393 ảnh FILE theo màu + 48 ảnh sprite)
+   Tải lại frontend; chạy lại backend nếu vừa đổi cấu hình đường dẫn ảnh.
 
 KIỂM TRA TRÊN GIAO DIỆN
 - Chọn một mẫu có nhiều màu, lần lượt bấm từng màu; ảnh và tên màu phải khớp.
