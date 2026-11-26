@@ -26,11 +26,10 @@
 
 ## Database
 
-Các file SQL được giữ ở thư mục backend để thuận tiện import:
+Các file SQL thủ công cho MariaDB được gom gọn thành 2 bước trong `backend/database/`:
 
-- [Schema MariaDB tích hợp](../backend/database/soleva_mariadb_updated.sql).
-- [Script bổ sung tính năng](../backend/database/soleva_mariadb_feature_upgrade.sql).
-- [Dữ liệu cửa hàng mẫu](../backend/database/soleva_store_data.sql): yêu cầu schema tích hợp V5; chọn database đích và đọc hướng dẫn đầu file trước khi chạy.
-- [Bộ dữ liệu catalog 200 sản phẩm](../output/catalog-200/README.txt).
+- [Tạo database và 32 bảng nghiệp vụ (DDL)](../backend/database/01_soleva_schema.sql): chạy trước trên database trống.
+- [Dữ liệu khởi tạo và dữ liệu cửa hàng mẫu (DML)](../backend/database/02_soleva_data.sql): chạy sau `01_soleva_schema.sql` (an toàn khi chạy lặp lại).
+- [Bộ dữ liệu catalog 200 sản phẩm](../output/catalog-200/README.txt) (tùy chọn mở rộng).
 
 `README.md` ở gốc repository và `backend/README.md` là điểm bắt đầu chạy ứng dụng. Bản báo cáo V1 được giữ local và không đưa lên Git.

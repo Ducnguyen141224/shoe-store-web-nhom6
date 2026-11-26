@@ -53,7 +53,7 @@ V6 chỉ bổ sung bảng `user_interaction_events`; không thay thế bảng s�
 
 ## Đồng bộ catalog
 
-Catalog đồng bộ tự động khi bật RAG. Áp dụng migration `V8__assistant_catalog_sync_jobs.sql` trước khi chạy backend mới; file `backend/database/soleva_mariadb_feature_upgrade.sql` cũng chứa bảng này để nhóm import thủ công khi Flyway tắt. Không import lại V1/schema cửa hàng đang có dữ liệu.
+Catalog đồng bộ tự động khi bật RAG. Nếu dựng database mới từ đầu, chạy `backend/database/01_soleva_schema.sql` (đã gồm đầy đủ V6–V8). Nếu nâng cấp database cũ khi Flyway tắt, áp dụng thêm migration `V8__assistant_catalog_sync_jobs.sql` trước khi chạy backend mới. Không import lại schema vào database đang có dữ liệu.
 
 Luồng tự động:
 

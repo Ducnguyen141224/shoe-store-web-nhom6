@@ -1,6 +1,6 @@
 # Dựng SOLEVA trên máy mới
 
-**Cập nhật 25/10/2026:** database mới dùng [SQL đầy đủ mới](../backend/database/soleva_mariadb_updated.sql); database đã tích hợp V3 dùng [script bổ sung](../backend/database/soleva_mariadb_feature_upgrade.sql). Xem [hướng dẫn backend](../backend/README.md) và [cấu hình QR](backend/PAYMENT_SETUP.md) trước các bước chạy local bên dưới.
+**Cập nhật:** database MariaDB mới dùng lần lượt 2 file hợp nhất: [01_soleva_schema.sql](../backend/database/01_soleva_schema.sql) (tạo database và 32 bảng) và [02_soleva_data.sql](../backend/database/02_soleva_data.sql) (chèn dữ liệu khởi tạo và dữ liệu cửa hàng mẫu). Xem [hướng dẫn backend](../backend/README.md) và [cấu hình QR](backend/PAYMENT_SETUP.md) trước các bước chạy local bên dưới.
 
 Hướng dẫn này dành cho môi trường local trên Windows với PowerShell. Repository có hai ứng dụng: Spring Boot trong `backend/` và React/Vite trong `frontend/`. Mỗi thành viên dùng database và các khóa riêng trên máy mình; không gửi mật khẩu, App Password hay OAuth Client Secret qua Git/chat.
 
@@ -19,9 +19,7 @@ Nếu `mvn` không được nhận diện, cài Maven và thêm thư mục `bin`
 
 ## 2. Database MariaDB
 
-**Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở `backend/soleva_mariadb.sql` trong HeidiSQL và chạy **một lần**. File này tạo database `soleva`, toàn bộ bảng (gồm `registration_challenges`), vai trò và catalog minh họa; không tạo khách hàng, Admin, đơn hàng hay mật khẩu. Không import lại file này vào database đã có dữ liệu.
-
-**Database đã import bản schema cũ, thiếu bảng OTP:** chỉ chạy `backend/scripts/add-registration-challenges.sql`. Không chạy lại file bootstrap.
+**Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 32 bảng nghiệp vụ (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 32 sản phẩm, 540 biến thể, mã giảm giá, 18 tài khoản mẫu (mật khẩu `Soleva@123`) và 60 đơn hàng lịch sử. Không import lại file schema vào database đã có dữ liệu.
 
 Kiểm tra sau khi import:
 
@@ -32,7 +30,7 @@ SELECT COUNT(*) AS variant_count FROM soleva.product_variants;
 SHOW TABLES FROM soleva LIKE 'registration_challenges';
 ```
 
-Với dữ liệu mẫu nguyên bản, ba số đếm lần lượt là `2`, `12`, `216`.
+Với bộ dữ liệu đầy đủ, ba số đếm lần lượt là `2`, `32`, `540`.
 
 Để thử trên máy cá nhân, có thể dùng tài khoản MariaDB `root` đã dùng trong HeidiSQL; **không cần tạo thêm user**. Nếu muốn dùng tài khoản ứng dụng riêng với quyền giới hạn, tạo bằng kết nối quản trị của HeidiSQL. Ví dụ SQL dưới đây dùng mật khẩu **do từng thành viên tự chọn**, chỉ chạy trên database local; không lưu lệnh chứa mật khẩu thật vào repository:
 

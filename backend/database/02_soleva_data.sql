@@ -1,55 +1,234 @@
--- SOLEVA store data, MariaDB 10.6+; select the target database before running.
--- HeidiSQL: paste the ENTIRE file into a new Query tab and press F9.
--- Requires the integrated V5 schema. Stop the backend during import.
--- New installation: run this file. Previously imported v1: run soleva_store_upgrade.sql.
--- Names/content use normal store wording. Customer/order history is generated seed data.
--- Password for enabled seed accounts: Soleva@123 (BCrypt). Emails use reserved domains.
--- Runtime creates password tokens, OTPs, OAuth links and email deliveries; no fixtures for them.
--- All application rows are transactional; repeated imports preserve subsequent edits.
+-- SOLEVA / MariaDB 10.6+
+-- File 2/2: Dữ liệu khởi tạo và dữ liệu cửa hàng mẫu đầy đủ (chạy SAU 01_soleva_schema.sql).
+-- Cách chạy từ thư mục gốc repository (MariaDB CLI):
+--   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/02_soleva_data.sql
+-- Hoặc trong HeidiSQL: mở toàn bộ file này trong Query tab mới và nhấn F9.
+-- Lưu ý:
+-- - Không chứa DDL tạo bảng (dùng 01_soleva_schema.sql trước).
+-- - An toàn khi chạy lặp lại (idempotent): nếu đã seed đủ sẽ bỏ qua và giữ nguyên dữ liệu hiện có;
+--   nếu phát hiện dữ liệu trùng không có dấu mốc hoàn tất sẽ dừng và rollback để tránh ghi đè.
+-- - Mật khẩu mặc định của các tài khoản mẫu (admin@soleva.test, minh.anh@example.com, ...): Soleva@123 (BCrypt).
+-- - Ảnh sản phẩm sử dụng sprite cục bộ /images/product-sheet.png (LOCAL_SPRITE, không chứa link ngoài).
 
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
+USE soleva;
 
-DROP PROCEDURE IF EXISTS soleva_seed_store_v2;
+DROP PROCEDURE IF EXISTS soleva_seed_all;
 DELIMITER ^^
-CREATE PROCEDURE soleva_seed_store_v2()
+CREATE PROCEDURE soleva_seed_all()
 seed: BEGIN
     DECLARE seed_time DATETIME(6);
     DECLARE admin_id BIGINT UNSIGNED;
     DECLARE store_hash VARCHAR(255);
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
+        DROP TEMPORARY TABLE IF EXISTS
+            demo_variant_plan,
+            store_pages,
+            store_people,
+            store_product_details,
+            store_categories,
+            seed_store_lines,
+            seed_store_orders,
+            seed_store_products,
+            seed_store_numbers;
         ROLLBACK;
         RESIGNAL;
     END;
 
     SET time_zone = '+00:00';
     START TRANSACTION;
-    IF EXISTS (SELECT 1 FROM audit_logs WHERE action = 'STORE_SEED_COMPLETED'
-               AND entity_type = 'STORE_SEED' AND entity_id = 'soleva-store-v2') THEN
+
+    IF EXISTS (
+        SELECT 1 FROM audit_logs
+        WHERE action = 'STORE_SEED_COMPLETED'
+          AND entity_type = 'STORE_SEED'
+          AND entity_id = 'soleva-store-v2'
+    ) THEN
         COMMIT;
-        SELECT 'Store data already installed; existing data was preserved.' AS result;
+        SELECT 'SOLEVA data already installed; existing data was preserved.' AS result;
         LEAVE seed;
     END IF;
-    IF (SELECT COUNT(*) FROM roles WHERE code IN ('ADMIN', 'CUSTOMER')) <> 2
-       OR (SELECT COUNT(*) FROM colors WHERE code IN ('WHITE','BLACK','GRAY','SILVER','CREAM','COBALT')) <> 6
-       OR (SELECT COUNT(*) FROM sizes WHERE code IN ('EU-36','EU-37','EU-38','EU-39','EU-40','EU-41','EU-42','EU-43','EU-44')) <> 9 THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Import the integrated SOLEVA schema/catalog before the store seed.';
-    END IF;
-    IF EXISTS (SELECT 1 FROM audit_logs WHERE action='DEMO_SEED_COMPLETED' AND entity_id='soleva-demo-v1') THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Existing v1 data found. Run soleva_store_upgrade.sql instead.';
-    END IF;
-    -- Never adopt an existing account or overwrite catalog data on a name collision.
-    IF EXISTS (SELECT 1 FROM users WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test','staff@soleva.test'))
-       OR EXISTS (SELECT 1 FROM products WHERE code BETWEEN 'SV-101' AND 'SV-120' OR slug IN ('stride-daily','tempo-pro','breeze-runner','urban-court','peak-trail','flex-training','cloud-pace','classic-low','marathon-elite','canvas-weekend','court-motion','terrain-grip','coast-sandal','soft-slide','city-strap','mono-limited','prototype-runner','studio-concept','heritage-2025','retro-court'))
-       OR EXISTS (SELECT 1 FROM categories WHERE code IN ('SV-RUN','SV-SPORT','SV-CITY','SV-SANDAL','SV-ARCHIVE'))
-       OR EXISTS (SELECT 1 FROM coupons WHERE code IN ('WELCOME10','SAVE100K','SUMMER15','WEEKEND20','THANKYOU50','MEMBER100'))
+
+    IF EXISTS (SELECT 1 FROM roles WHERE code IN ('CUSTOMER','ADMIN'))
+       OR EXISTS (SELECT 1 FROM categories WHERE code IN ('RUNNING','SPORT','FASHION','SANDAL','SV-RUN','SV-SPORT','SV-CITY','SV-SANDAL','SV-ARCHIVE'))
+       OR EXISTS (SELECT 1 FROM colors WHERE code IN ('WHITE','BLACK','GRAY','SILVER','CREAM','COBALT'))
+       OR EXISTS (SELECT 1 FROM sizes WHERE code IN ('EU-36','EU-37','EU-38','EU-39','EU-40','EU-41','EU-42','EU-43','EU-44'))
+       OR EXISTS (SELECT 1 FROM users WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test','staff@soleva.test'))
+       OR EXISTS (SELECT 1 FROM products WHERE code BETWEEN 'SVL-001' AND 'SVL-012' OR code BETWEEN 'SV-101' AND 'SV-120' OR slug IN ('stride-daily','tempo-pro','breeze-runner','urban-court','peak-trail','flex-training','cloud-pace','classic-low','marathon-elite','canvas-weekend','court-motion','terrain-grip','coast-sandal','soft-slide','city-strap','mono-limited','prototype-runner','studio-concept','heritage-2025','retro-court'))
+       OR EXISTS (SELECT 1 FROM coupons WHERE code IN ('SOLEVA10','WELCOME10','SAVE100K','SUMMER15','WEEKEND20','THANKYOU50','MEMBER100'))
        OR EXISTS (SELECT 1 FROM orders WHERE order_code BETWEEN 'SV-000001' AND 'SV-000060')
        OR EXISTS (SELECT 1 FROM newsletter_subscriptions WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test','staff@soleva.test'))
        OR EXISTS (SELECT 1 FROM registration_challenges WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test','staff@soleva.test')) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Store namespace already exists without a completion marker. Nothing was imported.';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SOLEVA target database already contains conflicting rows without completion marker. Nothing was imported.';
     END IF;
 
+    -- ---------------------------------------------------------------------
+    -- 1. Dữ liệu nền tảng: vai trò, danh mục gốc, màu sắc, kích cỡ
+    -- ---------------------------------------------------------------------
+    INSERT INTO roles (id, code, name) VALUES
+      (1, 'CUSTOMER', 'Khách hàng'),
+      (2, 'ADMIN', 'Quản trị viên');
+
+    INSERT INTO categories (id, code, slug, name, description, active, display_order) VALUES
+      (1, 'RUNNING', 'giay-chay-bo', 'Giày chạy bộ', 'Giày cho vận động và chạy hằng ngày.', 1, 1),
+      (2, 'SPORT', 'giay-the-thao', 'Giày thể thao', 'Giày thể thao linh hoạt cho nhịp sống đô thị.', 1, 2),
+      (3, 'FASHION', 'giay-thoi-trang', 'Giày thời trang', 'Các mẫu giày dễ phối trong nhiều hoàn cảnh.', 1, 3),
+      (4, 'SANDAL', 'sandal-va-dep', 'Sandal và dép', 'Sandal và dép gọn nhẹ, phù hợp khi di chuyển hằng ngày.', 0, 4);
+
+    INSERT INTO colors (id, code, name, hex_value) VALUES
+      (1, 'WHITE', 'Trắng', '#F7F7F5'),
+      (2, 'BLACK', 'Đen', '#17181A'),
+      (3, 'GRAY', 'Xám', '#777D86'),
+      (4, 'SILVER', 'Bạc', '#BFC4CC'),
+      (5, 'CREAM', 'Kem', '#E7E2D6'),
+      (6, 'COBALT', 'Cobalt', '#1746E0');
+
+    INSERT INTO sizes (id, code, label, size_system, sort_order) VALUES
+      (1, 'EU-36', '36', 'EU', 36), (2, 'EU-37', '37', 'EU', 37),
+      (3, 'EU-38', '38', 'EU', 38), (4, 'EU-39', '39', 'EU', 39),
+      (5, 'EU-40', '40', 'EU', 40), (6, 'EU-41', '41', 'EU', 41),
+      (7, 'EU-42', '42', 'EU', 42), (8, 'EU-43', '43', 'EU', 43),
+      (9, 'EU-44', '44', 'EU', 44);
+
+    -- ---------------------------------------------------------------------
+    -- 2. Bộ 12 sản phẩm nền tảng (SVL-001..SVL-012, 216 biến thể)
+    -- ---------------------------------------------------------------------
+    INSERT INTO products
+      (id, category_id, code, slug, name, short_description, description, material, gender,
+       price, compare_at_price, lifecycle_status, is_demo, published_at)
+    VALUES
+      (1, 1, 'SVL-001', 'vector-run-01', 'Vector Run 01',
+       'Đệm êm và thân giày thoáng khí cho nhịp chạy hằng ngày.',
+       'Đệm êm và thân giày thoáng khí cho nhịp chạy hằng ngày.',
+       'Mesh kỹ thuật, EVA và cao su', 'UNISEX', 1490000, 1690000, 'ACTIVE', 0, '2026-10-01 00:00:00'),
+      (2, 2, 'SVL-002', 'sector-trail-02', 'Sector Trail 02',
+       'Đế bám đa hướng và phom chunky chắc chắn cho đường phố.',
+       'Đế bám đa hướng và phom chunky chắc chắn cho đường phố.',
+       'Mesh, suede tổng hợp và cao su gai', 'MALE', 1790000, NULL, 'ACTIVE', 0, '2026-08-01 00:00:00'),
+      (3, 1, 'SVL-003', 'aero-mesh-03', 'Aero Mesh 03',
+       'Cấu trúc mesh nhẹ, linh hoạt và phản hồi nhanh khi tăng tốc.',
+       'Cấu trúc mesh nhẹ, linh hoạt và phản hồi nhanh khi tăng tốc.',
+       'Mesh thoáng khí và foam phản hồi', 'FEMALE', 1590000, NULL, 'ACTIVE', 0, '2026-10-01 00:00:00'),
+      (4, 3, 'SVL-004', 'court-form-04', 'Court Form 04',
+       'Phom court tối giản với tỷ lệ đế dày vừa phải, dễ phối đồ.',
+       'Phom court tối giản với tỷ lệ đế dày vừa phải, dễ phối đồ.',
+       'Da tổng hợp và cao su cupsole', 'UNISEX', 1390000, NULL, 'ACTIVE', 0, '2026-08-01 00:00:00'),
+      (5, 1, 'SVL-005', 'velocity-grid', 'Velocity Grid',
+       'Đệm kép cho các buổi chạy tempo và quãng đường dài.',
+       'Đệm kép cho các buổi chạy tempo và quãng đường dài.',
+       'Jacquard mesh, TPU và foam kép', 'MALE', 1890000, 2190000, 'ACTIVE', 0, '2026-08-01 00:00:00'),
+      (6, 3, 'SVL-006', 'metro-chunk', 'Metro Chunk',
+       'Khối đế mạnh, thân giày ôm gọn cho phong cách city utility.',
+       'Khối đế mạnh, thân giày ôm gọn cho phong cách city utility.',
+       'Mesh, nubuck tổng hợp và EVA', 'FEMALE', 1690000, NULL, 'ACTIVE', 0, '2026-08-01 00:00:00'),
+      (7, 2, 'SVL-007', 'studio-silver', 'Studio Silver',
+       'Bề mặt ánh bạc tinh tế, cân bằng giữa hiệu năng và thời trang.',
+       'Bề mặt ánh bạc tinh tế, cân bằng giữa hiệu năng và thời trang.',
+       'Mesh ánh kim và cao su nhẹ', 'FEMALE', 1750000, NULL, 'ACTIVE', 0, '2026-10-01 00:00:00'),
+      (8, 3, 'SVL-008', 'everyday-court', 'Everyday Court',
+       'Đôi giày court gọn gàng cho lịch trình hằng ngày.',
+       'Đôi giày court gọn gàng cho lịch trình hằng ngày.',
+       'Da tổng hợp mềm và cao su', 'MALE', 1290000, 1490000, 'ACTIVE', 0, '2026-08-01 00:00:00'),
+      (9, 1, 'SVL-009', 'pace-control', 'Pace Control',
+       'Đế rocker chuyển bước mượt và ổn định trong nhịp chạy dài.',
+       'Đế rocker chuyển bước mượt và ổn định trong nhịp chạy dài.',
+       'Engineered mesh và foam rocker', 'UNISEX', 1990000, NULL, 'ACTIVE', 0, '2026-08-01 00:00:00'),
+      (10, 2, 'SVL-010', 'night-shift', 'Night Shift',
+       'Phom trail thành thị với độ bám tốt trong nhiều điều kiện.',
+       'Phom trail thành thị với độ bám tốt trong nhiều điều kiện.',
+       'Ripstop, mesh và cao su carbon', 'MALE', 1650000, NULL, 'ACTIVE', 0, '2026-08-01 00:00:00'),
+      (11, 1, 'SVL-011', 'silver-relay', 'Silver Relay',
+       'Tỷ trọng nhẹ và thân giày mềm cho chuyển động linh hoạt.',
+       'Tỷ trọng nhẹ và thân giày mềm cho chuyển động linh hoạt.',
+       'Open mesh và foam mật độ thấp', 'FEMALE', 1850000, NULL, 'ACTIVE', 0, '2026-10-01 00:00:00'),
+      (12, 3, 'SVL-012', 'low-form-mono', 'Low Form Mono',
+       'Tỷ lệ tối giản, bề mặt sạch và độ êm vừa đủ cho cả ngày.',
+       'Tỷ lệ tối giản, bề mặt sạch và độ êm vừa đủ cho cả ngày.',
+       'Da tổng hợp và đế cao su đúc', 'UNISEX', 1450000, NULL, 'ACTIVE', 0, '2026-08-01 00:00:00');
+
+    INSERT INTO product_images
+      (product_id, storage_key, media_kind, sprite_index, alt_text, position, is_primary)
+    VALUES
+      (1, '/images/product-sheet.png', 'LOCAL_SPRITE', 0, 'Vector Run 01', 0, 1),
+      (2, '/images/product-sheet.png', 'LOCAL_SPRITE', 1, 'Sector Trail 02', 0, 1),
+      (3, '/images/product-sheet.png', 'LOCAL_SPRITE', 2, 'Aero Mesh 03', 0, 1),
+      (4, '/images/product-sheet.png', 'LOCAL_SPRITE', 3, 'Court Form 04', 0, 1),
+      (5, '/images/product-sheet.png', 'LOCAL_SPRITE', 0, 'Velocity Grid', 0, 1),
+      (6, '/images/product-sheet.png', 'LOCAL_SPRITE', 1, 'Metro Chunk', 0, 1),
+      (7, '/images/product-sheet.png', 'LOCAL_SPRITE', 2, 'Studio Silver', 0, 1),
+      (8, '/images/product-sheet.png', 'LOCAL_SPRITE', 3, 'Everyday Court', 0, 1),
+      (9, '/images/product-sheet.png', 'LOCAL_SPRITE', 0, 'Pace Control', 0, 1),
+      (10, '/images/product-sheet.png', 'LOCAL_SPRITE', 1, 'Night Shift', 0, 1),
+      (11, '/images/product-sheet.png', 'LOCAL_SPRITE', 2, 'Silver Relay', 0, 1),
+      (12, '/images/product-sheet.png', 'LOCAL_SPRITE', 3, 'Low Form Mono', 0, 1);
+
+    CREATE TEMPORARY TABLE demo_variant_plan (
+      product_id BIGINT UNSIGNED NOT NULL,
+      color_id BIGINT UNSIGNED NOT NULL,
+      color_suffix VARCHAR(4) NOT NULL,
+      color_rank TINYINT NOT NULL,
+      total_stock INT NOT NULL,
+      unavailable_sizes VARCHAR(40) NOT NULL,
+      unavailable_count TINYINT NOT NULL
+    );
+
+    INSERT INTO demo_variant_plan VALUES
+      (1, 6, 'CB', 1, 27, '36,44', 2), (1, 1, 'WH', 2, 27, '36,44', 2),
+      (2, 2, 'BK', 1, 18, '37,38', 2), (2, 3, 'GY', 2, 18, '37,38', 2),
+      (3, 4, 'SL', 1, 34, '42,43,44', 3), (3, 3, 'GY', 2, 34, '42,43,44', 3),
+      (4, 5, 'CR', 1, 22, '36,41', 2), (4, 1, 'WH', 2, 22, '36,41', 2),
+      (5, 6, 'CB', 1, 15, '39', 1), (5, 2, 'BK', 2, 15, '39', 1),
+      (6, 2, 'BK', 1, 29, '43,44', 2), (6, 3, 'GY', 2, 29, '43,44', 2),
+      (7, 4, 'SL', 1, 12, '36,37', 2), (7, 1, 'WH', 2, 12, '36,37', 2),
+      (8, 5, 'CR', 1, 41, '40', 1), (8, 1, 'WH', 2, 41, '40', 1),
+      (9, 6, 'CB', 1, 19, '36,42', 2), (9, 3, 'GY', 2, 19, '36,42', 2),
+      (10, 2, 'BK', 1, 24, '38,44', 2), (10, 6, 'CB', 2, 24, '38,44', 2),
+      (11, 4, 'SL', 1, 17, '41,44', 2), (11, 3, 'GY', 2, 17, '41,44', 2),
+      (12, 5, 'CR', 1, 31, '37', 1), (12, 2, 'BK', 2, 31, '37', 1);
+
+    INSERT INTO product_variants
+      (product_id, color_id, size_id, sku, stock_quantity, active)
+    SELECT d.product_id, d.color_id, d.size_id, d.sku,
+           CASE WHEN d.unavailable = 1 THEN 0
+                ELSE FLOOR(d.total_stock / d.available_count)
+                   + CASE WHEN d.available_rank <= MOD(d.total_stock, d.available_count) THEN 1 ELSE 0 END
+           END, 1
+    FROM (
+      SELECT p.product_id, p.color_id, s.id AS size_id,
+             CONCAT(pr.code, '-', p.color_suffix, '-', s.label) AS sku,
+             p.total_stock,
+             2 * (9 - p.unavailable_count) AS available_count,
+             CASE WHEN FIND_IN_SET(s.label, p.unavailable_sizes) > 0 THEN 1 ELSE 0 END AS unavailable,
+             ROW_NUMBER() OVER (
+               PARTITION BY p.product_id
+               ORDER BY CASE WHEN FIND_IN_SET(s.label, p.unavailable_sizes) > 0 THEN 1 ELSE 0 END,
+                        p.color_rank, s.sort_order
+             ) AS available_rank
+      FROM demo_variant_plan p
+      JOIN products pr ON pr.id = p.product_id
+      CROSS JOIN sizes s
+      WHERE s.size_system = 'EU'
+    ) d;
+
+    DROP TEMPORARY TABLE demo_variant_plan;
+
+    INSERT INTO inventory_movements
+      (variant_id, order_id, delta_quantity, reason, operation_key, actor_id)
+    SELECT v.id, NULL, v.stock_quantity, 'INITIAL', CONCAT('OPENING-', v.sku), NULL
+    FROM product_variants v
+    JOIN products p ON p.id = v.product_id
+    WHERE p.code BETWEEN 'SVL-001' AND 'SVL-012'
+      AND v.stock_quantity > 0;
+
+    INSERT INTO coupons
+      (code, discount_type, discount_value, minimum_subtotal, max_per_customer, active)
+    VALUES ('SOLEVA10', 'PERCENT', 10, 0, 1, 0);
+
+    -- ---------------------------------------------------------------------
+    -- 3. Dữ liệu cửa hàng mở rộng: tài khoản, 20 sản phẩm, 60 đơn hàng, đánh giá
+    -- ---------------------------------------------------------------------
     SET seed_time = UTC_TIMESTAMP(6);
     SET store_hash = '$2a$12$clEHOie4I5Z6e4lwXtMSOuHLcc9hEndarOqiewr.P3frpXVjELp1m';
 
@@ -80,6 +259,7 @@ seed: BEGIN
     (14,'Mai Quốc Bảo','quoc.bao@example.com','0900000114','56 Lê Văn Sỹ, Phường Nhiêu Lộc, TP. Hồ Chí Minh'),
     (15,'Tạ Hà My','ha.my@example.com','0900000115','19 Nguyễn Văn Bảo, Phường Hạnh Thông, TP. Hồ Chí Minh'),
     (16,'Cao Anh Khoa','anh.khoa@example.com','0900000116','83 Phan Văn Trị, Phường An Nhơn, TP. Hồ Chí Minh');
+
     CREATE TEMPORARY TABLE store_product_details (
         n INT PRIMARY KEY, name VARCHAR(180), slug VARCHAR(180), short_description VARCHAR(500), description TEXT
     );
@@ -104,6 +284,7 @@ seed: BEGIN
     (18,'Studio Concept','studio-concept','Thiết kế sneaker mới với phom tối giản và màu trung tính.','Thiết kế sneaker mới với phom tối giản và màu trung tính. Chọn màu và kích cỡ phù hợp trước khi đặt hàng. Vệ sinh bằng khăn mềm, tránh ngâm nước và phơi trực tiếp dưới nắng gắt.'),
     (19,'Heritage 2025','heritage-2025','Thiết kế thể thao thuộc bộ sưu tập Heritage 2025.','Thiết kế thể thao thuộc bộ sưu tập Heritage 2025. Chọn màu và kích cỡ phù hợp trước khi đặt hàng. Vệ sinh bằng khăn mềm, tránh ngâm nước và phơi trực tiếp dưới nắng gắt.'),
     (20,'Retro Court','retro-court','Sneaker cảm hứng sân đấu cổ điển với thân giày mềm.','Sneaker cảm hứng sân đấu cổ điển với thân giày mềm. Chọn màu và kích cỡ phù hợp trước khi đặt hàng. Vệ sinh bằng khăn mềm, tránh ngâm nước và phơi trực tiếp dưới nắng gắt.');
+
     CREATE TEMPORARY TABLE store_categories (
         suffix VARCHAR(20) PRIMARY KEY, slug VARCHAR(180), name VARCHAR(160), description VARCHAR(2000)
     );
@@ -113,7 +294,8 @@ seed: BEGIN
     ('CITY','sneaker-do-thi','Sneaker đô thị','Giày đi phố dễ phối với trang phục thường ngày.'),
     ('SANDAL','giay-dep-mua-he','Giày dép mùa hè','Sandal và dép gọn nhẹ, thoải mái khi di chuyển.'),
     ('ARCHIVE','bo-suu-tap-luu-tru','Bộ sưu tập lưu trữ','Những thiết kế thuộc các bộ sưu tập trước.');
-    CREATE TEMPORARY TABLE store_pages (slug VARCHAR(180) PRIMARY KEY,title VARCHAR(200),body LONGTEXT);
+
+    CREATE TEMPORARY TABLE store_pages (slug VARCHAR(180) PRIMARY KEY, title VARCHAR(200), body LONGTEXT);
     INSERT INTO store_pages VALUES
     ('about','Giới thiệu SOLEVA','SOLEVA mang đến những thiết kế giày dép phù hợp với nhịp sống hằng ngày, từ giày chạy bộ và tập luyện đến sneaker đi phố, sandal và dép. Khám phá sản phẩm theo phong cách, màu sắc và kích cỡ để tìm đôi giày phù hợp với bạn.'),
     ('size-guide','Hướng dẫn chọn size','Đặt chân lên mặt phẳng, đo từ gót đến đầu ngón dài nhất của cả hai chân và sử dụng số đo lớn hơn. Đối chiếu hướng dẫn kích cỡ của từng sản phẩm trước khi chọn size. Nếu thường mang tất dày hoặc thích cảm giác rộng, hãy trao đổi với cửa hàng để được tư vấn. Các mẫu trong catalog sử dụng hệ kích cỡ EU.'),
@@ -122,7 +304,6 @@ seed: BEGIN
     ('privacy','Chính sách bảo mật','Thông tin tài khoản và thông tin người nhận được sử dụng để xử lý đơn hàng, giao nhận và hỗ trợ sau mua. Bạn có thể cập nhật hồ sơ, đổi mật khẩu và quản lý thông tin liên hệ trong mục Tài khoản. Vui lòng giữ kín mật khẩu và mã xác thực; liên hệ cửa hàng khi phát hiện thông tin không chính xác hoặc cần hỗ trợ về dữ liệu cá nhân.'),
     ('terms','Điều khoản mua hàng','Kiểm tra sản phẩm, màu, kích cỡ, số lượng, địa chỉ và tổng tiền trước khi xác nhận đơn. Mã ưu đãi được áp dụng khi đơn đáp ứng điều kiện và còn lượt sử dụng. Khi thanh toán chuyển khoản, sử dụng đúng số tiền và nội dung thanh toán được cung cấp. Trạng thái thanh toán được cập nhật sau khi cửa hàng đối soát. Theo dõi lịch sử xử lý trong mục Đơn hàng.');
 
-    -- Two admins and sixteen customers: NEW/REGULAR/VIP, active/locked/invited.
     INSERT INTO users (role_id,full_name,email,normalized_email,phone,password_hash,address,
                        date_of_birth,status,customer_group,created_at,updated_at)
     SELECT r.id, u.full_name, u.email, u.email, u.phone, store_hash,
@@ -186,7 +367,6 @@ seed: BEGIN
            seed_time - INTERVAL 150 DAY,seed_time
     FROM seed_store_products p JOIN categories c ON c.code=p.category_code JOIN store_product_details d ON d.n=p.n;
 
-    -- Use the existing local sprite; no external URLs or missing uploaded files.
     INSERT INTO product_images(product_id,color_id,storage_key,media_kind,sprite_index,alt_text,
                                position,is_primary,content_type,created_at)
     SELECT p.id,c.id,'/images/product-sheet.png','LOCAL_SPRITE',d.sprite_index,
@@ -282,16 +462,17 @@ seed: BEGIN
     JOIN colors c ON c.id=v.color_id JOIN sizes s ON s.id=v.size_id
     JOIN product_images i ON i.product_id=p.id AND i.is_primary=1;
 
-    -- Opening stock + signed movements must equal current stock for every store SKU.
     INSERT INTO inventory_movements(variant_id,delta_quantity,reason,operation_key,actor_id,occurred_at)
     SELECT v.id,v.stock_quantity+COALESCE(sold.quantity,0),'INITIAL',CONCAT('OPENING-',v.sku),admin_id,seed_time-INTERVAL 150 DAY
     FROM product_variants v JOIN products p ON p.id=v.product_id
     LEFT JOIN (SELECT i.variant_id,SUM(i.quantity) quantity FROM order_items i JOIN orders o ON o.id=i.order_id
                JOIN seed_store_orders d ON d.order_code=o.order_code WHERE o.status<>'CANCELLED' GROUP BY i.variant_id) sold ON sold.variant_id=v.id
     WHERE p.code BETWEEN 'SV-101' AND 'SV-120' AND v.stock_quantity+COALESCE(sold.quantity,0)>0;
+
     INSERT INTO inventory_movements(variant_id,order_id,delta_quantity,reason,operation_key,actor_id,occurred_at)
     SELECT i.variant_id,o.id,-i.quantity,'ORDER_PLACED',CONCAT('PLACE-',o.id,'-',i.variant_id),o.user_id,o.ordered_at
     FROM order_items i JOIN orders o ON o.id=i.order_id JOIN seed_store_orders d ON d.order_code=o.order_code;
+
     INSERT INTO inventory_movements(variant_id,order_id,delta_quantity,reason,operation_key,actor_id,occurred_at)
     SELECT i.variant_id,o.id,i.quantity,'ORDER_CANCELLED',CONCAT('cancel-',o.id,'-',i.variant_id),admin_id,o.stock_restored_at
     FROM order_items i JOIN orders o ON o.id=i.order_id JOIN seed_store_orders d ON d.order_code=o.order_code WHERE o.status='CANCELLED';
@@ -299,15 +480,19 @@ seed: BEGIN
     INSERT INTO order_status_history(order_id,from_status,to_status,actor_id,actor_name_snapshot,reason,occurred_at)
     SELECT o.id,NULL,'PENDING_CONFIRMATION',u.id,u.full_name,'Đặt hàng',o.ordered_at
     FROM orders o JOIN seed_store_orders d ON d.order_code=o.order_code JOIN users u ON u.id=o.user_id;
+
     INSERT INTO order_status_history(order_id,from_status,to_status,actor_id,actor_name_snapshot,reason,occurred_at)
     SELECT o.id,'PENDING_CONFIRMATION','CONFIRMED',admin_id,'Quản trị SOLEVA','Xác nhận đơn hàng',o.ordered_at+INTERVAL 30 MINUTE
     FROM orders o JOIN seed_store_orders d ON d.order_code=o.order_code WHERE o.status IN ('CONFIRMED','SHIPPING','COMPLETED','CANCELLED');
+
     INSERT INTO order_status_history(order_id,from_status,to_status,actor_id,actor_name_snapshot,reason,occurred_at)
     SELECT o.id,'CONFIRMED','SHIPPING',admin_id,'Quản trị SOLEVA','Bàn giao đơn vị vận chuyển',o.ordered_at+INTERVAL 2 HOUR
     FROM orders o JOIN seed_store_orders d ON d.order_code=o.order_code WHERE o.status IN ('SHIPPING','COMPLETED');
+
     INSERT INTO order_status_history(order_id,from_status,to_status,actor_id,actor_name_snapshot,reason,occurred_at)
     SELECT o.id,'SHIPPING','COMPLETED',admin_id,'Quản trị SOLEVA','Giao hàng hoàn tất',o.ordered_at+INTERVAL 2 DAY
     FROM orders o JOIN seed_store_orders d ON d.order_code=o.order_code WHERE o.status='COMPLETED';
+
     INSERT INTO order_status_history(order_id,from_status,to_status,actor_id,actor_name_snapshot,reason,occurred_at)
     SELECT o.id,'CONFIRMED','CANCELLED',admin_id,'Quản trị SOLEVA','Khách yêu cầu hủy đơn hàng',o.stock_restored_at
     FROM orders o JOIN seed_store_orders d ON d.order_code=o.order_code WHERE o.status='CANCELLED';
@@ -319,6 +504,7 @@ seed: BEGIN
     INSERT INTO coupon_redemptions(coupon_id,user_id,order_id,status,discount_amount,redeemed_at,reversed_at)
     SELECT o.coupon_id,o.user_id,o.id,IF(o.status='CANCELLED','REVERSED','USED'),o.discount_amount,o.ordered_at,o.stock_restored_at
     FROM orders o JOIN seed_store_orders d ON d.order_code=o.order_code WHERE o.coupon_id IS NOT NULL;
+
     UPDATE coupons c SET redemption_count=(SELECT COUNT(*) FROM coupon_redemptions r WHERE r.coupon_id=c.id AND r.status='USED')
     WHERE c.code IN ('WELCOME10','SAVE100K','MEMBER100');
 
@@ -330,6 +516,7 @@ seed: BEGIN
              WHEN d.method='COD' THEN o.updated_at ELSE o.ordered_at+INTERVAL 20 MINUTE END,
         o.ordered_at,o.updated_at
     FROM orders o JOIN seed_store_orders d ON d.order_code=o.order_code;
+
     INSERT INTO payment_events(payment_id,source,external_event_key,event_type,amount,reference,payload,processing_status,received_at,processed_at)
     SELECT p.id,IF(p.method='COD','MANUAL_COD','MANUAL_BANK_QR'),CONCAT('RCPT-',o.order_code),
         'PAYMENT_RECEIVED',p.amount,p.reference,JSON_OBJECT('source','STORE_SEED','actorId',admin_id,'paymentRevision',0),'PROCESSED',p.confirmed_at,p.confirmed_at
@@ -340,10 +527,11 @@ seed: BEGIN
         'Hoàn tiền cho đơn hàng đã hủy',IF(d.n<=58,NULL,CONCAT('RFND-',o.order_code)),
         IF(d.n<=58,NULL,admin_id),IF(d.n<=58,NULL,o.ordered_at+INTERVAL 2 HOUR),o.stock_restored_at
     FROM payments p JOIN orders o ON o.id=p.order_id JOIN seed_store_orders d ON d.order_code=o.order_code WHERE d.n>=57;
-    -- A failed attempt reserves no funds; the pending refund above remains retryable.
+
     INSERT INTO refunds(payment_id,operation_key,amount,status,reason,created_at)
     SELECT p.id,CONCAT('FAILED-',o.id),p.amount,'FAILED','Giao dịch hoàn tiền chưa thành công',o.stock_restored_at
     FROM payments p JOIN orders o ON o.id=p.order_id JOIN seed_store_orders d ON d.order_code=o.order_code WHERE d.n=58;
+
     INSERT INTO payment_events(payment_id,source,external_event_key,event_type,amount,reference,payload,processing_status,received_at,processed_at)
     SELECT r.payment_id,'MANUAL_BANK_QR',r.reference,'REFUND_COMPLETED',r.amount,p.reference,
         JSON_OBJECT('source','STORE_SEED','actorId',admin_id),'PROCESSED',r.confirmed_at,r.confirmed_at
@@ -355,11 +543,10 @@ seed: BEGIN
     FROM seed_store_numbers n JOIN users u ON u.normalized_email=(SELECT email FROM store_people WHERE store_people.n=MOD(n.n-1,12)+1)
     JOIN products p ON p.code=CONCAT('SV-',101+MOD(n.n-1+FLOOR((n.n-1)/12)*3,16)) WHERE n.n<=36;
 
-    -- Reviews always belong to the same customer/product as a completed purchase.
     INSERT INTO reviews(user_id,product_id,order_item_id,rating,title,content,status,created_at,updated_at)
     SELECT o.user_id,v.product_id,i.id,3+MOD(d.n,3),'Đánh giá sản phẩm',
-        CONCAT('',ELT(MOD(d.n,4)+1,'Giày vừa chân, dễ phối đồ.','Đệm êm khi đi bộ hằng ngày.',
-                    'Màu sắc hợp ý, sẽ tham khảo thêm mẫu khác.','Phom hơi ôm, nên xem bảng size trước khi chọn.')),
+        ELT(MOD(d.n,4)+1,'Giày vừa chân, dễ phối đồ.','Đệm êm khi đi bộ hằng ngày.',
+            'Màu sắc hợp ý, sẽ tham khảo thêm mẫu khác.','Phom hơi ôm, nên xem bảng size trước khi chọn.'),
         CASE MOD(d.n,5) WHEN 0 THEN 'PENDING' WHEN 1 THEN 'REJECTED' ELSE 'APPROVED' END,
         o.updated_at+INTERVAL 1 HOUR,o.updated_at+INTERVAL 1 HOUR
     FROM order_items i JOIN orders o ON o.id=i.order_id JOIN seed_store_orders d ON d.order_code=o.order_code
@@ -383,53 +570,29 @@ seed: BEGIN
         IF(MOD(n-1,3)=2,seed_time-INTERVAL n DAY+INTERVAL 2 HOUR,NULL),seed_time-INTERVAL n DAY
     FROM store_people p WHERE n<=12;
 
-    CREATE TEMPORARY TABLE store_page_originals(slug VARCHAR(180) PRIMARY KEY,body LONGTEXT);
-    INSERT INTO store_page_originals VALUES
-    ('about','Nhóm bổ sung thông tin giới thiệu cửa hàng trước khi công bố.'),
-    ('size-guide','Nhóm bổ sung bảng kích cỡ theo sản phẩm trước khi công bố.'),
-    ('shipping','Nhóm xác nhận phạm vi giao hàng, phí và thời gian dự kiến trước khi công bố.'),
-    ('returns','Nhóm xác nhận điều kiện, thời hạn và quy trình đổi trả trước khi công bố.'),
-    ('privacy','Nhóm xác nhận cách xử lý thông tin khách hàng trước khi công bố.'),
-    ('terms','Nhóm xác nhận điều khoản mua hàng trước khi công bố.');
-    -- Only replace untouched bootstrap drafts. Keep any content someone has edited.
-    UPDATE content_pages p JOIN store_pages d ON d.slug=p.slug
-    SET p.title=d.title,p.body=d.body,p.published=1,p.updated_by=admin_id,p.version=p.version+1,p.updated_at=seed_time
-    WHERE p.published=0 AND p.updated_by IS NULL AND p.version=0 AND p.body=(SELECT body FROM store_page_originals WHERE slug=d.slug);
     INSERT INTO content_pages(slug,title,body,published,updated_by,created_at,updated_at)
-    SELECT d.slug,d.title,d.body,1,admin_id,seed_time,seed_time FROM store_pages d
-    LEFT JOIN content_pages p ON p.slug=d.slug WHERE p.id IS NULL;
+    SELECT d.slug,d.title,d.body,1,admin_id,seed_time,seed_time FROM store_pages d;
 
-    -- Authentication challenges, OAuth identities and outbound mail are created by runtime services.
     INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,change_summary,occurred_at)
     SELECT h.actor_id,CONCAT('ORDER_',h.to_status),'ORDER',CAST(h.order_id AS CHAR),
         JSON_OBJECT('source','STORE_SEED','from',h.from_status,'to',h.to_status,'reason',h.reason),h.occurred_at
     FROM order_status_history h JOIN orders o ON o.id=h.order_id JOIN seed_store_orders d ON d.order_code=o.order_code;
-    -- Remove only the unchanged bootstrap catalog labels, keeping stock and prices.
-    UPDATE products SET is_demo=0 WHERE code IN ('SVL-001','SVL-002','SVL-003','SVL-004','SVL-005','SVL-006','SVL-007','SVL-008','SVL-009','SVL-010','SVL-011','SVL-012') AND is_demo=1;
-    UPDATE product_images i JOIN products p ON p.id=i.product_id SET i.alt_text=p.name
-    WHERE p.code IN ('SVL-001','SVL-002','SVL-003','SVL-004','SVL-005','SVL-006','SVL-007','SVL-008','SVL-009','SVL-010','SVL-011','SVL-012') AND i.alt_text=CONCAT(p.name,' - ảnh minh họa');
-    UPDATE categories SET description='Sandal và dép gọn nhẹ, phù hợp khi di chuyển hằng ngày.'
-    WHERE code='SANDAL' AND description='Danh mục dự kiến, chưa có sản phẩm demo.';
-    UPDATE inventory_movements m JOIN product_variants v ON v.id=m.variant_id JOIN products p ON p.id=v.product_id
-    SET m.operation_key=CONCAT('OPENING-',v.sku)
-    WHERE p.code IN ('SVL-001','SVL-002','SVL-003','SVL-004','SVL-005','SVL-006','SVL-007','SVL-008','SVL-009','SVL-010','SVL-011','SVL-012')
-      AND m.reason='INITIAL' AND m.operation_key=CONCAT('DEMO-INITIAL-',v.sku);
+
     INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,change_summary,occurred_at)
     VALUES (admin_id,'STORE_SEED_COMPLETED','STORE_SEED','soleva-store-v2',
-            JSON_OBJECT('source','STORE_SEED','version',2,'products',20,'customers',16,'orders',60,'seededAt',seed_time),seed_time);
+            JSON_OBJECT('source','STORE_SEED','version',2,'products',32,'variants',540,'customers',16,'orders',60,'seededAt',seed_time),seed_time);
 
     DROP TEMPORARY TABLE store_pages;
     DROP TEMPORARY TABLE store_people;
     DROP TEMPORARY TABLE store_product_details;
     DROP TEMPORARY TABLE store_categories;
-    DROP TEMPORARY TABLE store_page_originals;
     DROP TEMPORARY TABLE seed_store_lines;
     DROP TEMPORARY TABLE seed_store_orders;
     DROP TEMPORARY TABLE seed_store_products;
     DROP TEMPORARY TABLE seed_store_numbers;
     COMMIT;
-    SELECT 'Installed SOLEVA store data: 18 users, 20 products, 324 variants, 60 orders.' AS result;
+    SELECT 'Installed SOLEVA data: 18 users, 32 products, 540 variants, 60 orders.' AS result;
 END^^
 DELIMITER ;
-CALL soleva_seed_store_v2();
-DROP PROCEDURE soleva_seed_store_v2;
+CALL soleva_seed_all();
+DROP PROCEDURE soleva_seed_all;

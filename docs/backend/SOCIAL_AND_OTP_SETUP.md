@@ -4,7 +4,7 @@ Các bước dưới đây dùng frontend `http://localhost:5173`, backend `http
 
 ## 1. Cập nhật database đã có dữ liệu
 
-Nếu bắt đầu từ database trống, import `backend/soleva_mariadb.sql` theo [hướng dẫn setup cho thành viên](../TEAM_SETUP.md); file đó đã có `registration_challenges`, không chạy script bổ sung. Chỉ với database cũ đã có dữ liệu nhưng thiếu bảng OTP, mở và chạy `backend/scripts/add-registration-challenges.sql` trong HeidiSQL. Không import lại schema bootstrap vào database đã có dữ liệu. Bảng `external_identities` đã có trong schema trước đó.
+Nếu bắt đầu từ database trống, chạy lần lượt `backend/database/01_soleva_schema.sql` và `backend/database/02_soleva_data.sql` theo [hướng dẫn setup cho thành viên](../TEAM_SETUP.md); schema đã bao gồm cả `registration_challenges` và `external_identities`. Không import lại `01_soleva_schema.sql` vào database đã có dữ liệu.
 
 ## 2. Chuẩn bị tài khoản gửi mã OTP
 

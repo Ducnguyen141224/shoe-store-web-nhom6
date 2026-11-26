@@ -4,7 +4,7 @@ Phạm vi này thực hiện các đầu việc A01–A08 của Nguyễn Văn Na
 
 ## Chạy local
 
-1. Tạo MariaDB và import `backend/soleva_mariadb.sql` **một lần vào database trống**. Bootstrap đã có bảng OTP. Nếu đã import schema trước khi thêm xác thực OTP, chạy riêng `backend/scripts/add-registration-challenges.sql` trong HeidiSQL; không import lại toàn bộ schema. `ddl-auto=validate` kiểm tra mapping; Flyway chưa chạy khi chưa có baseline thống nhất.
+1. Tạo MariaDB và import lần lượt `backend/database/01_soleva_schema.sql` (đủ 32 bảng, gồm `registration_challenges`) rồi đến `backend/database/02_soleva_data.sql` trên database mới. Không import lại `01_soleva_schema.sql` vào database đã có dữ liệu. `ddl-auto=validate` kiểm tra mapping; Flyway chưa chạy khi chưa có baseline thống nhất.
 2. Đặt `DB_PASSWORD` cùng `DB_URL` và `DB_USERNAME` nếu khác mặc định trong `application.properties`; chạy `mvn verify`, sau đó `mvn spring-boot:run` trong `backend/`.
 3. Sao chép `frontend/.env.example` thành `frontend/.env.local`, chạy `npm ci` và `npm run dev` trong `frontend/`. `VITE_API_URL=/api/v1` dùng Vite proxy với `API_PROXY_TARGET`. Nếu tách origin, đặt `APP_ALLOWED_ORIGINS` là danh sách origin giao diện được phép.
 

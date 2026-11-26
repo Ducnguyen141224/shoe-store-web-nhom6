@@ -2,7 +2,7 @@
 
 ## Chuẩn bị
 
-Database mới dùng [schema đầy đủ](../../backend/database/soleva_mariadb_updated.sql); database đã tích hợp V3 dùng [script nâng cấp](../../backend/database/soleva_mariadb_feature_upgrade.sql). Không nhập schema đầy đủ vào database đã có dữ liệu. Reload Maven để dùng MariaDB JDBC 3.5.10 và khởi động lại backend với cấu hình UTC mới. Chạy frontend bằng npm run dev trong frontend/.
+Database mới chạy lần lượt [01_soleva_schema.sql](../../backend/database/01_soleva_schema.sql) và [02_soleva_data.sql](../../backend/database/02_soleva_data.sql). Không nhập lại file schema vào database đã có dữ liệu. Reload Maven để dùng MariaDB JDBC 3.5.10 và khởi động lại backend với cấu hình UTC mới. Chạy frontend bằng `npm run dev` trong `frontend/`.
 
 Giữ JDBC URL/mật khẩu cá nhân hiện có. Proxy Vite giữ Host để thao tác ghi từ SPA không bị chặn nhầm CORS.
 
