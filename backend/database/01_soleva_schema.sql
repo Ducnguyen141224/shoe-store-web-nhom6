@@ -1,6 +1,6 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 34 bảng nghiệp vụ (gộp V1..V9).
--- Đã gồm promotions và promotion_products; database mới không cần chạy riêng migration V9.
+-- File 1/2: Tạo database `soleva` và toàn bộ 35 bảng nghiệp vụ (gộp V1..V10).
+-- Đã gồm promotions, promotion_products và account_carts; database mới không cần chạy riêng V9/V10.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
 --   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/01_soleva_schema.sql
@@ -9,7 +9,7 @@
 -- - Không chạy lại vào database đang có sẵn bảng (CREATE TABLE sẽ dừng khi trùng bảng).
 -- - Bảng vector AI `soleva_vectors_gemini_001_v1` sẽ được Spring AI tự tạo khi bật AI_RAG_ENABLED=true.
 -- - Múi giờ chuẩn UTC DATETIME(6); tiền tệ VND lưu dạng DECIMAL(19,0).
--- - Giỏ hàng và mã giảm giá đang áp dụng nằm trong HttpSession (không có bảng carts).
+-- - Giỏ Guest và báo giá nằm trong HttpSession; giỏ tài khoản lưu trong account_carts.
 
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
@@ -643,4 +643,15 @@ CREATE TABLE IF NOT EXISTS promotion_products (
     INDEX idx_promotion_product (product_id),
     CONSTRAINT fk_promotion_campaign FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE CASCADE,
     CONSTRAINT fk_promotion_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Durable selections only; Guest carts and signed checkout quotes stay in HttpSession.
+CREATE TABLE IF NOT EXISTS account_carts (
+    user_id BIGINT UNSIGNED NOT NULL,
+    state_json LONGTEXT NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (user_id),
+    CONSTRAINT fk_account_cart_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT ck_account_cart_json CHECK (JSON_VALID(state_json))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

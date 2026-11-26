@@ -1,6 +1,6 @@
 # Backend SOLEVA
 
-Bản mới gồm catalog, giỏ Session, checkout/đơn hàng, thanh toán/hoàn tiền, kho và chức năng mở rộng. Đọc [thiết lập COD/QR](../docs/backend/PAYMENT_SETUP.md) cùng hướng dẫn nền tảng bên dưới. Hai file SQL hợp nhất nằm trong `database/` (`01_soleva_schema.sql` và `02_soleva_data.sql`).
+Bản mới gồm catalog, giỏ Guest và giỏ tài khoản, checkout/đơn hàng, thanh toán/hoàn tiền, kho và chức năng mở rộng. Đọc [thiết lập COD/QR](../docs/backend/PAYMENT_SETUP.md) cùng hướng dẫn nền tảng bên dưới. Hai file SQL hợp nhất nằm trong `database/` (`01_soleva_schema.sql` và `02_soleva_data.sql`).
 
 Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.soleva`.
 
@@ -32,7 +32,7 @@ Riêng `commons-lang3.version` được ghi đè thành 3.21.0 vì BOM đang ch�
 | QR | ZXing `core` và `javase` 3.5.4 | Mã hóa nội dung QR và xuất ảnh |
 | Kiểm thử (test scope) | Boot Test, Security Test, Boot Testcontainers, Testcontainers JUnit Jupiter và MariaDB | JUnit, Mockito, AssertJ, MockMvc, kiểm thử quyền và tích hợp database |
 
-JSON, logging, BCrypt, JDBC pool và upload đã có qua các starter; không cần thêm thư viện trùng chức năng. Giỏ dùng HttpSession của servlet container, không cần JWT, Redis hoặc Spring Session. Xuất danh sách theo kế hoạch hiện dùng CSV nên chưa thêm thư viện Excel. Upload lưu file dùng Java NIO; gọi dịch vụ ngoài có thể dùng Spring RestClient đã có trong Web starter.
+JSON, logging, BCrypt, JDBC pool và upload đã có qua các starter; không cần thêm thư viện trùng chức năng. Giỏ Guest dùng HttpSession; giỏ tài khoản lưu lựa chọn trong account_carts để khôi phục sau đăng xuất, hết phiên hoặc đổi trình duyệt. Không cần JWT, Redis hoặc Spring Session. Xuất danh sách theo kế hoạch hiện dùng CSV nên chưa thêm thư viện Excel. Upload lưu file dùng Java NIO; gọi dịch vụ ngoài có thể dùng Spring RestClient đã có trong Web starter.
 
 Dependencies chỉ cung cấp công cụ: OAuth cần đăng ký app/callback và kiểm tra riêng từng nhà cung cấp; ZXing tạo ảnh QR, không tự xác nhận thanh toán hay bảo đảm payload VietQR hợp lệ. PDF tiếng Việt cần nhúng font Unicode có quyền sử dụng. Cấu hình Security/CSRF/CORS, giới hạn upload, bảo vệ Actuator/Swagger và chống CSV formula injection phải được hiện thực ở bước viết mã.
 
@@ -55,13 +55,15 @@ Mở `backend/pom.xml` và chọn mở dưới dạng project Maven, hoặc liê
 
 ## Giỏ khách vãng lai và khuyến mãi theo đợt
 
-Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã giảm giá. Giỏ nằm trong HttpSession; đăng nhập chỉ đổi session ID và giữ nguyên sản phẩm, số lượng, mã giảm giá. Trang `/thanh-toan` và API tạo đơn/báo giá đặt hàng yêu cầu đăng nhập. Hạn mức mã giảm giá theo tài khoản được kiểm tra lại sau đăng nhập và trước khi đặt đơn. Giỏ hiện tồn tại trong phiên trình duyệt; phiên hết hạn hoặc đăng xuất sẽ tạo giỏ mới.
+Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã giảm giá trong HttpSession. Khi đăng nhập, giỏ tài khoản có sản phẩm được khôi phục; nếu giỏ tài khoản trống mới nhận sản phẩm, số lượng và mã giảm giá từ giỏ Guest. Giỏ đã đăng nhập được lưu theo tài khoản trong database, giữ lại sau đăng xuất/hết phiên. Trang `/thanh-toan` và API tạo đơn/báo giá đặt hàng yêu cầu đăng nhập. Giá, tồn và hạn mức mã giảm giá luôn được kiểm tra lại trước khi đặt đơn.
 
 Admin vào **Khuyến mãi → Ưu đãi theo đợt** để thêm, sửa, bật/tắt hoặc xóa đợt, chọn sản phẩm và thời gian hiệu lực. Có thể giảm phần trăm (1–99%) hoặc số tiền trên mỗi sản phẩm. Nếu nhiều đợt trùng nhau, áp dụng giá thấp nhất, không cộng dồn các đợt. Mã giảm giá đơn hàng hiện có vẫn áp dụng riêng trên tiền hàng sau ưu đãi sản phẩm. Đơn đã tạo giữ giá chụp tại thời điểm đặt hàng; sửa/xóa ưu đãi không sửa các đơn cũ.
 
-Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V9, gồm hai bảng `promotions` và `promotion_products`; không cần chạy riêng V9. Admin tạo đợt ưu đãi từ giao diện quản trị.
+Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V10, gồm `promotions`, `promotion_products` và `account_carts`; không cần chạy riêng V9/V10. Admin tạo đợt ưu đãi từ giao diện quản trị.
 
 Database đã có dữ liệu và thiếu hai bảng khuyến mãi: chạy `src/main/resources/db/migration/V9__product_promotions.sql` trên schema `soleva` trước khi chạy backend mới. Không import lại schema nền vào database đang sử dụng. Nếu đã quản lý Flyway thì áp dụng V9 qua luồng migration hiện có; cấu hình mặc định của dự án vẫn tắt Flyway.
+
+Database đang sử dụng cần chạy thêm `src/main/resources/db/migration/V10__account_carts.sql` một lần để lưu giỏ theo tài khoản. V10 chỉ tạo bảng mới, không nhập lại dữ liệu sản phẩm hoặc đơn hàng. Khi đăng nhập thường hoặc Google: giỏ tài khoản có sản phẩm thì giữ nguyên giỏ đó; nếu giỏ tài khoản trống mới nhận giỏ Guest. Không cộng thêm hàng Guest vào giỏ cũ. Đổi tài khoản không chuyển hàng của tài khoản trước sang tài khoản sau. Dữ liệu lưu gồm variantId, số lượng, mã giảm giá và phiên bản; giá/tồn/báo giá luôn được kiểm tra lại. `created_at` ghi lần tạo giỏ và `updated_at` ghi lần nội dung giỏ thay đổi. Đặt hàng và dọn giỏ đã lưu cùng transaction; retry không khôi phục các mặt hàng đã mua.
 
 ## Cấu hình MariaDB
 
@@ -78,7 +80,7 @@ Database đã có dữ liệu và thiếu hai bảng khuyến mãi: chạy `src/
 | `DB_CONNECTION_TIMEOUT_MS` | Không | `30000` | Thời gian chờ lấy kết nối |
 | `FLYWAY_ENABLED` | Không | `false` | Chỉ bật sau khi đã baseline schema MariaDB có sẵn và bổ sung migration |
 
-Hai file SQL MariaDB hợp nhất nằm trong `database/`: `01_soleva_schema.sql` (tạo database `soleva` và đủ 34 bảng, chạy **một lần vào database trống**) và `02_soleva_data.sql` (nạp toàn bộ dữ liệu cửa hàng mẫu, 200 mẫu Biti's `BT-*` và tồn kho demo, an toàn khi chạy lặp lại). Để tải 393 ảnh thật vào `uploads/catalog/theo-danh-muc/`, chạy `node backend/scripts/build-real-catalog.mjs --materialize` rồi `.\output\catalog-200\install-images.ps1 -ProjectRoot .`. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../docs/TEAM_SETUP.md).
+Hai file SQL MariaDB hợp nhất nằm trong `database/`: `01_soleva_schema.sql` (tạo database `soleva` và đủ 35 bảng, chạy **một lần vào database trống**) và `02_soleva_data.sql` (nạp toàn bộ dữ liệu cửa hàng mẫu, 200 mẫu Biti's `BT-*` và tồn kho demo, an toàn khi chạy lặp lại). Để tải 393 ảnh thật vào `uploads/catalog/theo-danh-muc/`, chạy `node backend/scripts/build-real-catalog.mjs --materialize` rồi `.\output\catalog-200\install-images.ps1 -ProjectRoot .`. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../docs/TEAM_SETUP.md).
 
 ## Cấu trúc
 
@@ -130,7 +132,7 @@ Nhóm vẫn phân công theo chức năng, nhưng các lớp được đặt tro
 
 Luồng dự kiến: React -> REST controller -> service -> repository -> MariaDB. React đảm nhiệm giao diện phía client; Spring MVC REST API trả JSON. Đây là kiến trúc phân lớp với frontend riêng, không có bước Spring ViewResolver render trang React. Trong báo cáo ghi rõ “React kết hợp Spring MVC REST API, backend tổ chức theo tầng”.
 
-`core.repository` là tầng truy cập dữ liệu. Spring Boot quản lý DataSource/EntityManager; không cần lớp tự mở kết nối hoặc `persistence.xml`. Giỏ Session không có bảng cart trong schema đã chọn.
+`core.repository` là tầng truy cập dữ liệu. Spring Boot quản lý DataSource/EntityManager; không cần lớp tự mở kết nối hoặc `persistence.xml`. Giỏ Guest ở Session; AccountCartRepository lưu lựa chọn của giỏ tài khoản vào account_carts.
 
 Cấu trúc source/resources tuân theo [quy ước Maven](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html). Việc hiện thực tiếp theo theo `../docs/BACKEND_PLAN.md`.
 

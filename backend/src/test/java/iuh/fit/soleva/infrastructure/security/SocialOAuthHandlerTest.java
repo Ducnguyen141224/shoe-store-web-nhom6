@@ -26,7 +26,7 @@ class SocialOAuthHandlerTest {
                 .thenThrow(new ApiException(HttpStatus.CONFLICT, "SOCIAL_LINK_REQUIRED", "link first"));
         var contexts = new HttpSessionSecurityContextRepository();
         var handler = new SocialOAuthHandler(accounts, contexts,
-                new HttpSessionCsrfTokenRepository(), "http://localhost:5173");
+                new HttpSessionCsrfTokenRepository(), "http://localhost:5173",mock(iuh.fit.soleva.core.service.AccountCartService.class));
         var user = new DefaultOAuth2User(List.of(), Map.of(
                 "sub", "google-sub", "name", "Nam", "email", "nam@example.com",
                 "email_verified", true), "sub");

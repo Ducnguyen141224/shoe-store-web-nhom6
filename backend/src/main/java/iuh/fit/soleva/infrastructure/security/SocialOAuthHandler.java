@@ -28,6 +28,7 @@ public class SocialOAuthHandler implements AuthenticationSuccessHandler, Authent
     public record LinkIntent(Long userId, long securityVersion, String provider) implements Serializable { }
 
     private final SocialAccountService accounts;
+    private final iuh.fit.soleva.core.service.AccountCartService carts;
     private final HttpSessionSecurityContextRepository contexts;
     private final HttpSessionCsrfTokenRepository csrf;
     private final String frontendUrl;
@@ -35,8 +36,10 @@ public class SocialOAuthHandler implements AuthenticationSuccessHandler, Authent
     public SocialOAuthHandler(SocialAccountService accounts,
                               HttpSessionSecurityContextRepository contexts,
                               HttpSessionCsrfTokenRepository csrf,
-                              @Value("${app.frontend-url:}") String frontendUrl) {
+                              @Value("${app.frontend-url:}") String frontendUrl,
+                              iuh.fit.soleva.core.service.AccountCartService carts) {
         this.accounts = accounts;
+        this.carts = carts;
         this.contexts = contexts;
         this.csrf = csrf;
         this.frontendUrl = frontendUrl.replaceAll("/+$", "");
@@ -67,6 +70,7 @@ public class SocialOAuthHandler implements AuthenticationSuccessHandler, Authent
             UserAccount user = intent == null
                     ? accounts.loginOrRegister(provider, subject, email, displayName)
                     : accounts.link(intent.userId(), intent.securityVersion(), provider, subject);
+            carts.login(request.getSession(true), user.getId(), intent == null ? null : intent.userId());
             savePrincipal(request, response, user);
             csrf.saveToken(null, request, response);
             response.sendRedirect(frontendUrl + (intent == null ? "/" : "/tai-khoan?social=linked"));

@@ -21,6 +21,7 @@ public class OrderSessionController {
     private final CheckoutPricingService pricing;
     private final CheckoutDataRepository data;
     private final CartReadService cartRead;
+    private final AccountCartService carts;
     public record Line(@Positive long variantId, @Min(1) @Max(999) int quantity) {}
     public record CartRequest(@PositiveOrZero long version, @NotNull @Size(max=100) List<@Valid Line> lines,
                               @Size(max=60) String couponCode) {}
@@ -54,20 +55,21 @@ public class OrderSessionController {
         }).toList();
     }
     @GetMapping("/cart")
-    public CartResponse getCart(HttpSession session) {
-        synchronized(session) {
-            var c = cart(session);
+    public CartResponse getCart(HttpSession session, @AuthenticationPrincipal UserIdPrincipal user) {
+        return carts.access(session, user == null ? null : user.getUserId(), c -> {
             return new CartResponse(c.version,c.lines,c.couponCode);
-        }
+        });
     }
     @GetMapping("/cart/detail")
     public CartReadService.View cartDetail(HttpSession session,@AuthenticationPrincipal UserIdPrincipal user) {
-        synchronized(session) { return cartRead.view(cart(session),user==null?null:user.getUserId()); }
+        return carts.access(session, user==null?null:user.getUserId(), c -> cartRead.view(c,user==null?null:user.getUserId()));
     }
     @PutMapping("/cart")
-    public CartResponse replace(@Valid @RequestBody CartRequest request, HttpSession session) {
-        synchronized(session) {
-            var c = cart(session);
+    public CartResponse replace(@Valid @RequestBody CartRequest request, HttpSession session,
+                                @AuthenticationPrincipal UserIdPrincipal user) {
+        return carts.access(session, user==null?null:user.getUserId(), c -> replaceCart(request,c));
+    }
+    public CartResponse replaceCart(CartRequest request, CheckoutCart c) {
             if (c.version != request.version()) throw conflict("STALE_CART","Giỏ đã thay đổi ở tab khác. Hãy tải lại.");
             if (request.lines().stream().map(Line::variantId).distinct().count() != request.lines().size())
                 throw conflict("DUPLICATE_VARIANT","Mỗi biến thể chỉ được có một dòng.");
@@ -81,14 +83,12 @@ public class OrderSessionController {
             c.version++;
             c.quote = null;
             return new CartResponse(c.version,c.lines,c.couponCode);
-        }
     }
     @GetMapping("/checkout/quote")
     public CheckoutQuote quote(HttpSession session, @AuthenticationPrincipal UserIdPrincipal principal) {
-        synchronized(session) {
-            var c = cart(session);
+        return carts.access(session,principal.getUserId(),c -> {
             c.quote = pricing.calculate(c,principal.getUserId(),false);
             return c.quote;
-        }
+        });
     }
 }

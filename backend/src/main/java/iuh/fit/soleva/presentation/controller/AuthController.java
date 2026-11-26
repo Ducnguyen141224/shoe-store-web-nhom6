@@ -30,12 +30,14 @@ public class AuthController {
     private final AuthenticationRateLimiter rateLimiter;
     private final WishlistService wishlist;
     private final CartSessionService carts;
+    private final iuh.fit.soleva.core.service.AccountCartService accountCarts;
 
     public AuthController(AccountService accounts, RegistrationOtpService registrations,
                           AuthenticationManager authenticationManager,
                           HttpSessionSecurityContextRepository contextRepository,
                           HttpSessionCsrfTokenRepository csrfRepository,
-                          AuthenticationRateLimiter rateLimiter, WishlistService wishlist, CartSessionService carts) {
+                          AuthenticationRateLimiter rateLimiter, WishlistService wishlist, CartSessionService carts,
+                          iuh.fit.soleva.core.service.AccountCartService accountCarts) {
         this.accounts = accounts;
         this.registrations = registrations;
         this.authenticationManager = authenticationManager;
@@ -44,6 +46,7 @@ public class AuthController {
         this.rateLimiter = rateLimiter;
         this.wishlist = wishlist;
         this.carts = carts;
+        this.accountCarts = accountCarts;
     }
 
     public record CsrfView(String headerName, String token) { }
@@ -82,6 +85,9 @@ public class AuthController {
                     new UsernamePasswordAuthenticationToken(request.email(), request.password()));
             HttpSession session = httpRequest.getSession(true);
             httpRequest.changeSessionId();
+            var previous = SecurityContextHolder.getContext().getAuthentication();
+            Long previousUserId = previous != null && previous.getPrincipal() instanceof AccountPrincipal p ? p.id() : null;
+            accountCarts.login(session, ((AccountPrincipal) authentication.getPrincipal()).id(), previousUserId);
             wishlist.merge(((AccountPrincipal) authentication.getPrincipal()).id(), carts.guestWishlist(session));
             carts.clearGuestWishlist(session);
             SecurityContext context = SecurityContextHolder.createEmptyContext();

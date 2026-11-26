@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 import java.util.*;
 import static iuh.fit.soleva.core.service.CheckoutPricingService.*;
-import static iuh.fit.soleva.presentation.controller.OrderSessionController.cart;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -20,21 +19,21 @@ import static iuh.fit.soleva.presentation.controller.OrderSessionController.cart
 public class CheckoutController {
     private final OrderWorkflowService workflow;
     private final CheckoutPricingService pricing;
+    private final AccountCartService carts;
     private record ReorderTicket(long orderId, long userId, long cartVersion, String fingerprint,
                                  String token, Instant expiresAt) implements java.io.Serializable {}
     @PostMapping("/orders")
     public OrderWorkflowService.OrderView create(@AuthenticationPrincipal UserIdPrincipal principal,
             @Valid @RequestBody CheckoutRequest request, @RequestHeader("Idempotency-Key") String key,
             HttpSession session) {
-        synchronized(session) {
-            var c = cart(session);
+        return carts.access(session,principal.getUserId(),c -> {
             var result = workflow.create(principal.getUserId(), c, request, key);
-            // The database transaction has committed before the session cart is cleared.
+            // Order creation and clearing the saved cart commit atomically.
             if (c.version == request.cartVersion()) {
                 c.lines = List.of(); c.couponCode = null; c.quote = null; c.version++;
             }
             return result;
-        }
+        });
     }
     @GetMapping("/me/orders")
     public OrderWorkflowService.OrderPage list(@AuthenticationPrincipal UserIdPrincipal principal,
@@ -50,22 +49,21 @@ public class CheckoutController {
     }
     @PostMapping("/me/orders/{id}/reorder-preview")
     public Map<String,Object> preview(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal, HttpSession session) {
-        synchronized(session) {
+        return carts.access(session,principal.getUserId(),c -> {
             long uid = principal.getUserId();
             var lines = workflow.reorderPreview(id,uid);
-            var ticket = new ReorderTicket(id,uid,cart(session).version,hash(pricing.encode(lines)),
+            var ticket = new ReorderTicket(id,uid,c.version,hash(pricing.encode(lines)),
                     UUID.randomUUID().toString(),Instant.now().plusSeconds(300));
             session.setAttribute("soleva.reorder",ticket);
             return Map.of("lines",lines,"previewToken",ticket.token(),"cartVersion",ticket.cartVersion());
-        }
+        });
     }
     @PostMapping("/me/orders/{id}/reorder")
     public OrderSessionController.CartResponse reorder(@PathVariable long id,
             @AuthenticationPrincipal UserIdPrincipal principal, @Valid @RequestBody OrderMutationRequest.Reorder request,
             HttpSession session) {
-        synchronized(session) {
+        return carts.access(session,principal.getUserId(),c -> {
             long uid = principal.getUserId();
-            var c = cart(session);
             var ticket = (ReorderTicket)session.getAttribute("soleva.reorder");
             if (ticket == null || ticket.orderId()!=id || ticket.userId()!=uid
                     || !ticket.token().equals(request.previewToken()) || !ticket.expiresAt().isAfter(Instant.now())
@@ -89,6 +87,6 @@ public class CheckoutController {
             c.lines = candidate.lines; c.version++; c.quote=null;
             session.removeAttribute("soleva.reorder");
             return new OrderSessionController.CartResponse(c.version,c.lines,c.couponCode);
-        }
+        });
     }
 }
