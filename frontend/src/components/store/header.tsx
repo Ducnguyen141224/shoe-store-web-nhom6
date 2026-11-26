@@ -57,7 +57,7 @@ export function Header() {
                 <span className="drawer-nav-label">Danh mục sản phẩm</span>
                 {categoryLinks.slice(1).map(([label, href]) => <Dialog.Close asChild key={label}><Link className="drawer-category-link" to={href}>{label}</Link></Dialog.Close>)}
                 {filterLinks.map(([label, href]) => <Dialog.Close asChild key={label}><Link to={href}>{label}</Link></Dialog.Close>)}
-                {user?.role === "ADMIN" && <Dialog.Close asChild><Link to="/admin">Admin</Link></Dialog.Close>}
+                {(user?.role === "ADMIN" || user?.role === "STAFF") && <Dialog.Close asChild><Link to="/admin">{user.role === "STAFF" ? "Vận hành" : "Admin"}</Link></Dialog.Close>}
                 <Dialog.Close asChild><Link to="/tai-khoan">Tài khoản</Link></Dialog.Close>
               </nav>
             </Dialog.Content>
@@ -111,7 +111,7 @@ export function Header() {
             const isActive = pathname === "/san-pham" && searchParams.get(parameter) === value;
             return <Link className="desktop-nav-link nav-optional" data-active={isActive} aria-current={isActive ? "page" : undefined} to={href} key={label}>{label}</Link>;
           })}
-          {user?.role === "ADMIN" && <Link className="desktop-nav-link" to="/admin">Admin</Link>}
+          {(user?.role === "ADMIN" || user?.role === "STAFF") && <Link className="desktop-nav-link" to="/admin">{user.role === "STAFF" ? "Vận hành" : "Admin"}</Link>}
         </nav>
 
         <div className="header-actions">

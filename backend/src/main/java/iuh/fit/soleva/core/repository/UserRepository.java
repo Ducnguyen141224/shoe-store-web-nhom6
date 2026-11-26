@@ -19,4 +19,10 @@ public interface UserRepository extends JpaRepository<UserAccount, Long> {
             "or u.normalizedEmail like concat('%', :query, '%') or u.phone like concat('%', :query, '%')) and " +
             "(:status is null or u.status = :status)")
     Page<UserAccount> searchCustomers(String query, String status, Pageable pageable);
+
+    @Query("select u from UserAccount u where u.role.code = 'STAFF' and " +
+            "(:query is null or lower(u.fullName) like concat('%', :query, '%') " +
+            "or u.normalizedEmail like concat('%', :query, '%') or u.phone like concat('%', :query, '%')) and " +
+            "(:status is null or u.status = :status)")
+    Page<UserAccount> searchStaff(String query, String status, Pageable pageable);
 }

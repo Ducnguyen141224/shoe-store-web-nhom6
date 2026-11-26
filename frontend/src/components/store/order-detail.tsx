@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ProductMedia } from "@/components/store/product-media";
 import { OrderPayment } from "@/components/store/order-payment";
+import { useAuth } from "@/components/store/auth-provider";
+import { OrderExchanges } from "@/components/store/order-exchanges";
 import { apiResourceUrl } from "@/services/http";
 import { money, dateTime, send, statusNames, paymentNames, type OrderView, type OrderItem, type ReorderPreview } from "@/services/order-api";
 
@@ -22,6 +24,7 @@ function QuantityEditor({ item, version, orderId, changed }: { item: OrderItem; 
 }
 
 export function OrderDetail({ view, admin = false, standalone = false }: { view: OrderView; admin?: boolean; standalone?: boolean }) {
+  const { user } = useAuth();
   const Heading = standalone ? "h2" : "h3";
   const { order, payment, allowedActions } = view;
   const client = useQueryClient();
@@ -71,7 +74,8 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
       {payment.due_at && <> Hạn thanh toán: {dateTime(payment.due_at)}.</>} Theo dõi hướng dẫn từ bộ phận thanh toán; đơn chỉ được xác nhận sau khi đối soát.</p>}
     {view.history.length > 0 && <details><summary>Lịch sử đơn hàng</summary><ol>{view.history.map((event, i) =>
       <li key={i}>{dateTime(event.occurred_at)} · {statusNames[event.to_status]} · {event.reason}</li>)}</ol></details>}
-    <OrderPayment orderId={order.id} admin={admin} cancelled={order.status === "CANCELLED"} />
+    <OrderPayment orderId={order.id} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} />
+    {!admin && user?.role === "CUSTOMER" && <OrderExchanges order={order} />}
     {allowedActions.includes("CANCEL") && <form onSubmit={e => {
       e.preventDefault(); action.mutate({ path: path + "/cancel", body: { reason, version: order.version } });
     }} className="order-action-form">

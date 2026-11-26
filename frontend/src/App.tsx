@@ -24,6 +24,8 @@ const ProductDetailPage = lazy(() => import("@/pages/ProductDetailPage"));
 const ProductsPage = lazy(() => import("@/pages/ProductsPage"));
 const CategoriesAdminPage = lazy(() => import("@/pages/admin/CategoriesAdminPage"));
 const CustomersAdminPage = lazy(() => import("@/pages/admin/CustomersAdminPage"));
+const StaffAdminPage = lazy(() => import("@/pages/admin/StaffAdminPage"));
+const ExchangesAdminPage = lazy(() => import("@/pages/admin/ExchangesAdminPage"));
 const DashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
 const OrdersAdminPage = lazy(() => import("@/pages/admin/OrdersAdminPage"));
 const ProductsAdminPage = lazy(() => import("@/pages/admin/ProductsAdminPage"));
@@ -124,6 +126,8 @@ export function App() {
           <Route path="san-pham" element={<ProductsAdminPage />} />
           <Route path="danh-muc" element={<CategoriesAdminPage />} />
           <Route path="khach-hang" element={<CustomersAdminPage />} />
+          <Route path="nhan-vien" element={<StaffAdminPage />} />
+          <Route path="doi-hang" element={<ExchangesAdminPage />} />
           <Route path="don-hang" element={<OrdersAdminPage />} />
           <Route path="khuyen-mai" element={<CouponsAdminPage />} />
           <Route path="lien-he" element={<ContactsAdminPage />} />

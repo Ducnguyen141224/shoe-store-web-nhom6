@@ -13,11 +13,14 @@ const navItems = [
   [FolderTree, "Danh mục", "/admin/danh-muc", "Danh mục", "Nhóm sản phẩm và trạng thái hiển thị tại cửa hàng."],
   [PackageCheck, "Đơn hàng", "/admin/don-hang", "Quản lý đơn hàng", "Đơn hàng, thanh toán và trạng thái giao hàng."],
   [Users, "Khách hàng", "/admin/khach-hang", "Quản lý khách hàng", "Hồ sơ khách hàng và lịch sử mua sắm."],
+  [Users, "Nhân viên", "/admin/nhan-vien", "Quản lý tài khoản nhân viên", "Tạo, cập nhật, khóa và quản lý tài khoản nhân viên xử lý đơn hàng, đổi hàng."],
+  [PackageCheck, "Đổi hàng", "/admin/doi-hang", "Yêu cầu đổi hàng", "Duyệt, từ chối và hoàn tất đổi size/màu cho các đơn đã giao."],
   [FolderTree, "Khuyến mãi", "/admin/khuyen-mai", "Quản lý khuyến mãi", "Quản lý đợt ưu đãi theo sản phẩm và mã giảm giá cho đơn hàng."],
   [Bell, "Liên hệ", "/admin/lien-he", "Liên hệ khách hàng", "Tiếp nhận và theo dõi các yêu cầu hỗ trợ."],
   [FolderTree, "Nội dung", "/admin/noi-dung", "Nội dung và chính sách", "Biên tập các trang thông tin của cửa hàng."],
   [Users, "Đánh giá", "/admin/danh-gia", "Đánh giá sản phẩm", "Quản lý hiển thị các đánh giá từ người mua."],
 ] as const;
+const visibleNav = (role?: string) => navItems.filter(([, , href]) => role !== "STAFF" || href === "/admin/don-hang" || href === "/admin/doi-hang");
 type AdminTheme = "light" | "dark";
 
 function getInitialAdminTheme(): AdminTheme {
@@ -30,7 +33,8 @@ function getInitialAdminTheme(): AdminTheme {
 
 function AdminNav({ close }: { close?: boolean }) {
   const { pathname } = useLocation();
-  return <nav className="admin-nav" aria-label="Quản trị">{navItems.map(([Icon, label, href]) => {
+  const { user } = useAuth();
+  return <nav className="admin-nav" aria-label="Quản trị">{visibleNav(user?.role).map(([Icon, label, href]) => {
     const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
     const link = <Link to={href} title={label} data-active={active} aria-current={active ? "page" : undefined}><Icon size={20} aria-hidden="true" /><span>{label}</span>{active && <ChevronRight className="admin-nav-chevron" size={15} aria-hidden="true" />}</Link>;
     return close ? <Dialog.Close asChild key={href}>{link}</Dialog.Close> : <span key={href}>{link}</span>;
@@ -46,7 +50,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [query, setQuery] = useState("");
   const notifications = useQuery({ queryKey: ["orders", "notifications"], queryFn: () => apiRequest<OrderPage>("/admin/orders?status=PENDING_CONFIRMATION&size=10"), refetchInterval: 60000 });
   const pending = notifications.data?.content.map(v => ({ code: v.order.orderCode, customer: v.order.recipientName, date: v.order.orderedAt })) ?? [];
-  const results = navItems.filter(([, label]) => label.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+  const results = visibleNav(user?.role).filter(([, label]) => label.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
 
   useEffect(() => {
@@ -78,7 +82,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <Link className="admin-primary-action admin-topbar-cta" to="/admin/don-hang" aria-label="Xử lý đơn hàng" title="Xử lý đơn hàng"><PackageCheck size={17} aria-hidden="true" /><span>Xử lý đơn hàng</span></Link>
           <button className="admin-icon-button admin-mobile-theme" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối" onClick={toggleTheme}>{theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}</button>
           <Dialog.Root><Dialog.Trigger asChild><button className="admin-icon-button admin-notification-trigger" title="Thông báo" aria-label={`Thông báo, ${pending.length} đơn chờ xác nhận`}><Bell size={20} /><i aria-hidden="true" /></button></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="admin-product-dialog-overlay" /><Dialog.Content className="admin-product-dialog admin-notification-dialog"><header className="admin-product-dialog-head"><div><Dialog.Title>Thông báo cửa hàng</Dialog.Title><Dialog.Description>Đơn hàng đang chờ xác nhận trong hệ thống.</Dialog.Description></div><Dialog.Close asChild><button className="admin-icon-button" aria-label="Đóng thông báo"><X size={20} /></button></Dialog.Close></header><div className="admin-notification-list">{pending.length ? pending.map(order => <Dialog.Close asChild key={order.code}><Link to="/admin/don-hang"><span className="admin-notification-icon"><PackageCheck size={21} /></span><span><strong>{order.code} chờ xác nhận</strong><small>{order.customer} · {dateTime(order.date)}</small></span><ChevronRight size={18} /></Link></Dialog.Close>) : <p>Không có đơn hàng chờ xác nhận.</p>}</div></Dialog.Content></Dialog.Portal></Dialog.Root>
-          <div className="admin-user"><span className="admin-avatar">{user?.fullName.trim().charAt(0).toLocaleUpperCase("vi")}</span><span><strong>{user?.fullName}</strong><small>Quản trị viên</small></span></div>
+          <div className="admin-user"><span className="admin-avatar">{user?.fullName.trim().charAt(0).toLocaleUpperCase("vi")}</span><span><strong>{user?.fullName}</strong><small>{user?.role === "STAFF" ? "Nhân viên" : "Quản trị viên"}</small></span></div>
         </div>
       </header>
       <main id="admin-content" className="admin-main" aria-labelledby="admin-page-title" tabIndex={-1}>{children}</main>

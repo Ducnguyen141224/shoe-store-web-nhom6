@@ -1,4 +1,4 @@
-export type UserRole = "CUSTOMER" | "ADMIN";
+export type UserRole = "CUSTOMER" | "ADMIN" | "STAFF";
 
 export type AccountStatus = "INVITED" | "ACTIVE" | "LOCKED";
 

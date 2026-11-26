@@ -59,9 +59,21 @@ Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã 
 
 Admin vào **Khuyến mãi → Ưu đãi theo đợt** để thêm, sửa, bật/tắt hoặc xóa đợt, chọn sản phẩm và thời gian hiệu lực. Có thể giảm phần trăm (1–99%) hoặc số tiền trên mỗi sản phẩm. Nếu nhiều đợt trùng nhau, áp dụng giá thấp nhất, không cộng dồn các đợt. Mã giảm giá đơn hàng hiện có vẫn áp dụng riêng trên tiền hàng sau ưu đãi sản phẩm. Đơn đã tạo giữ giá chụp tại thời điểm đặt hàng; sửa/xóa ưu đãi không sửa các đơn cũ.
 
-Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V9, gồm hai bảng `promotions` và `promotion_products`; không cần chạy riêng V9. Admin tạo đợt ưu đãi từ giao diện quản trị.
+Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V10, gồm bảng khuyến mãi và đổi hàng; file 02 tạo thêm quyền STAFF. Không cần chạy riêng V9/V10 cho database mới. Admin tạo ưu đãi và tài khoản nhân viên từ giao diện quản trị.
 
 Database đã có dữ liệu và thiếu hai bảng khuyến mãi: chạy `src/main/resources/db/migration/V9__product_promotions.sql` trên schema `soleva` trước khi chạy backend mới. Không import lại schema nền vào database đang sử dụng. Nếu đã quản lý Flyway thì áp dụng V9 qua luồng migration hiện có; cấu hình mặc định của dự án vẫn tắt Flyway.
+
+## Nhân viên và yêu cầu đổi hàng
+
+Database đang dùng bản V9: chạy `src/main/resources/db/migration/V10__staff_and_exchanges.sql` trên schema `soleva` rồi khởi động lại backend. Migration chỉ thêm quyền STAFF, hai bảng đổi hàng và hai loại lịch sử kho EXCHANGE_OUT/EXCHANGE_RETURN. Không import lại file 01/02 để nâng cấp database đang có dữ liệu.
+
+Admin mở `/admin/nhan-vien` để tạo, sửa, khóa/mở khóa, đặt lại mật khẩu hoặc xóa nhân viên chưa có lịch sử xử lý. Mật khẩu lưu BCrypt và không trả về API. Khóa/đổi mật khẩu thu hồi phiên cũ bằng security_version. Tài khoản đã có lịch sử chỉ được khóa để bảo toàn dấu vết. Nhân viên mang role STAFF chỉ được dùng các API vận hành đơn hàng và đổi hàng; không được quản lý tài khoản, sản phẩm, khuyến mãi, báo cáo hoặc xác nhận thanh toán/hoàn tiền. Phần thanh toán trong đơn là chỉ đọc với STAFF.
+
+Khách CUSTOMER vào **Tài khoản → Đơn hàng → Chi tiết → Yêu cầu đổi hàng**. Chỉ đơn COMPLETED và thanh toán PAID mới được đổi. Phiên bản này đổi size/màu cùng sản phẩm, không thu chênh lệch và không hoàn tiền; chưa tự áp đặt thời hạn đổi vì chính sách hiện tại chưa có số ngày cụ thể. Tổng số lượng đang chờ, đã duyệt và đã đổi không vượt số lượng đã mua. Khách chỉ hủy yêu cầu REQUESTED của chính mình.
+
+Admin/STAFF mở `/admin/doi-hang`: REQUESTED → APPROVED hoặc REJECTED; APPROVED → COMPLETED hoặc REJECTED. Ghi chú xử lý là bắt buộc. COMPLETED yêu cầu xác nhận đã nhận và kiểm tra hàng trả. Tồn hàng thay thế được kiểm tra lại, khóa và trừ trong cùng transaction; hàng trả chỉ được nhập lại khi nhân viên xác nhận còn bán được. Duyệt yêu cầu không giữ tồn kho. Bấm hoàn tất lại không thay đổi kho lần hai. Giá, nội dung đơn và thanh toán ban đầu giữ nguyên. Mỗi bước có lịch sử người xử lý và thời điểm.
+
+Kiểm thử tích hợp mới: `StaffExchangeIntegrationTest` chỉ chạy khi `soleva.test.url` trỏ đến schema tạm theo mẫu `soleva_staff_exchange_test_<10 ký tự hex>`. Không chạy trên database thật.
 
 ## Cấu hình MariaDB
 
@@ -78,7 +90,7 @@ Database đã có dữ liệu và thiếu hai bảng khuyến mãi: chạy `src/
 | `DB_CONNECTION_TIMEOUT_MS` | Không | `30000` | Thời gian chờ lấy kết nối |
 | `FLYWAY_ENABLED` | Không | `false` | Chỉ bật sau khi đã baseline schema MariaDB có sẵn và bổ sung migration |
 
-Hai file SQL MariaDB hợp nhất nằm trong `database/`: `01_soleva_schema.sql` (tạo database `soleva` và đủ 34 bảng, chạy **một lần vào database trống**) và `02_soleva_data.sql` (nạp toàn bộ dữ liệu cửa hàng mẫu, 200 mẫu Biti's `BT-*` và tồn kho demo, an toàn khi chạy lặp lại). Để tải 393 ảnh thật vào `uploads/catalog/theo-danh-muc/`, chạy `node backend/scripts/build-real-catalog.mjs --materialize` rồi `.\output\catalog-200\install-images.ps1 -ProjectRoot .`. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../docs/TEAM_SETUP.md).
+Hai file SQL MariaDB hợp nhất nằm trong `database/`: `01_soleva_schema.sql` (tạo database `soleva` và đủ 36 bảng, chạy **một lần vào database trống**) và `02_soleva_data.sql` (nạp toàn bộ dữ liệu cửa hàng mẫu, 200 mẫu Biti's `BT-*` và tồn kho demo, an toàn khi chạy lặp lại). Để tải 393 ảnh thật vào `uploads/catalog/theo-danh-muc/`, chạy `node backend/scripts/build-real-catalog.mjs --materialize` rồi `.\output\catalog-200\install-images.ps1 -ProjectRoot .`. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../docs/TEAM_SETUP.md).
 
 ## Cấu trúc
 

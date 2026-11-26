@@ -1,0 +1,34 @@
+package iuh.fit.soleva.presentation.controller;
+
+import iuh.fit.soleva.core.dto.ExchangeDtos.*;
+import iuh.fit.soleva.core.dto.AuthDtos.PageResponse;
+import iuh.fit.soleva.core.service.ExchangeService;
+import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController @RequestMapping("/api/v1") @RequiredArgsConstructor
+public class ExchangeController {
+    private final ExchangeService exchanges;
+    @GetMapping("/me/order-items/{id}/exchange-options")
+    public Options options(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user) { return exchanges.options(id,user.id()); }
+    @GetMapping("/me/exchanges")
+    public PageResponse<View> mine(@AuthenticationPrincipal AccountPrincipal user,@RequestParam(required=false) Long orderId,
+            @RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+        return exchanges.list(user.id(),false,orderId,status,page,size);
+    }
+    @PostMapping("/me/exchanges") @ResponseStatus(HttpStatus.CREATED)
+    public View create(@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Create request) { return exchanges.create(user.id(),request); }
+    @PostMapping("/me/exchanges/{id}/cancel")
+    public View cancel(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Cancel request) { return exchanges.cancel(id,user.id(),request.version()); }
+    @GetMapping("/admin/exchanges")
+    public PageResponse<View> list(@AuthenticationPrincipal AccountPrincipal user,@RequestParam(required=false) Long orderId,
+            @RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+        return exchanges.list(user.id(),true,orderId,status,page,size);
+    }
+    @PostMapping("/admin/exchanges/{id}/process")
+    public View process(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Decision request) { return exchanges.process(id,user.id(),request); }
+}

@@ -1,5 +1,5 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 34 bảng nghiệp vụ (gộp V1..V9).
+-- File 1/2: Tạo database `soleva` và toàn bộ 36 bảng nghiệp vụ (gộp V1..V10).
 -- Đã gồm promotions và promotion_products; database mới không cần chạy riêng migration V9.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
@@ -362,7 +362,7 @@ CREATE TABLE inventory_movements (
   CONSTRAINT fk_inventory_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
   CONSTRAINT fk_inventory_actor FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT ck_inventory_delta CHECK (delta_quantity <> 0),
-  CONSTRAINT ck_inventory_reason CHECK (reason IN ('INITIAL','ADJUSTMENT','ORDER_PLACED','ORDER_ITEM_EDIT','ORDER_CANCELLED'))
+  CONSTRAINT ck_inventory_reason CHECK (reason IN ('INITIAL','ADJUSTMENT','ORDER_PLACED','ORDER_ITEM_EDIT','ORDER_CANCELLED','EXCHANGE_OUT','EXCHANGE_RETURN'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE coupon_redemptions (
@@ -643,4 +643,46 @@ CREATE TABLE IF NOT EXISTS promotion_products (
     INDEX idx_promotion_product (product_id),
     CONSTRAINT fk_promotion_campaign FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE CASCADE,
     CONSTRAINT fk_promotion_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- V10: Requests, processing history and auditable stock movements for exchanges.
+CREATE TABLE IF NOT EXISTS exchange_requests (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  request_key CHAR(36) NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  order_id BIGINT UNSIGNED NOT NULL,
+  order_item_id BIGINT UNSIGNED NOT NULL,
+  replacement_variant_id BIGINT UNSIGNED NOT NULL,
+  quantity INT NOT NULL,
+  reason VARCHAR(1000) NOT NULL,
+  status VARCHAR(24) NOT NULL DEFAULT 'REQUESTED',
+  staff_note VARCHAR(1000) NULL,
+  processed_by BIGINT UNSIGNED NULL,
+  restock_returned BOOLEAN NOT NULL DEFAULT FALSE,
+  version BIGINT NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  UNIQUE KEY uq_exchange_request_key (user_id,request_key),
+  KEY ix_exchange_user (user_id,created_at),
+  KEY ix_exchange_status (status,created_at),
+  KEY ix_exchange_item (order_item_id,status),
+  CONSTRAINT fk_exchange_user FOREIGN KEY(user_id) REFERENCES users(id),
+  CONSTRAINT fk_exchange_order FOREIGN KEY(order_id) REFERENCES orders(id),
+  CONSTRAINT fk_exchange_item FOREIGN KEY(order_item_id) REFERENCES order_items(id),
+  CONSTRAINT fk_exchange_variant FOREIGN KEY(replacement_variant_id) REFERENCES product_variants(id),
+  CONSTRAINT fk_exchange_operator FOREIGN KEY(processed_by) REFERENCES users(id),
+  CONSTRAINT ck_exchange_quantity CHECK(quantity BETWEEN 1 AND 999),
+  CONSTRAINT ck_exchange_status CHECK(status IN ('REQUESTED','APPROVED','REJECTED','COMPLETED','CANCELLED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exchange_events (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  exchange_id BIGINT UNSIGNED NOT NULL,
+  actor_id BIGINT UNSIGNED NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  note VARCHAR(1000) NOT NULL,
+  occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  KEY ix_exchange_event (exchange_id,id),
+  CONSTRAINT fk_exchange_event_request FOREIGN KEY(exchange_id) REFERENCES exchange_requests(id),
+  CONSTRAINT fk_exchange_event_actor FOREIGN KEY(actor_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
