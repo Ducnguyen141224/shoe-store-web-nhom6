@@ -19,9 +19,9 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 const buttonClass = "mt-2 min-h-10 w-full rounded-lg bg-black px-3 py-2 text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
 
-export function AssistantOrderAction({ selection, disabled, onRevision, onBusyChange }: {
+export function AssistantOrderAction({ selection, disabled, onRevision, onBusyChange, onNavigate }: {
   selection: AssistantOrderSelection; disabled: boolean;
-  onRevision: (revision: number) => void; onBusyChange: (busy: boolean) => void;
+  onRevision: (revision: number) => void; onBusyChange: (busy: boolean) => void; onNavigate?: () => void;
 }) {
   const { user } = useAuth();
   const [view, setView] = useState<AssistantOrderDraft | null>(null);
@@ -88,7 +88,7 @@ export function AssistantOrderAction({ selection, disabled, onRevision, onBusyCh
       <p className="mt-2">Thanh toán khi nhận hàng (COD). Đơn này chỉ gồm sản phẩm trên, không thay đổi giỏ hàng.</p>
       {view.status === "CONFIRMED" ? <div role="status" className="mt-2">
         <p className="font-semibold">Mã đơn: {view.orderCode}</p><p className="mt-1">Xem trạng thái thanh toán và giao hàng trong chi tiết đơn.</p>
-        <Link className="mt-2 inline-flex min-h-10 items-center underline underline-offset-2" to={`/dat-hang-thanh-cong?orderId=${encodeURIComponent(view.orderId!)}`}>Xem và theo dõi đơn →</Link>
+        <Link className="mt-2 inline-flex min-h-10 items-center underline underline-offset-2" to={`/dat-hang-thanh-cong?orderId=${encodeURIComponent(view.orderId!)}`} onClick={onNavigate}>Xem và theo dõi đơn →</Link>
       </div> : <>
         <p className="mt-2 text-black/60">Báo giá đến {new Date(view.expiresAt).toLocaleTimeString("vi-VN")}; giá và tồn được kiểm tra lại khi xác nhận.</p>
         {attempted && <p role="status" className="mt-2">Nếu chưa nhận kết quả, gửi lại cùng xác nhận để kiểm tra. Hệ thống không tạo thêm đơn cho cùng bản nháp.</p>}

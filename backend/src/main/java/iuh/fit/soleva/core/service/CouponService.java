@@ -42,12 +42,13 @@ public class CouponService {
     }
     @Transactional
     public CouponResponse save(Long id, CouponRequest r) {
-        if(!r.expiresAt().isAfter(r.startsAt()) || ("PERCENT".equals(r.discountType()) && r.discountValue().compareTo(BigDecimal.valueOf(100))>0))
+        if ((r.startsAt() != null && r.expiresAt() != null && !r.expiresAt().isAfter(r.startsAt()))
+                || ("PERCENT".equals(r.discountType()) && r.discountValue().compareTo(BigDecimal.valueOf(100)) > 0))
             throw new BusinessException(400,"INVALID_COUPON","Thời hạn hoặc mức phần trăm không hợp lệ");
         Coupon c=id==null ? new Coupon() : coupons.findById(id).orElseThrow(() -> new BusinessException(404,"COUPON_NOT_FOUND","Không tìm thấy mã"));
         CatalogService.checkVersion(c.version,r.expectedVersion());
         if(id != null && !c.code.equals(normalize(r.code()))) throw new BusinessException(409,"COUPON_CODE_IMMUTABLE","Không đổi mã đã tạo; hãy tạo mã mới");
-        if(r.usageLimit()<c.usedCount) throw new BusinessException(400,"INVALID_USAGE_LIMIT","Hạn mức phải lớn hơn hoặc bằng lượt đã dùng");
+        if(r.usageLimit() != null && r.usageLimit() < c.usedCount) throw new BusinessException(400,"INVALID_USAGE_LIMIT","Hạn mức phải lớn hơn hoặc bằng lượt đã dùng");
         c.code=normalize(r.code()); c.discountType=r.discountType(); c.discountValue=r.discountValue();
         c.maximumDiscount=r.maximumDiscount(); c.minimumSubtotal=r.minimumSubtotal(); c.startsAt=r.startsAt(); c.expiresAt=r.expiresAt();
         c.usageLimit=r.usageLimit(); c.perUserLimit=r.perUserLimit(); c.active=r.active();

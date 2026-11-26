@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
+import java.util.regex.Pattern;
 
 @Service @RequiredArgsConstructor
 public class InventoryService {
@@ -62,7 +63,9 @@ public class InventoryService {
             quantities.merge(i.getVariantId(),i.getQuantity(),Math::addExact);
         }
         var variants=locked(new ArrayList<>(quantities.keySet()));
-        var prior=new ArrayList<>(inventoryMovementRepository.findByOperationKeyStartingWith(operation+"-V"));
+        var suffixPattern=Pattern.compile("^"+Pattern.quote(operation)+"-V\\d+$");
+        var prior=new ArrayList<>(inventoryMovementRepository.findByOperationKeyStartingWith(operation+"-V")
+            .stream().filter(m->suffixPattern.matcher(m.getOperationKey()).matches()).toList());
         inventoryMovementRepository.findByOperationKey(operation).ifPresent(prior::add);
         String reason=sign<0?"ORDER_PLACED":"ORDER_CANCELLED";
         if(!prior.isEmpty()) {
@@ -73,6 +76,7 @@ public class InventoryService {
         }
         for(int i=0;i<variants.size();i++) {
             var v=variants.get(i); int quantity=quantities.get(v.getId());
+            if(sign<0 && !v.isActive()) throw VariantException.conflict("VARIANT_INACTIVE","Biến thể "+v.getSku()+" đang ngừng bán.");
             if(sign<0 && availableQuantity(v)<quantity) throw new InsufficientStockException(v.getId(),v.getSku(),quantity,availableQuantity(v));
             v.setStockQuantity(Math.addExact(v.getStockQuantity(),sign*quantity));
             productVariantRepository.save(v);

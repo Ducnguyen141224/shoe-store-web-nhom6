@@ -1,10 +1,13 @@
 package iuh.fit.soleva.presentation.exception;
 
+import iuh.fit.soleva.core.model.CartVersionConflictException;
 import iuh.fit.soleva.core.service.CategoryException;
 import iuh.fit.soleva.core.service.ProductException;
 import iuh.fit.soleva.core.service.VariantException;
 import iuh.fit.soleva.core.service.CatalogException;
 import jakarta.validation.ConstraintViolationException;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -12,16 +15,21 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
 
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ProblemDetail account(ApiException e) { return problem(e.getStatus(),e.getCode(),e.getMessage()); }
@@ -29,6 +37,56 @@ public class ApiExceptionHandler {
     public ProblemDetail business(iuh.fit.soleva.core.model.BusinessException e) {
         var result=ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(e.getStatus()),e.getMessage());
         result.setProperty("code",e.getCode()); return result;
+    }
+
+    @ExceptionHandler(InsufficientStockException.class)
+    public ProblemDetail insufficientStock(InsufficientStockException ex) {
+        var result = problem(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK", ex.getMessage());
+        result.setProperty("variantId", ex.getVariantId());
+        result.setProperty("sku", ex.getSku());
+        result.setProperty("requestedQuantity", ex.getRequestedQuantity());
+        result.setProperty("availableStock", ex.getAvailableStock());
+        return result;
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ProblemDetail resourceNotFound(ResourceNotFoundException ex) {
+        return problem(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidPaymentStateException.class)
+    public ProblemDetail invalidPaymentState(InvalidPaymentStateException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_PAYMENT_STATE", ex.getMessage());
+    }
+
+    @ExceptionHandler(CartVersionConflictException.class)
+    public ProblemDetail cartVersionConflict(CartVersionConflictException ex) {
+        var result = problem(HttpStatus.CONFLICT, "STALE_CART", "Giỏ hàng đã thay đổi. Vui lòng tải lại.");
+        result.setProperty("expectedVersion", ex.getExpectedVersion());
+        result.setProperty("actualVersion", ex.getActualVersion());
+        return result;
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ProblemDetail missingHeader(MissingRequestHeaderException ex) {
+        var result = problem(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "Thiếu header '" + ex.getHeaderName() + "'.");
+        result.setProperty("header", ex.getHeaderName());
+        return result;
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ProblemDetail noResource(NoResourceFoundException ex) {
+        return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy tài nguyên.");
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ProblemDetail methodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        return problem(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "Phương thức HTTP không được hỗ trợ.");
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ProblemDetail mediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "Định dạng dữ liệu không được hỗ trợ.");
     }
 
     @ExceptionHandler(iuh.fit.soleva.core.service.OrderNotFoundException.class)

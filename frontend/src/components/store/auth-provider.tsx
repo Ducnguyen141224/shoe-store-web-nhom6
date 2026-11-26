@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!queryClient.getQueryData(authKey)) return;
       setAuthExit(null);
       clearCsrfToken();
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" && query.queryKey[0] !== "cart" });
       queryClient.setQueryData(authKey, null);
       cart.clear();
     };
@@ -53,8 +53,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login: async (request) => {
       const user = await authService.login(request);
       setAuthExit(null);
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" && query.queryKey[0] !== "cart" });
       queryClient.setQueryData(authKey, user);
+      cart.clear();
       return user;
     },
     register: authService.registerAccount,
@@ -62,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await authService.logout();
       sessionStorage.removeItem("soleva:checkout-attempt");
       setAuthExit(exit ?? null);
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" && query.queryKey[0] !== "cart" });
       queryClient.setQueryData(authKey, null);
       cart.clear();
     },
@@ -70,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearUser: (exit) => {
       setAuthExit(exit ?? null);
       clearCsrfToken();
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" && query.queryKey[0] !== "cart" });
       queryClient.setQueryData(authKey, null);
       cart.clear();
     },

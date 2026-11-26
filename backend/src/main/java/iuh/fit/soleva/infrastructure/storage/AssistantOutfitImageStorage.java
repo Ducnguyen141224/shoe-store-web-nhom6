@@ -25,7 +25,7 @@ public class AssistantOutfitImageStorage {
     }
 
     public CatalogImageStorage.Stored store(long userId, MultipartFile file) {
-        return new CatalogImageStorage(owner(userId).toString()).store(file);
+        return new CatalogImageStorage(owner(userId).toString()).storeSearchImage(file);
     }
 
     public CatalogImageStorage.Media read(long userId, String key) {

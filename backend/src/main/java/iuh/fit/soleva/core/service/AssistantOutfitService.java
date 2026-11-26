@@ -7,7 +7,10 @@ import iuh.fit.soleva.infrastructure.storage.AssistantOutfitImageStorage;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.content.Media;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MimeTypeUtils;
@@ -23,10 +26,19 @@ public class AssistantOutfitService {
     private final AssistantRetrievalService retrieval;
     private final AssistantCatalogReader catalog;
     private final AssistantOutfitImageStorage images;
+    private final String visionModel;
 
     public AssistantOutfitService(@Qualifier("assistantChatClient") ChatClient client, ObjectMapper json,
                                  AssistantRetrievalService retrieval, AssistantCatalogReader catalog, AssistantOutfitImageStorage images) {
+        this(client, json, retrieval, catalog, images, "");
+    }
+
+    @Autowired
+    public AssistantOutfitService(@Qualifier("assistantChatClient") ChatClient client, ObjectMapper json,
+                                 AssistantRetrievalService retrieval, AssistantCatalogReader catalog, AssistantOutfitImageStorage images,
+                                 @Value("${app.ai.vision.model:}") String visionModel) {
         this.client = client; this.json = json; this.retrieval = retrieval; this.catalog = catalog; this.images = images;
+        this.visionModel = visionModel == null ? "" : visionModel.trim();
     }
 
     public static boolean requested(String text) {
@@ -96,7 +108,11 @@ public class AssistantOutfitService {
             var user = UserMessage.builder().text(json.writeValueAsString(Map.of("message", message,
                     "previousOutfit", previous == null ? Map.of() : previous)));
             if (imageId != null) user.media(new Media(MimeTypeUtils.IMAGE_PNG, new ByteArrayResource(images.visionPng(userId, imageId))));
-            String output = client.prompt().system("""
+            var promptSpec = client.prompt();
+            if (imageId != null && !visionModel.isBlank()) {
+                promptSpec = promptSpec.options(OpenAiChatOptions.builder().model(visionModel).build());
+            }
+            String output = promptSpec.system("""
                     Nhận diện outfit để tư vấn giày. Chỉ trả JSON với description (mô tả ngắn tiếng Việt),
                     garments (mảng tối đa 12 món, mỗi món có name và color), style (phong cách ngắn).
                     Nếu có ảnh mới, chỉ quan sát quần áo trong ảnh; không dùng outfit cũ để bịa nội dung ảnh.

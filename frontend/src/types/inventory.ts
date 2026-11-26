@@ -38,6 +38,7 @@ export type StockCheckResult = {
 export type StockAdjustmentPayload = {
   variantId: number;
   newQuantity: number;
+  expectedVersion: number;
   reason?: string;
   operationKey?: string;
   actorId?: number;

@@ -7,11 +7,11 @@ function scrollToPageTop() {
 }
 
 export function NavigationScroll() {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
 
   useEffect(() => {
     scrollToPageTop();
-  }, [pathname, search]);
+  }, [pathname]);
 
   useEffect(() => {
     const handleSamePageLink = (event: MouseEvent) => {

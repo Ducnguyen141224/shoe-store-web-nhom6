@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ProductMedia } from "@/components/store/product-media";
 import { OrderPayment } from "@/components/store/order-payment";
-import { apiAsset } from "@/services/http";
+import { apiResourceUrl } from "@/services/http";
 import { money, dateTime, send, statusNames, paymentNames, type OrderView, type OrderItem, type ReorderPreview } from "@/services/order-api";
 
 function QuantityEditor({ item, version, orderId, changed }: { item: OrderItem; version: number; orderId: string; changed: () => void }) {
@@ -48,7 +48,7 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
       {order.items.map(item => <div key={item.id} className="flex flex-wrap items-center gap-4 border-b border-[var(--rule)] pb-3">
         <div className="size-20 shrink-0">
           <ProductMedia alt={item.productName} index={(item.imageSpriteIndex ?? 0) as 0 | 1 | 2 | 3}
-            src={item.imageMediaKind === "FILE" ? apiAsset("/api/v1/media/" + item.imageStorageKey) : undefined} />
+            src={item.imageMediaKind === "FILE" && item.imageStorageKey ? apiResourceUrl("/media/" + encodeURIComponent(item.imageStorageKey)) : undefined} />
         </div>
         <div className="order-item-copy"><strong>{item.productName}</strong><p>{item.sku} · {item.colorName} · Size {item.sizeLabel}</p>
           <p>{item.quantity} × {money(item.unitPrice)} = {money(item.lineTotal)}</p>

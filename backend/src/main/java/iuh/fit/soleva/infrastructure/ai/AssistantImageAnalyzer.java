@@ -1,6 +1,7 @@
 package iuh.fit.soleva.infrastructure.ai;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.soleva.core.service.CatalogException;
 import iuh.fit.soleva.infrastructure.storage.CatalogImageStorage.ValidatedImage;
@@ -19,7 +20,8 @@ import org.springframework.web.client.RestClientResponseException;
 public class AssistantImageAnalyzer {
     private static final Logger log = LoggerFactory.getLogger(AssistantImageAnalyzer.class);
     private static final int MAX_DESCRIPTION_LENGTH = 600;
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     private final ChatClient client;
     private final String model;
 

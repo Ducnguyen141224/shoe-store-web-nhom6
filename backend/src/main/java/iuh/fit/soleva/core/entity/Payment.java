@@ -62,7 +62,7 @@ public class Payment {
     private Integer paymentRevision = 0;
 
     /** Mã tham chiếu giao dịch (VietQR transfer code, receipt code, etc.) */
-    @Column(name = "reference", length = 140)
+    @Column(name = "reference", length = 120)
     private String reference;
 
     /** Hạn chót thanh toán (đối với QR/chuyển khoản) */

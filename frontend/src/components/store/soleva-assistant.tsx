@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "react-router-dom";
-import { ImagePlus, X } from "lucide-react";
+import { Camera, X } from "lucide-react";
 import { useAuth } from "@/components/store/auth-provider";
 import { trackInteraction } from "@/services/interactions";
 import type { AssistantChatRequest, AssistantChatResponse, AssistantProduct } from "@/services/assistant";
@@ -478,15 +478,15 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
   }
 
   return <Dialog.Root modal={false} open={open} onOpenChange={changeOpen}>
-    <div className="fixed right-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 flex items-end gap-1 font-sans text-black sm:right-4">
+    <div className="fixed right-2.5 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 flex items-end gap-1 font-sans text-black sm:right-4">
       <AnimatePresence>
       {!open && showWelcome && <motion.div key="welcome" initial={{ opacity: 0, y: reduced ? 0 : 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : 0.15 }}
-        className="mb-5 max-w-32 rounded-xl rounded-br-sm border border-black/10 bg-white px-3 py-2 text-[11px] leading-relaxed shadow-sm">
+        className="hidden sm:block mb-5 max-w-32 rounded-xl rounded-br-sm border border-black/10 bg-white px-3 py-2 text-[11px] leading-relaxed shadow-sm">
         {initialGreeting}
       </motion.div>}
       </AnimatePresence>
       <Dialog.Trigger asChild>
-        <button type="button" aria-label="Mở trợ lý tư vấn sneaker SOLEVA" className={`relative h-18 w-16 cursor-pointer rounded-2xl bg-transparent sm:h-20 sm:w-18 ${focusClass}`}>
+        <button type="button" aria-label="Mở trợ lý tư vấn sneaker SOLEVA" className={`relative h-14 w-12 cursor-pointer rounded-2xl bg-transparent sm:h-20 sm:w-18 ${focusClass}`}>
           {!open && <SneakerMascot state={demoState ?? (showWelcome ? "greeting" : "idle")} className="h-full w-full" />}
         </button>
       </Dialog.Trigger>
@@ -497,7 +497,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
           onOpenAutoFocus={event => { event.preventDefault(); inputRef.current?.focus({ preventScroll: true }); }}>
           <motion.section initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
             exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }} transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed right-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-[70] flex h-[min(480px,calc(100dvh-32px))] w-[min(340px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-black/15 bg-white font-sans text-black shadow-xl outline-none sm:right-4">
+            className="fixed right-2.5 bottom-[max(12px,env(safe-area-inset-bottom))] z-[70] flex h-[min(520px,calc(100dvh-32px))] w-[min(380px,calc(100vw-20px))] flex-col overflow-hidden rounded-2xl border border-black/15 bg-white font-sans text-black shadow-xl outline-none sm:right-4">
             <header className="flex shrink-0 items-center gap-2 border-b border-black/10 px-3 py-2">
               <div className="h-14 w-12 shrink-0"><SneakerMascot state={mood} className="h-full w-full" /></div>
               <div className="min-w-0 flex-1">
@@ -541,10 +541,10 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                 </div>}
                 {message.role === "user" && <AssistantOutfitPhoto imageId={message.outfitImageId} previewUrl={message.localImageUrl} />}
                 {message.role === "assistant" && message.understandingStatus === "AVAILABLE" && <p className="mt-1 text-[10px] text-black/60">Có tham khảo tương tác của bạn trong 30 ngày; yêu cầu hiện tại được ưu tiên.</p>}
-                {message.cartProposal && <AssistantCartAction proposal={message.cartProposal} replying={typing} />}
+                {message.cartProposal && <AssistantCartAction proposal={message.cartProposal} replying={typing} onNavigate={() => changeOpen(false)} />}
                 {message.orderSelection && (message.orderSelection.id === activeSelectionId
                   ? <AssistantOrderAction selection={message.orderSelection} disabled={waiting || typing || historyLoading}
-                      onRevision={setRevision} onBusyChange={setOrderBusy} />
+                      onRevision={setRevision} onBusyChange={setOrderBusy} onNavigate={() => changeOpen(false)} />
                   : <p className="mt-2 text-xs text-black/60">Lựa chọn trước đây. Dùng thẻ đặt hàng mới nhất hoặc kiểm tra danh sách đơn hàng.</p>)}
                 {message.comparison && <AssistantComparisonTable comparison={message.comparison}
                   onProductClick={productId => { trackInteraction("AI_RECOMMENDATION_CLICK", productId, user?.id); changeOpen(false); }} />}
@@ -568,7 +568,7 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                 </>}
               </div>)}
               {waiting && <div role="status" className="flex w-fit items-center gap-2 rounded-2xl bg-neutral-100 px-4 py-3 text-xs text-black/60">
-                <span>{messages.at(-1)?.imageUrl ? "Sole đang tìm giày theo ảnh" : "Sole đang suy nghĩ"}</span><span className="flex gap-1" aria-hidden="true">{[0, 1, 2].map(n => <motion.span key={n} className="h-1 w-1 rounded-full bg-black"
+                <span>{messages.at(-1)?.imageUrl ? "Sole đang tìm giày theo ảnh" : messages.at(-1)?.localImageUrl || messages.at(-1)?.outfitImageId ? "Sole đang phân tích outfit" : "Sole đang suy nghĩ"}</span><span className="flex gap-1" aria-hidden="true">{[0, 1, 2].map(n => <motion.span key={n} className="h-1 w-1 rounded-full bg-black"
                   animate={{ y: reduced ? 0 : [0, -3, 0] }} transition={{ duration: 0.8, repeat: Infinity, delay: n * 0.15 }} />)}</span>
               </div>}
               {messages.length === 1 && <div className="flex flex-wrap gap-2">{["Sneaker đi học dưới 1 triệu", "Giày trắng đen size 40", "Phối giày với áo thun trắng và quần jean"].map(text => <button key={text} type="button" onClick={() => { setDraft(text); setDemoState(null); inputRef.current?.focus(); }}
@@ -592,23 +592,23 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                 <button type="button" aria-label="Bỏ ảnh đã chọn" onClick={() => setAttachment(null)}
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-black/5 ${focusClass}`}><X size={16} /></button>
               </div>}
-              <form onSubmit={submit} className="flex items-end gap-2 rounded-2xl border border-black/20 bg-white p-2 focus-within:border-black">
+              <form onSubmit={submit} className="flex items-end gap-1.5 rounded-2xl border border-black/20 bg-white p-1.5 focus-within:border-black">
                 <input ref={fileInputRef} type="file" accept={ASSISTANT_IMAGE_ACCEPT} className="hidden" aria-label="Chọn ảnh giày để tìm kiếm"
-                  disabled={!backendConnected || waiting || typing || orderBusy || historyLoading || historyFailed}
+                  disabled={!user || !backendConnected || waiting || typing || orderBusy || historyLoading || historyFailed}
                   onChange={event => { chooseImage(event.target.files?.[0]); event.target.value = ""; }} />
-                <button type="button" aria-label="Tìm giày bằng ảnh" title="Chọn ảnh JPEG, PNG hoặc WebP, tối đa 8 MB"
-                  disabled={!backendConnected || waiting || typing || orderBusy || historyLoading || historyFailed}
+                <button type="button" aria-label="Tìm giày bằng ảnh" title="Tìm giày bằng ảnh (JPEG, PNG hoặc WebP, tối đa 8 MB)"
+                  disabled={!user || !backendConnected || waiting || typing || orderBusy || historyLoading || historyFailed}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-black/5 disabled:opacity-30 ${focusClass}`}><ImagePlus size={20} /></button>
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-black/5 disabled:opacity-30 ${focusClass}`}><Camera size={18} aria-hidden="true" /></button>
                 <OutfitAttachButton disabled={!user || !backendConnected || waiting || typing || orderBusy || historyLoading || historyFailed}
                   onSelect={file => { try { outfitAttachment.select(file); setAttachment(null); setError(""); } catch (cause) { setError(cause instanceof Error ? cause.message : "Không chọn được ảnh."); } }} />
                 <label htmlFor={`${transcriptId}-input`} className="sr-only">Tin nhắn cho trợ lý Sole</label>
                 <textarea id={`${transcriptId}-input`} ref={inputRef} value={draft} rows={1} maxLength={2000} disabled={waiting || typing || orderBusy || historyLoading || historyFailed}
-                  placeholder={attachment ? "Thêm size, ngân sách…" : "Nhắn tin hoặc gửi ảnh giày"} onChange={event => { setDraft(event.target.value); setDemoState(null); }}
+                  placeholder={attachment ? "Thêm size, ngân sách…" : outfitAttachment.attachment ? "Thêm ngân sách, size, dịp…" : "Nhắn tin cho Sole…"} onChange={event => { setDraft(event.target.value); setDemoState(null); }}
                   onCompositionStart={() => { composingRef.current = true; }} onCompositionEnd={() => { composingRef.current = false; }}
                   onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !composingRef.current) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
-                  className="max-h-20 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-base leading-6 text-black outline-none placeholder:text-black/45 disabled:opacity-60 sm:text-sm" />
-                <button type="submit" disabled={(!draft.trim() && !attachment && !outfitAttachment.attachment) || waiting || typing || orderBusy || historyLoading || historyFailed} aria-label={attachment ? "Gửi ảnh tìm giày" : "Gửi tin nhắn"} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black text-white disabled:cursor-not-allowed disabled:opacity-30 ${focusClass}`}><SmallIcon name="send" /></button>
+                  className="max-h-20 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-6 text-black outline-none placeholder:text-black/45 disabled:opacity-60 sm:text-sm" />
+                <button type="submit" disabled={(!draft.trim() && !attachment && !outfitAttachment.attachment) || waiting || typing || orderBusy || historyLoading || historyFailed} aria-label={attachment ? "Gửi ảnh tìm giày" : outfitAttachment.attachment ? "Gửi ảnh phối outfit" : "Gửi tin nhắn"} className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black text-white disabled:cursor-not-allowed disabled:opacity-30 ${focusClass}`}><SmallIcon name="send" /></button>
               </form>
               <p className="mt-1.5 text-center text-[10px] leading-4 text-black/50">{onSend ? "Kiểm tra sản phẩm trước khi đặt hàng." : "Demo giao diện, chưa tra cứu sản phẩm thật."}</p>
             </footer>

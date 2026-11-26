@@ -23,6 +23,7 @@ export const AUTH_LOST_EVENT = "soleva:auth-lost";
 
 const apiBaseUrl = (import.meta.env.VITE_API_URL || "/api/v1").replace(/\/$/, "");
 let csrf: { headerName: string; token: string } | null = null;
+let csrfPromise: Promise<{ headerName: string; token: string }> | null = null;
 
 function url(path: string) {
   if (!apiBaseUrl) {
@@ -53,14 +54,22 @@ async function parseProblem(response: Response): Promise<ApiError> {
 
 export function clearCsrfToken() {
   csrf = null;
+  csrfPromise = null;
 }
 
 export async function refreshCsrfToken() {
-  const response = await fetch(url("/auth/csrf"), { credentials: "include" });
-  if (!response.ok) throw await parseProblem(response);
-  const value = (await response.json()) as { headerName: string; token: string };
-  csrf = value;
-  return value;
+  if (!csrfPromise) {
+    csrfPromise = (async () => {
+      const response = await fetch(url("/auth/csrf"), { credentials: "include" });
+      if (!response.ok) throw await parseProblem(response);
+      const value = (await response.json()) as { headerName: string; token: string };
+      csrf = value;
+      return value;
+    })().finally(() => {
+      csrfPromise = null;
+    });
+  }
+  return csrfPromise;
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}, options: { allowEmptyResponse?: boolean } = {}): Promise<T> {
@@ -69,7 +78,8 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, option
   if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+  const mutating = !["GET", "HEAD", "OPTIONS"].includes(method);
+  if (mutating) {
     const token = csrf ?? await refreshCsrfToken();
     headers.set(token.headerName, token.token);
   }
@@ -77,6 +87,12 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, option
   let response: Response;
   try {
     response = await fetch(url(path), { ...init, method, headers, credentials: "include" });
+    if (response.status === 403 && mutating) {
+      clearCsrfToken();
+      const refreshed = await refreshCsrfToken();
+      headers.set(refreshed.headerName, refreshed.token);
+      response = await fetch(url(path), { ...init, method, headers, credentials: "include" });
+    }
   } catch {
     throw new ApiError(0, "NETWORK_ERROR", "Không kết nối được máy chủ. Vui lòng thử lại.");
   }

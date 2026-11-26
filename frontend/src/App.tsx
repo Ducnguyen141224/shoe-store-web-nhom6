@@ -114,8 +114,8 @@ export function App() {
           <Route path="chap-nhan-loi-moi" element={<PasswordActionPage mode="invite" />} />
           <Route path="tai-khoan" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="tai-khoan/don-hang" element={<RequireAuth><OrdersPage /></RequireAuth>} />
-          <Route path="tai-khoan/mat-khau" element={<RequireAuth><AccountSecurityPage mode="password" /></RequireAuth>} />
-          <Route path="tai-khoan/email" element={<RequireAuth><AccountSecurityPage mode="email" /></RequireAuth>} />
+          <Route path="tai-khoan/mat-khau" element={<RequireAuth><AccountSecurityPage key="password" mode="password" /></RequireAuth>} />
+          <Route path="tai-khoan/email" element={<RequireAuth><AccountSecurityPage key="email" mode="email" /></RequireAuth>} />
           <Route path="xac-nhan-email" element={<RequireAuth><ConfirmEmailPage /></RequireAuth>} />
         </Route>
 

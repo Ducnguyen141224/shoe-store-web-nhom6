@@ -1,11 +1,14 @@
 package iuh.fit.soleva.core.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import iuh.fit.soleva.core.dto.*;
 import java.util.*;
 
 /** Server-owned history; neither model tool arguments nor client history may overwrite it. */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record AssistantConversation(List<Entry> messages, List<AssistantProduct> latestProducts,
                                     AssistantOrderSelection orderSelection, String pendingDraftId) {
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Entry(String id, String role, String content, List<AssistantProduct> products,
                         AssistantCartProposal cartProposal, AssistantOrderSelection orderSelection, AssistantComparison comparison,
                         AssistantOutfit outfit, String outfitImageId) {

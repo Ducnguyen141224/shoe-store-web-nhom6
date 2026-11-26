@@ -51,9 +51,10 @@ public class CheckoutDataRepository {
             SELECT v.id, v.sku, v.stock_quantity, c.name color_name, c.hex_value,
                    s.label size_label, p.price
             FROM product_variants v JOIN products p ON p.id=v.product_id
+            JOIN categories cat ON cat.id=p.category_id
             JOIN colors c ON c.id=v.color_id JOIN sizes s ON s.id=v.size_id
             WHERE v.product_id=? AND v.active=1 AND c.active=1 AND s.active=1
-              AND p.lifecycle_status='ACTIVE' ORDER BY c.id, s.sort_order
+              AND p.lifecycle_status='ACTIVE' AND cat.active=1 ORDER BY c.id, s.sort_order
             """, productId);
     }
 }

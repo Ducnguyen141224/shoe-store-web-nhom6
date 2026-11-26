@@ -1,8 +1,10 @@
 package iuh.fit.soleva.core.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import iuh.fit.soleva.core.dto.*;
 
 /** Immutable checkout snapshot. Delivery data is never included in the model prompt. */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record AssistantOrderDraft(String cartIdentity, CheckoutQuote quote, CheckoutRequest checkout,
                                   AssistantOrderRequest delivery, AssistantOrderSelection selection) {
     public CheckoutCart cart() {

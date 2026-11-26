@@ -147,11 +147,13 @@
  .product-card:hover .product-media { transform: none; }
 }
 @media (max-width: 767px) {
+ .home-page { padding-bottom: 84px; }
+ .listing-page { padding-bottom: 96px; }
  .contact-page, .content-page { width: calc(100% - 32px); }
  .wishlist-page .listing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
  .listing-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
  .listing-toolbar .sort-field { grid-column: 1 / -1; }
- .listing-toolbar .sort-field select { min-width: 0; }
+ .listing-toolbar .sort-select-trigger { min-width: 0; }
  .filter-sheet .filter-panel { margin-block: 16px; }
  .product-gallery .gallery-thumbs { display: flex; gap: 10px; overflow-x: auto; padding-block: 12px 4px; }
  .product-gallery .gallery-thumbs button { flex: 0 0 64px; }

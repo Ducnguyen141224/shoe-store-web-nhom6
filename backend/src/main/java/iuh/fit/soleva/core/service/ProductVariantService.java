@@ -6,6 +6,7 @@ import iuh.fit.soleva.core.entity.ProductVariant;
 import iuh.fit.soleva.core.repository.*;
 import iuh.fit.soleva.infrastructure.mapper.VariantMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class ProductVariantService {
     private final CatalogAttributeService attributes;
     private final InventoryService inventory;
     private final VariantMapper mapper;
+    private final ObjectProvider<AssistantCatalogSyncService> catalogSync;
 
     @Transactional(readOnly = true)
     public List<VariantView> list(Long productId, boolean admin) {
@@ -116,6 +118,7 @@ public class ProductVariantService {
     private void touch(Product product) {
         product.setCatalogRevision(product.getCatalogRevision() + 1);
         products.flush();
+        catalogSync.ifAvailable(sync -> sync.changed(product.getId()));
     }
 
     private void requireActiveProductStillHasVariant(Product product) {

@@ -37,6 +37,9 @@ export type CreatePaymentPayload = {
 };
 
 export type ConfirmPaymentPayload = {
+  amount: string | number;
+  version: number;
+  expectedReference: string;
   reference: string;
   confirmedBy?: number;
   note?: string;

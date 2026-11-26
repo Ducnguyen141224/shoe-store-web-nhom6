@@ -31,7 +31,7 @@ export const reportApi = {
 
   async downloadOrdersCsv(status?: string): Promise<void> {
     const url = this.getOrdersCsvUrl(status);
-    const response = await fetch(url);
+    const response = await fetch(url, { credentials: "include" });
     if (!response.ok) {
       throw new Error(`Tải CSV đơn hàng thất bại: HTTP ${response.status}`);
     }
@@ -48,7 +48,7 @@ export const reportApi = {
 
   async downloadCustomersCsv(): Promise<void> {
     const url = this.getCustomersCsvUrl();
-    const response = await fetch(url);
+    const response = await fetch(url, { credentials: "include" });
     if (!response.ok) {
       throw new Error(`Tải CSV khách hàng thất bại: HTTP ${response.status}`);
     }
@@ -65,7 +65,7 @@ export const reportApi = {
 
   async downloadOrderPdf(orderId: number): Promise<void> {
     const url = this.getOrderPdfUrl(orderId);
-    const response = await fetch(url);
+    const response = await fetch(url, { credentials: "include" });
     if (!response.ok) {
       throw new Error(`Tải PDF đơn hàng #${orderId} thất bại: HTTP ${response.status}`);
     }

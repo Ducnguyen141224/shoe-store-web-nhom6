@@ -50,8 +50,8 @@ export async function productCards(filter: Record<string, string | number | unde
   }));
   return { ...page, items };
 }
-export function useProductCards(filter: Record<string, string | number | undefined> = {}) {
-  return useQuery({ queryKey: ["catalog", "cards", filter], queryFn: () => productCards(filter), staleTime: 30000 });
+export function useProductCards(filter: Record<string, string | number | undefined> = {}, enabled = true) {
+  return useQuery({ queryKey: ["catalog", "cards", filter], queryFn: () => productCards(filter), staleTime: 30000, enabled });
 }
 export function useAttributes(admin = false) {
   return useQuery({ queryKey: ["catalog", "attributes", admin], queryFn: () => apiRequest<Attributes>((admin ? "/admin" : "") + "/catalog/attributes") });

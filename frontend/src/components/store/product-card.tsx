@@ -31,6 +31,7 @@ export function ProductCard({ product }: { product: Product }) {
   const selectedImage = imagesForColor(gallery, colorId)[0];
   const [tilt, setTilt] = useState({ x: 0, y: 0, glareX: 50, glareY: 50, isHovered: false });
   const addedTimer = useRef<number | null>(null);
+  const likeTimer = useRef<number | null>(null);
   const { addItem, pending, loading } = useCart();
 
   const availableSizes = product.sizes.filter(s => product.variants?.some(v => v.color.name === product.colors[selectedColorIndex]?.name && Number(v.size.label) === s && v.available));
@@ -38,6 +39,7 @@ export function ProductCard({ product }: { product: Product }) {
 
   useEffect(() => () => {
     if (addedTimer.current) window.clearTimeout(addedTimer.current);
+    if (likeTimer.current) window.clearTimeout(likeTimer.current);
   }, []);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -63,7 +65,8 @@ export function ProductCard({ product }: { product: Product }) {
     try { await wishes.toggle({ id: product.id, add: !liked }); setMessage(liked ? "Đã bỏ yêu thích." : "Đã lưu yêu thích."); }
     catch (error) { setMessage((error as Error).message); return; }
     setLikePopping(true);
-    setTimeout(() => setLikePopping(false), 450);
+    if (likeTimer.current) window.clearTimeout(likeTimer.current);
+    likeTimer.current = window.setTimeout(() => setLikePopping(false), 450);
   };
 
   const handleQuickAddSize = async (size: number, e: React.MouseEvent) => {
@@ -127,7 +130,7 @@ export function ProductCard({ product }: { product: Product }) {
               src={selectedImage ? apiAsset(selectedImage.url) : product.imageUrl}
               alt={`${product.name}, màu ${selectedColor || "chưa chọn"}`}
               className="group-hover:scale-108 group-hover:-rotate-1"
-            /> : <p role="status" className="px-3 text-center text-xs text-black/60">{colorImages.isFetching ? "Đang tải ảnh màu…" : `Chưa có ảnh cho màu ${selectedColor || "đã chọn"}.`}</p>}
+            /> : <p role="status" className="px-3 text-center text-xs text-black/60">{colorImages.isFetching ? "Đang tải ảnh màu…" : colorImages.isError ? "Chưa tải được ảnh cho màu này." : `Chưa có ảnh cho màu ${selectedColor || "đã chọn"}.`}</p>}
           </Link>
 
           {/* Glare Glass Reflection on 3D Tilt */}
@@ -209,13 +212,13 @@ export function ProductCard({ product }: { product: Product }) {
           <div className="product-prices flex items-center justify-between pt-1">
             <div className="flex items-center gap-2">
               <span className="price font-bold text-sm text-gray-900">{formatPrice(product.price)}</span>
-              {product.oldPrice && (
+              {product.oldPrice != null && product.oldPrice > product.price && (
                 <span className="old-price text-xs text-gray-400 line-through">
                   {formatPrice(product.oldPrice)}
                 </span>
               )}
             </div>
-            {product.oldPrice && (
+            {product.oldPrice != null && product.oldPrice > product.price && (
               <span className="text-[10px] font-mono font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
                 -{Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)}%
               </span>

@@ -5,6 +5,7 @@ import iuh.fit.soleva.core.entity.*;
 import iuh.fit.soleva.core.repository.*;
 import iuh.fit.soleva.infrastructure.mapper.VariantMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class CatalogAttributeService {
     private final VariantRepository variants;
     private final ProductImageRepository images;
     private final VariantMapper mapper;
+    private final ObjectProvider<AssistantCatalogSyncService> catalogSync;
 
     @Transactional(readOnly = true)
     public Attributes attributes(boolean admin) {
@@ -53,7 +55,11 @@ public class CatalogAttributeService {
         color.setName(input.name().trim());
         color.setHexValue(input.hexValue().toUpperCase(Locale.ROOT));
         color.setActive(input.active());
-        return mapper.color(colors.saveAndFlush(color));
+        Color saved = colors.saveAndFlush(color);
+        if (id != null) {
+            catalogSync.ifAvailable(sync -> variants.findProductIdsByColorId(id).forEach(sync::changed));
+        }
+        return mapper.color(saved);
     }
 
     public SizeView saveSize(Long id, SizeInput input) {

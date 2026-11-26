@@ -25,6 +25,6 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
 
     List<Refund> findByStatus(RefundStatus status);
 
-    @Query("SELECT COALESCE(SUM(r.amount), 0) FROM Refund r WHERE r.status = iuh.fit.soleva.core.entity.RefundStatus.COMPLETED")
+    @Query(value = "SELECT COALESCE(SUM(r.amount), 0) FROM refunds r JOIN payments p ON p.id = r.payment_id JOIN orders o ON o.id = p.order_id WHERE r.status = 'COMPLETED' AND o.status = 'COMPLETED'", nativeQuery = true)
     BigDecimal sumTotalRefunded();
 }

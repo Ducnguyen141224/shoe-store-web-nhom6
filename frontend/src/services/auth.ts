@@ -26,10 +26,12 @@ export async function registerAccount(request: RegisterRequest): Promise<void> {
   });
 }
 
-export function verifyRegistration(email: string, code: string): Promise<AuthUser> {
-  return apiRequest<AuthUser>("/auth/register/verify", {
+export async function verifyRegistration(email: string, code: string): Promise<AuthUser> {
+  const user = await apiRequest<AuthUser>("/auth/register/verify", {
     method: "POST", body: JSON.stringify({ email, code }),
   });
+  clearCsrfToken();
+  return user;
 }
 
 export function resendRegistrationCode(email: string): Promise<{ message: string }> {

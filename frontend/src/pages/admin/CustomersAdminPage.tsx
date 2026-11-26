@@ -64,6 +64,17 @@ function CustomerDetails({ customer, changed }: { customer: Customer; changed: (
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const syncKey = `${customer.version}|${customer.fullName}|${customer.phone ?? ""}|${customer.address ?? ""}|${customer.dateOfBirth ?? ""}|${customer.customerGroup}`;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  if (prevSyncKey !== syncKey) {
+    setPrevSyncKey(syncKey);
+    setName(customer.fullName);
+    setPhone(customer.phone ?? "");
+    setAddress(customer.address ?? "");
+    setDateOfBirth(customer.dateOfBirth ?? "");
+    setGroup(customer.customerGroup);
+  }
+
   const run = async (action: () => Promise<unknown>, success: string) => {
     setBusy(true); setError(null); setMessage(null);
     try { await action(); changed(); setMessage(success); }
@@ -208,7 +219,7 @@ export default function CustomersAdminPage() {
         <p className="text-sm mb-3">{customers.data.totalElements} khách hàng phù hợp</p>
         <DataTable rows={rows.map((customer) => ({ ...customer,
           _expanded: expandedId === customer.id ? <div id={`customer-details-${customer.id}`}>
-            <CustomerDetails key={`${customer.id}:${customer.version}`} customer={customer} changed={refresh} />
+            <CustomerDetails key={customer.id} customer={customer} changed={refresh} />
           </div> : null,
         }))} columns={columns} getKey={(row) => row.id} />
         {rows.length === 0 && <div className="admin-empty"><p>Không có khách hàng phù hợp.</p>

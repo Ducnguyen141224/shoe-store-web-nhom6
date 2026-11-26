@@ -22,10 +22,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     onSuccess: async () => { await client.invalidateQueries({ queryKey: ["cart"] }); },
     onError: async () => { await client.invalidateQueries({ queryKey: ["cart"] }); }
   });
-  const clear = useCallback(() => { void client.invalidateQueries({ queryKey: ["cart"] }); }, [client]);
-  const { mutateAsync, isPending, error } = mutation;
+  const { mutateAsync, isPending, reset: resetMutation } = mutation;
   const cart = query.data;
   const { refetch } = query;
+  const clear = useCallback(() => {
+    resetMutation();
+    void client.invalidateQueries({ queryKey: ["cart"] });
+    void refetch();
+  }, [client, refetch, resetMutation]);
   const value = useMemo<Value>(() => {
     const requireCart = () => { if (!cart) throw new Error("Giỏ hàng chưa tải xong. Vui lòng thử lại."); return cart; };
     const addVariant = async (id: string | number, quantity = 1) => {
@@ -36,7 +40,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return { items: cart?.lines ?? [], count: cart?.totalQuantity ?? 0, subtotal: Number(cart?.subtotal ?? 0), version: cart?.version ?? 0,
       total: cart?.totalAmount ?? "0", shipping: cart?.shippingFee ?? "0", discount: cart?.discountAmount ?? "0",
       checkoutAllowed: cart?.checkoutAllowed ?? false, couponCode: cart?.couponCode ?? "", problem: cart?.problem ?? null,
-      loading: query.isPending, pending: isPending, error: query.error ?? error, clear,
+      loading: query.isPending, pending: isPending, error: query.error, clear,
       retry: () => { void refetch(); }, addVariant,
       addItem: async (product, size, color, quantity = 1) => {
         const variant = product.variants?.find(v => v.color.name === color && Number(v.size.label) === size && v.available);
@@ -49,7 +53,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clearCart: async () => { const c = requireCart(); await mutateAsync(() => cartApi.clear(c.version)); },
       applyCoupon: async code => { const c = requireCart(); await mutateAsync(() => cartApi.coupon(code, c.version)); }
     };
-  }, [cart, query.isPending, query.error, refetch, isPending, error, mutateAsync, clear, client]);
+  }, [cart, query.isPending, query.error, refetch, isPending, mutateAsync, clear, client]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 export function useCart() {

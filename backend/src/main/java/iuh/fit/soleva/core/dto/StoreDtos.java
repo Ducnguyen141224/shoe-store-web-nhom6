@@ -50,12 +50,12 @@ public final class StoreDtos {
             @NotNull @DecimalMin("1") @DecimalMax("999999999999") @Digits(integer=12,fraction=0) BigDecimal discountValue,
             @DecimalMin("1") @DecimalMax("999999999999") @Digits(integer=12,fraction=0) BigDecimal maximumDiscount,
             @NotNull @DecimalMin("0") @DecimalMax("999999999999") @Digits(integer=12,fraction=0) BigDecimal minimumSubtotal,
-            @NotNull Instant startsAt, @NotNull Instant expiresAt,
-            @Min(1) int usageLimit, @Min(1) int perUserLimit, boolean active,
+            Instant startsAt, Instant expiresAt,
+            @Min(1) Integer usageLimit, @Min(1) Integer perUserLimit, boolean active,
             @NotNull @Min(0) Long expectedVersion) { }
     public record CouponResponse(String id, String code, String discountType, String discountValue,
             String maximumDiscount, String minimumSubtotal, Instant startsAt, Instant expiresAt,
-            int usageLimit, int perUserLimit, int usedCount, boolean active, long version) { }
+            Integer usageLimit, Integer perUserLimit, int usedCount, boolean active, long version) { }
     public record EmailRequest(@NotBlank @Email @Size(max=254) String email,
             @AssertTrue(message="Cần đồng ý nhận bản tin") boolean consent) { }
     public record TokenRequest(@NotBlank @Size(min=43,max=43) String token) { }

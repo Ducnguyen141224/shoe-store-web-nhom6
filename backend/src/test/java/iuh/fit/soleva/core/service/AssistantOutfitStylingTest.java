@@ -5,6 +5,7 @@ import iuh.fit.soleva.core.dto.AssistantOutfit.StylingPreference;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +41,15 @@ class AssistantOutfitStylingTest {
         assertThat(AssistantOutfitStyling.match(product("Đế bám đa hướng, chất liệu da và mesh."), StylingPreference.SPORTY)).isNull();
         assertThat(AssistantOutfitStyling.match(product("Không có thiết kế thể thao."), StylingPreference.SPORTY)).isNull();
         assertThat(AssistantOutfitStyling.match(product("Không tối giản. Phom trail thành thị."), StylingPreference.ELEGANT)).isNull();
+    }
+
+    @Test void handlesDecomposedUnicodeNfdDescriptionsSafely() {
+        String nfdClean = Normalizer.normalize("Sneaker cổ thấp, lịch sự.", Normalizer.Form.NFD);
+        String nfdEndVowel = Normalizer.normalize("Thiết kế lịch sự.", Normalizer.Form.NFD);
+        assertThat(AssistantOutfitStyling.match(product(nfdClean), StylingPreference.ELEGANT).trait())
+                .isEqualTo(Normalizer.normalize("cổ thấp", Normalizer.Form.NFD));
+        assertThat(AssistantOutfitStyling.match(product(nfdEndVowel), StylingPreference.ELEGANT).trait())
+                .isEqualTo(Normalizer.normalize("lịch sự", Normalizer.Form.NFD));
     }
 
     private AssistantComparison.Product product(String description) {

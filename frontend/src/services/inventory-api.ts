@@ -23,12 +23,9 @@ export const inventoryApi = {
     });
   },
 
-  adjustStock(payload: StockAdjustmentPayload, operator = "ADMIN"): Promise<VariantStock> {
+  adjustStock(payload: StockAdjustmentPayload): Promise<VariantStock> {
     return apiClient<VariantStock>("/api/inventory/adjust", {
       method: "POST",
-      headers: {
-        "X-Operator-User": operator,
-      },
       body: JSON.stringify(payload),
     });
   },

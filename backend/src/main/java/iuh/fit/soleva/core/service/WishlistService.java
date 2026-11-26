@@ -24,8 +24,8 @@ public class WishlistService {
     @Transactional
     public void change(long userId,long productId,boolean add) {
         UserAccount user=users.lockById(userId).orElseThrow();
-        Product product=catalog.requireProduct(productId);
         if(add) {
+            Product product=catalog.requireVisibleProduct(productId);
             if(wishes.existsByUserIdAndProductId(userId,productId)) return;
             if(wishes.findByUserIdOrderById(userId).size()>=100) throw new BusinessException(422,"WISHLIST_LIMIT","Danh sách tối đa 100 sản phẩm");
             WishlistItem wish=new WishlistItem(); wish.user=user; wish.product=product; wishes.save(wish);
@@ -37,9 +37,11 @@ public class WishlistService {
         Set<Long> current=new HashSet<>(wishes.findByUserIdOrderById(userId).stream().map(i -> i.product.getId()).toList());
         for(long productId:guestIds.stream().sorted().toList()) {
             if(current.contains(productId) || current.size()>=100) continue;
-            products.findById(productId).ifPresent(p -> {
-                WishlistItem wish=new WishlistItem(); wish.user=user; wish.product=p; wishes.save(wish); current.add(productId);
-            });
+            products.findById(productId)
+                .filter(p -> p.getLifecycleStatus() == Product.LifecycleStatus.ACTIVE && p.getCategory().isActive())
+                .ifPresent(p -> {
+                    WishlistItem wish=new WishlistItem(); wish.user=user; wish.product=p; wishes.save(wish); current.add(productId);
+                });
         }
     }
 }

@@ -4,10 +4,16 @@ import { useForm } from "react-hook-form";
 import { DataTable } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/services/http";
+import { dateTime } from "@/services/order-api";
 import { json, useAttributes, type Variant, type CatalogProduct } from "@/services/catalog";
 type Stock = { id: number; version: number; stockQuantity: number };
 function StockEditor({ variant, refresh }: { variant: Variant; refresh: () => void }) {
+  const [prevAvailable, setPrevAvailable] = useState(variant.availableQuantity);
   const [quantity, setQuantity] = useState(variant.availableQuantity), [reason, setReason] = useState("");
+  if (prevAvailable !== variant.availableQuantity) {
+    setPrevAvailable(variant.availableQuantity);
+    setQuantity(variant.availableQuantity);
+  }
   const key = useRef<{ quantity: number; key: string } | null>(null);
   const mutation = useMutation({ mutationFn: () => {
     if (!key.current || key.current.quantity !== quantity) key.current = { quantity, key: crypto.randomUUID() };
@@ -22,7 +28,7 @@ function StockEditor({ variant, refresh }: { variant: Variant; refresh: () => vo
     <Button variant="outline" onClick={() => void history.refetch()}>Tải lịch sử</Button>
     {history.error && <p role="alert">{history.error.message}</p>}
     {history.data && !history.data.length && <p>Chưa có biến động.</p>}
-    {history.data?.map((m, i) => <p key={m.id ?? i}>{m.occurredAt} · {m.deltaQuantity > 0 ? "+" : ""}{m.deltaQuantity} · {m.reason}</p>)}
+    {history.data?.map((m, i) => <p key={m.id ?? i}>{dateTime(m.occurredAt)} · {m.deltaQuantity > 0 ? "+" : ""}{m.deltaQuantity} · {m.reason}</p>)}
   </details>;
 }
 export function ProductVariants({ product, saved }: { product: CatalogProduct; saved: (p: CatalogProduct) => void }) {
@@ -37,7 +43,7 @@ export function ProductVariants({ product, saved }: { product: CatalogProduct; s
     {query.isPending && <p role="status">Đang tải biến thể…</p>}{(query.error || attrs.error) && <p role="alert">{(query.error || attrs.error)?.message}</p>}
     <DataTable rows={query.data ?? []} getKey={v => v.variantId} columns={[
       { key: "sku", label: "SKU", render: v => v.sku }, { key: "option", label: "Màu / Size", render: v => v.color.name + " / " + v.size.label },
-      { key: "stock", label: "Tồn kho", render: v => <>{v.availableQuantity}<StockEditor key={v.version} variant={v} refresh={refresh} /></> },
+      { key: "stock", label: "Tồn kho", render: v => <>{v.availableQuantity}<StockEditor key={v.variantId} variant={v} refresh={refresh} /></> },
       { key: "active", label: "Thao tác", render: v => <div className="flex flex-wrap gap-2"><Button disabled={action.isPending} onClick={() => action.mutate({ v, remove: false })}>{v.active ? "Ngừng bán" : "Kích hoạt"}</Button><Button variant="danger" disabled={action.isPending} onClick={() => { if (window.confirm("Xóa biến thể " + v.sku + "?")) action.mutate({ v, remove: true }); }}>Xóa</Button></div> }
     ]} />
     <form className="grid gap-3 md:grid-cols-2" onSubmit={handleSubmit(v => create.mutate(v))}>

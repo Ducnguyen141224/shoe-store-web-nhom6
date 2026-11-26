@@ -84,7 +84,10 @@ public class SecurityConfig {
                                 "/api/v1/auth/csrf", "/api/v1/auth/social-providers",
                                 "/api/v1/categories/**",
                                 "/api/v1/catalog/**", "/api/v1/products/**", "/api/v1/variants/**",
-                                "/api/v1/store/**", "/api/v1/pages/**", "/api/v1/catalog-attributes/**", "/api/v1/media/**", "/api/v1/checkout/variants/**").permitAll()
+                                "/api/v1/store/**", "/api/v1/pages/**", "/api/v1/catalog-attributes/**", "/api/v1/media/**",
+                                "/api/v1/checkout/variants/**", "/api/v1/checkout/csrf").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register", "/api/v1/auth/register/verify",
                                 "/api/v1/auth/register/resend", "/api/v1/auth/login",

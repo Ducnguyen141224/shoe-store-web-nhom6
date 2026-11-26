@@ -358,7 +358,7 @@ public class OrderWorkflowService {
     private void outbox(Order order, String template, String key) {
         data.update("INSERT INTO email_outbox(event_key,user_id,template_code,recipient_email,payload) VALUES(?,?,?,?,?)",
                 key, order.getUserId(), template, order.getRecipientEmail(), pricing.encode(Map.of(
-                        "orderId", order.getId().toString(), "orderCode", order.getOrderCode(),
+                        "orderId", order.getId().toString(), "orderCode", order.getOrderCode(), "fullName", order.getRecipientName() == null ? "" : order.getRecipientName(),
                         "totalAmount", order.getTotalAmount().toPlainString(), "status", order.getStatus())));
     }
     private OrderView view(Order order, boolean admin) {

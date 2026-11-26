@@ -6,9 +6,11 @@ import iuh.fit.soleva.core.dto.DashboardSummaryResponse.RecentOrderItem;
 import iuh.fit.soleva.core.dto.DashboardSummaryResponse.TopProductItem;
 import iuh.fit.soleva.core.entity.Order;
 import iuh.fit.soleva.core.repository.*;
+import iuh.fit.soleva.presentation.exception.ApiException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +40,10 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardSummaryResponse getDashboardSummary(int days, String metric) {
+        if (days < 1 || days > 365) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT",
+                    "Tham số 'days' phải nằm trong khoảng 1 đến 365.");
+        }
         log.info("Lấy số liệu Dashboard cho {} ngày gần nhất, tiêu chí metric [{}]", days, metric);
 
         // 1. Tính doanh thu thực tế (đơn COMPLETED - hoàn tiền COMPLETED)

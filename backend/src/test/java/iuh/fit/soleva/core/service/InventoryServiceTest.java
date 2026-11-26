@@ -71,4 +71,15 @@ class InventoryServiceTest {
         when(movements.findByOperationKey("adjust-test-10")).thenReturn(Optional.of(InventoryMovement.builder().variantId(10L).actorId(7L).deltaQuantity(10).reason("ADJUSTMENT").build()));
         assertThat(service.adjustStock(adjustment(25),"7").getStockQuantity()).isEqualTo(25);verify(movements,never()).saveAndFlush(any());
     }
+    @Test void rejectsDeductionOnInactiveVariant() {
+        variant.setActive(false);
+        assertThatThrownBy(()->service.deductStock(deduction(1))).isInstanceOf(VariantException.class);
+        assertThat(variant.getStockQuantity()).isEqualTo(15);verify(movements,never()).saveAndFlush(any());
+    }
+    @Test void ignoresNonVariantSuffixCollisionsWhenCheckingOperationKey() {
+        when(movements.findByOperationKeyStartingWith("deduct-test-100-V")).thenReturn(List.of(
+                InventoryMovement.builder().variantId(99L).orderId(999L).deltaQuantity(-1).reason("ORDER_PLACED").operationKey("deduct-test-100-V10-other").build()));
+        service.deductStock(deduction(2));
+        assertThat(variant.getStockQuantity()).isEqualTo(13);
+    }
 }

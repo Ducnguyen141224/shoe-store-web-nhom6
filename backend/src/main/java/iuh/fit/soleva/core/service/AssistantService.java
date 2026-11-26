@@ -102,10 +102,12 @@ public class AssistantService {
        var previousOutfit = conversation.messages().stream().map(AssistantConversation.Entry::outfit)
                .filter(java.util.Objects::nonNull).reduce((earlier, later) -> later).orElse(null);
        String normalizedOutfitTurn = AssistantSearchConstraints.normalize(request.message());
+       var lastAssistant = conversation.messages().stream().filter(e -> "assistant".equals(e.role())).reduce((a, b) -> b).orElse(null);
        var lastFeature = conversation.messages().stream().filter(e -> e.outfit()!=null || e.comparison()!=null).reduce((a,b) -> b).orElse(null);
-       boolean sameOutfit = previousOutfit != null && lastFeature != null && lastFeature.outfit()!=null
-               && previousOutfit.suggestions().stream().map(s -> s.product().id()).toList()
-               .equals(conversation.latestProducts().stream().map(iuh.fit.soleva.core.dto.AssistantProduct::id).toList());
+       var outfitIds = previousOutfit == null ? List.<Long>of() : previousOutfit.suggestions().stream().map(s -> s.product().id()).toList();
+       var latestIds = conversation.latestProducts().stream().map(AssistantProduct::id).toList();
+       boolean sameOutfit = previousOutfit != null && lastFeature != null && lastFeature.outfit() != null
+               && (outfitIds.isEmpty() ? (lastAssistant != null && lastAssistant.outfit() != null) : outfitIds.equals(latestIds));
        boolean outfitTurn = request.outfitImageId()!=null || (AssistantTurnPolicy.allowsCatalog(request.message()) && AssistantOutfitService.requested(request.message()))
                || (sameOutfit && AssistantTurnPolicy.allowsCatalog(request.message()) && AssistantOutfitService.followsUp(request.message())
                && !AssistantComparisonService.requested(request.message()) && !normalizedOutfitTurn.matches("(?s).*\\b(mua|dat|lay|chot|gio)\\b.*"));
@@ -115,8 +117,12 @@ public class AssistantService {
            var outfit = outfits.advise(request.message(), request.outfitImageId(), userId, history, previousOutfit);
            var cards = outfit.suggestions().stream().map(s -> s.product().card()).toList();
            var answer = new AssistantChatResponse(outfits.reply(outfit), cards, outfit.retrievalStatus(), null, "NO_HISTORY",
-                   null, null, snapshot.revision()+1, null, outfit);
-           memory.save(userId, snapshot.revision(), conversation.append(request.message(), answer, cards, null, null, request.outfitImageId()));
+                   null, cards.isEmpty() && conversation.orderSelection() != null ? conversation.orderSelection().id() : null,
+                   snapshot.revision()+1, null, outfit);
+           var nextLatest = cards.isEmpty() ? conversation.latestProducts() : cards;
+           var nextSelection = cards.isEmpty() ? conversation.orderSelection() : null;
+           var nextDraftId = cards.isEmpty() ? conversation.pendingDraftId() : null;
+           memory.save(userId, snapshot.revision(), conversation.append(request.message(), answer, nextLatest, nextSelection, nextDraftId, request.outfitImageId()));
            return answer;
        }
 
@@ -177,8 +183,9 @@ public class AssistantService {
        tools.comparisonContext(comparisonContext);
        var previousComparison = conversation.messages().stream().map(AssistantConversation.Entry::comparison)
                .filter(java.util.Objects::nonNull).reduce((earlier, later) -> later).orElse(null);
-       boolean sameComparison = previousComparison != null && previousComparison.products().stream().map(AssistantComparison.Product::id).toList()
-               .equals(conversation.latestProducts().stream().map(iuh.fit.soleva.core.dto.AssistantProduct::id).toList());
+       var comparedPrevIds = previousComparison == null ? List.<Long>of() : previousComparison.products().stream().map(AssistantComparison.Product::id).toList();
+       boolean sameComparison = previousComparison != null && lastFeature != null && lastFeature.comparison() != null
+               && (comparedPrevIds.isEmpty() ? (lastAssistant != null && lastAssistant.comparison() != null) : comparedPrevIds.equals(latestIds));
        var comparedIds = comparisonRequested ? AssistantComparisonService.references(question, conversation.latestProducts()) : List.<Long>of();
        if (!comparedIds.isEmpty()) searchResult = comparisonRetrieval(tools, comparedIds);
        else if (catalogAllowed && sameComparison && !cartRequested && conversation.orderSelection() == null

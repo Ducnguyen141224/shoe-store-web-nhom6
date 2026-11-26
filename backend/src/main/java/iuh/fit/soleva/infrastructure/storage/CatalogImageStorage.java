@@ -34,7 +34,15 @@ public class CatalogImageStorage {
     public record ValidatedImage(byte[] bytes, String contentType, int width, int height) {}
 
     public Stored store(MultipartFile file) {
-        var image = validate(file);
+        return writeValidated(validate(file));
+    }
+
+    /** Persist a customer-uploaded search/outfit photo with search-grade validation. */
+    public Stored storeSearchImage(MultipartFile file) {
+        return writeValidated(validateSearchImage(file));
+    }
+
+    private Stored writeValidated(ValidatedImage image) {
         String ext = image.contentType().equals("image/jpeg") ? "jpg" : image.contentType().substring(6);
         String key = UUID.randomUUID() + "." + ext;
         try {

@@ -64,7 +64,7 @@ export function CheckoutForm() {
       navigate("/dat-hang-thanh-cong?orderId=" + encodeURIComponent(view.order.id), { replace: true });
     },
     onError: error => {
-      if (error instanceof ApiError && ["QUOTE_CHANGED", "STALE_CART", "INSUFFICIENT_STOCK", "COUPON_UNAVAILABLE", "COUPON_LIMIT"].includes(error.code)) {
+      if (error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status)) {
         setQuote(undefined); attempt.current = null; setAttempted(false); sessionStorage.removeItem(attemptKey);
       }
     }
@@ -90,9 +90,21 @@ export function CheckoutForm() {
         </select></label>
       </fieldset>
       {methods.error && <p role="alert">Không tải được các phương thức thanh toán: {methods.error.message}</p>}
-      <Button type="submit" variant="cobalt" disabled={submit.isPending || !attempted && (!quote || quote.cartVersion !== cartVersion)}>
-        {submit.isPending ? "Đang đặt hàng…" : attempted ? "Gửi lại cùng yêu cầu đặt hàng" : "Xác nhận đặt hàng"}
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" variant="cobalt" disabled={submit.isPending || !attempted && (!quote || quote.cartVersion !== cartVersion)}>
+          {submit.isPending ? "Đang đặt hàng…" : attempted ? "Gửi lại cùng yêu cầu đặt hàng" : "Xác nhận đặt hàng"}
+        </Button>
+        {attempted && !submit.isPending && (
+          <Button type="button" variant="outline" onClick={() => {
+            attempt.current = null;
+            setAttempted(false);
+            setQuote(undefined);
+            sessionStorage.removeItem(attemptKey);
+          }}>
+            Hủy yêu cầu đang chờ &amp; sửa thông tin
+          </Button>
+        )}
+      </div>
     </form>
     {submit.error && <p role="alert" className="my-4">{submit.error.message}</p>}
     <p className="mt-5"><Link to="/tai-khoan/don-hang">Theo dõi đơn hàng</Link> · <Link to="/gio-hang">Về giỏ hàng</Link></p>

@@ -6,7 +6,7 @@ import { useCart } from "@/components/store/cart-context";
 import { ProductMedia } from "@/components/store/product-media";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api, money, type Quote } from "@/services/order-api";
-import { apiAsset } from "@/services/http";
+import { apiResourceUrl } from "@/services/http";
 
 const availabilityLabels: Record<string, string> = {
   INSUFFICIENT_STOCK: "Số lượng vượt quá tồn kho. Hãy giảm số lượng để tiếp tục.",
@@ -45,14 +45,14 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
       {cart.error && <p className="cart-feedback" role="alert">{cart.error.message}</p>}
       {cart.items.map(line => <article className="cart-item" key={line.variantId} aria-label={line.name}>
         <Link className="cart-item-image" to={line.slug ? "/san-pham/" + line.slug : "/san-pham"} tabIndex={-1} aria-hidden="true">
-          <ProductMedia index={line.spriteIndex ?? 0} src={line.mediaKind === "FILE" ? apiAsset("/api/v1/media/" + line.storageKey) : undefined} alt="" />
+          <ProductMedia index={line.spriteIndex ?? 0} src={line.mediaKind === "FILE" && line.storageKey ? apiResourceUrl("/media/" + encodeURIComponent(line.storageKey)) : undefined} alt="" />
         </Link>
         <div className="cart-item-main">
           <p className="cart-item-category">{line.sku}</p>
           <Link to={line.slug ? "/san-pham/" + line.slug : "/san-pham"}><h3>{line.name}</h3></Link>
           <dl className="cart-variant"><div><dt>Màu</dt><dd>{line.color}</dd></div><div><dt>Size</dt><dd>{line.size}</dd></div></dl>
           <span className="cart-unit-price">Đơn giá {money(line.unitPrice)}</span>
-          {line.availability !== "AVAILABLE" && <p role="alert" className="cart-availability">{availabilityLabels[line.availability] ?? "Biến thể hiện không khả dụng. Hãy cập nhật hoặc xóa sản phẩm."}</p>}
+          {line.availability !== "AVAILABLE" && <p role="alert" className="cart-availability">{availabilityLabels[line.availability] ?? (line.availability.trim() || "Biến thể hiện không khả dụng. Hãy cập nhật hoặc xóa sản phẩm.")}</p>}
         </div>
         <div className="cart-item-actions">
           <strong className="cart-line-price price">{money(line.lineTotal)}</strong>

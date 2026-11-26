@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Boxes, Check, Image, Layers3, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { ProductVariants } from "@/components/admin/product-variants";
@@ -14,7 +14,12 @@ export function ProductEditor({ product, close, saved }: { product: CatalogProdu
   const categories = useCategories(true);
   const formId = useId();
   const [section, setSection] = useState<Section>("information");
-  const { register, handleSubmit } = useForm<Values>({ defaultValues: product ? { ...product, categoryId: String(product.category.id), description: product.description ?? "", material: product.material ?? "", price: product.price ?? "", compareAtPrice: product.compareAtPrice ?? "" } : { gender: "UNISEX" } });
+  const { register, handleSubmit, getValues, setValue } = useForm<Values>({ defaultValues: product ? { ...product, categoryId: String(product.category.id), description: product.description ?? "", material: product.material ?? "", price: product.price ?? "", compareAtPrice: product.compareAtPrice ?? "" } : { gender: "UNISEX" } });
+  useEffect(() => {
+    if (product && categories.data && !getValues("categoryId")) {
+      setValue("categoryId", String(product.category.id));
+    }
+  }, [categories.data, product, getValues, setValue]);
   const mutation = useMutation({ mutationFn: (v: Values) => json<CatalogProduct>("/admin/products" + (product ? "/" + product.id : ""), { categoryId: Number(v.categoryId), code: v.code, name: v.name, slug: v.slug, description: v.description, material: v.material, gender: v.gender, version: product?.version, price: v.price || null, compareAtPrice: v.compareAtPrice || null }, product ? "PUT" : "POST"), onSuccess: saved });
   const sections = [{ key: "information" as const, label: "Thông tin", icon: Boxes }, { key: "variants" as const, label: "Biến thể và kho", icon: Layers3 }, { key: "images" as const, label: "Hình ảnh", icon: Image }];
   return <Dialog.Root open onOpenChange={open => { if (!open && !mutation.isPending) close(); }}>

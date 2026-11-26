@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { Shirt, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { apiResourceUrl } from "@/services/http";
 import type { AssistantOutfit } from "@/services/assistant";
@@ -15,9 +15,9 @@ export function OutfitAttachButton({ disabled, onSelect }: { disabled: boolean; 
     <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={disabled}
       onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onSelect(file); }} />
     <button type="button" disabled={disabled} onClick={() => input.current?.click()} aria-label="Đính kèm ảnh outfit"
-      title="Ảnh outfit PNG, JPEG hoặc WebP, tối đa 8 MB"
-      className={`flex h-11 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-neutral-100 disabled:opacity-30 ${focus}`}>
-      <ImagePlus size={20} aria-hidden="true" />
+      title="Đính kèm ảnh outfit để gợi ý giày phối (PNG, JPEG hoặc WebP, tối đa 8 MB)"
+      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-neutral-100 disabled:opacity-30 ${focus}`}>
+      <Shirt size={18} aria-hidden="true" />
     </button>
   </>;
 }
@@ -33,14 +33,15 @@ export function OutfitAttachmentPreview({ attachment, disabled, onRemove }: { at
 }
 
 export function AssistantOutfitPhoto({ imageId, previewUrl }: { imageId?: string | null; previewUrl?: string }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSource, setFailedSource] = useState<string | null>(null);
   const source = imageId ? apiResourceUrl(`/assistant/outfit-images/${encodeURIComponent(imageId)}`) : previewUrl;
+  const failed = Boolean(source && failedSource === source);
   if (!source) return null;
   return failed ? <div className="mt-2 text-xs text-black/60"><p>Chưa tải được ảnh outfit.</p>
-    <button type="button" onClick={() => setFailed(false)} className={`min-h-9 underline underline-offset-2 ${focus}`}>Thử tải ảnh lại</button></div>
+    <button type="button" onClick={() => setFailedSource(null)} className={`min-h-9 underline underline-offset-2 ${focus}`}>Thử tải ảnh lại</button></div>
     : <a href={source} target="_blank" rel="noreferrer" className={`mt-2 inline-block rounded-xl ${focus}`} aria-label="Mở ảnh outfit đã gửi">
       <img src={source} crossOrigin={imageId ? "use-credentials" : undefined} alt="Outfit bạn đã gửi cho Sole"
-        onError={() => setFailed(true)} loading="lazy" className="max-h-56 max-w-48 rounded-xl border border-black/15 object-contain" />
+        onError={() => setFailedSource(source)} loading="lazy" className="max-h-56 max-w-48 rounded-xl border border-black/15 object-contain" />
     </a>;
 }
 
@@ -54,7 +55,7 @@ export function AssistantOutfitCard({ outfit, onProductClick }: { outfit: Assist
     {outfit.suggestions.length > 0 && <ul className="mt-3 space-y-3">{outfit.suggestions.map(item => <li key={item.product.id} className="rounded-lg border border-black/15 p-3">
       <Link to={`/san-pham/${encodeURIComponent(item.product.slug)}`} onClick={() => onProductClick(item.product.id)}
         className={`inline-flex min-h-9 items-center font-semibold underline underline-offset-2 ${focus}`}>{item.product.name}</Link>
-      <p>{formatPrice(Number(item.product.price))} · {item.color} · Size {item.size}</p>
+      <p>{item.product.price != null ? formatPrice(Number(item.product.price)) : "Chưa có giá"} · {item.color} · Size {item.size}</p>
       <p className="mt-2">{item.reason}</p>
       <details className="mt-1"><summary className={`min-h-9 cursor-pointer underline underline-offset-2 ${focus}`}>Thông tin từ catalog</summary>
         <p>Chất liệu: {item.product.material || "Chưa có thông tin"}</p>

@@ -30,7 +30,7 @@ function MovementStatement() {
 
 const steps = [
   { title: "Chọn phom", text: "Đường chạy hay đường phố. Bắt đầu từ cách bạn muốn chuyển động.", image: "/images/home/hero/soleva-city-preview.webp", alt: "Sneaker trắng xanh dành cho đường phố", href: "/san-pham", speed: 40 },
-  { title: "Tìm size", text: "Xem size và màu còn sẵn ngay trong từng trang sản phẩm.", image: "/images/home/story/upper.webp", alt: "Chi tiết thân và dây giày Soleva", href: "/san-pham/vector-run-01", speed: 30 },
+  { title: "Tìm size", text: "Xem size và màu còn sẵn ngay trong từng trang sản phẩm.", image: "/images/home/story/upper.webp", alt: "Chi tiết thân và dây giày Soleva", href: "/san-pham?danh-muc=chay-bo", speed: 30 },
   { title: "Phối chất riêng", text: "Gam màu tối giản hay một điểm nhấn mới. Bạn là người quyết định.", image: "/images/home/hero/soleva-studio-preview.webp", alt: "Sneaker màu pastel trong studio", href: "/san-pham?danh-muc=thoi-trang", speed: 25 },
   { title: "Sẵn sàng đi", text: "Thêm lựa chọn vào giỏ, hoàn tất đơn hàng và bắt đầu hành trình.", image: "/images/home/hero/soleva-track-preview.webp", alt: "Giày thể thao xanh lime trên đường chạy", href: "/san-pham?danh-muc=the-thao", speed: 20 },
 ];

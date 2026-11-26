@@ -3,7 +3,9 @@ package iuh.fit.soleva.core.service;
 import iuh.fit.soleva.core.dto.AssistantComparison;
 import iuh.fit.soleva.core.dto.AssistantOutfit.StylingPreference;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -49,14 +51,74 @@ final class AssistantOutfitStyling {
         Pattern features = preference == StylingPreference.ELEGANT ? ELEGANT_FEATURE : SPORTY_FEATURE;
         // Names, soles/grip, materials and broad categories alone do not prove a silhouette/style.
         for (String sentence : Objects.toString(product.description(), "").split("(?<=[.!?])\\s+|\\R+")) {
-            String compact = sentence.trim().replaceAll("\\s+", " ").replaceFirst("[.!?…]+$", "");
+            String compact = sentence.trim().replaceAll("\\s+", " ").replaceFirst("[.!?…]+$", "").trim();
             if (compact.isBlank() || compact.length() > 240) continue;
-            String normalized = normalize(compact);
+            var indexed = indexNormalized(compact);
+            String normalized = indexed.normalized();
             var feature = features.matcher(normalized);
-            while (feature.find()) if (!negated(normalized.substring(0, feature.start())))
-                return new Match(compact.substring(feature.start(), feature.end()), compact);
+            while (feature.find()) if (!negated(normalized.substring(0, feature.start()))) {
+                int start = indexed.startAt(feature.start());
+                int end = indexed.endAt(feature.end() - 1);
+                return new Match(compact.substring(start, end), compact);
+            }
         }
         return null;
+    }
+
+    private record IndexedText(String normalized, List<Integer> starts, List<Integer> ends) {
+        int startAt(int index) { return starts.get(index); }
+        int endAt(int index) { return ends.get(index); }
+    }
+
+    private static IndexedText indexNormalized(String compact) {
+        var norm = new StringBuilder(compact.length());
+        var starts = new ArrayList<Integer>(compact.length());
+        var ends = new ArrayList<Integer>(compact.length());
+        int i = 0;
+        while (i < compact.length()) {
+            int start = i;
+            i += Character.charCount(compact.codePointAt(i));
+            while (i < compact.length() && isCombiningMark(compact.codePointAt(i))) {
+                i += Character.charCount(compact.codePointAt(i));
+            }
+            String piece = AssistantSearchConstraints.normalize(compact.substring(start, i));
+            if (piece.isBlank()) {
+                if (norm.length() > 0 && norm.charAt(norm.length() - 1) != ' ') {
+                    norm.append(' ');
+                    starts.add(start);
+                    ends.add(i);
+                }
+            } else {
+                for (int k = 0; k < piece.length(); k++) {
+                    char ch = piece.charAt(k);
+                    if (Character.isWhitespace(ch)) {
+                        if (norm.length() > 0 && norm.charAt(norm.length() - 1) != ' ') {
+                            norm.append(' ');
+                            starts.add(start);
+                            ends.add(i);
+                        }
+                    } else {
+                        norm.append(ch);
+                        starts.add(start);
+                        ends.add(i);
+                    }
+                }
+            }
+        }
+        if (norm.length() > 0 && norm.charAt(norm.length() - 1) == ' ') {
+            int last = norm.length() - 1;
+            norm.deleteCharAt(last);
+            starts.remove(last);
+            ends.remove(last);
+        }
+        return new IndexedText(norm.toString(), starts, ends);
+    }
+
+    private static boolean isCombiningMark(int codePoint) {
+        int type = Character.getType(codePoint);
+        return type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK;
     }
 
     static String label(StylingPreference preference) {

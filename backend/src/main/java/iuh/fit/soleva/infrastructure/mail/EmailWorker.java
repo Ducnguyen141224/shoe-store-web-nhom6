@@ -36,7 +36,7 @@ public class EmailWorker {
                 SimpleMailMessage message = new SimpleMailMessage();
                 message.setFrom(sender);
                 message.setTo(delivery.recipientEmail());
-                message.setSubject(subject(delivery.templateCode()));
+                message.setSubject(subject(delivery.templateCode(), payload));
                 message.setText(body(delivery.templateCode(), payload));
                 mail.send(message);
                 store.sent(delivery.id());
@@ -46,13 +46,16 @@ public class EmailWorker {
         }
     }
 
-    private String subject(String template) {
+    private String subject(String template, JsonNode data) {
         return switch (template) {
             case "REGISTRATION" -> "Chào mừng bạn đến với SOLEVA";
             case "ORDER_CONFIRMATION", "ORDER_CREATED" -> "SOLEVA xác nhận đơn hàng";
             case "ORDER_UPDATED" -> "SOLEVA cập nhật đơn hàng";
             case "ORDER_CANCELLED" -> "SOLEVA xác nhận hủy đơn hàng";
-            case "ENGAGEMENT" -> "Thông báo SOLEVA";
+            case "ENGAGEMENT" -> {
+                String custom = data.path("subject").asText("").trim();
+                yield custom.isEmpty() ? "Thông báo SOLEVA" : custom;
+            }
             case "RESET_PASSWORD" -> "Tạo hoặc đặt lại mật khẩu SOLEVA";
             case "ACCEPT_INVITATION" -> "Lời mời tạo tài khoản SOLEVA";
             case "CHANGE_EMAIL" -> "Xác nhận email mới cho SOLEVA";

@@ -22,8 +22,10 @@ public class WishlistController {
     @DeleteMapping("/{productId}") public List<ProductResponse> remove(HttpSession session,@AuthenticationPrincipal AccountPrincipal user,@PathVariable long productId) { return change(session,user,productId,false); }
     private List<ProductResponse> change(HttpSession session,AccountPrincipal user,long productId,boolean add) {
         if(user==null) {
-            catalog.requireProduct(productId);
-            if(add && sessions.guestWishlist(session).size()>=100 && !sessions.guestWishlist(session).contains(productId)) throw new BusinessException(422,"WISHLIST_LIMIT","Danh sách tối đa 100 sản phẩm");
+            if(add) {
+                catalog.requireVisibleProduct(productId);
+                if(sessions.guestWishlist(session).size()>=100 && !sessions.guestWishlist(session).contains(productId)) throw new BusinessException(422,"WISHLIST_LIMIT","Danh sách tối đa 100 sản phẩm");
+            }
             sessions.guestWish(session,productId,add);
         } else wishlist.change(user.id(),productId,add);
         return get(session,user);

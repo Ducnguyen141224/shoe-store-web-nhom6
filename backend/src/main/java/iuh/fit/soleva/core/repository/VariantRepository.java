@@ -33,6 +33,9 @@ public interface VariantRepository extends JpaRepository<ProductVariant, Long> {
         """)
     long countUsableVariants(Long productId);
 
+    @Query("select distinct v.product.id from ProductVariant v where v.color.id = :colorId")
+    List<Long> findProductIdsByColorId(Long colorId);
+
     long countByColorIdAndActiveTrueAndProductLifecycleStatus(Long id, LifecycleStatus status);
     long countBySizeIdAndActiveTrueAndProductLifecycleStatus(Long id, LifecycleStatus status);
 }

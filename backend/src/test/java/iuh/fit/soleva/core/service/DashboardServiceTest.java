@@ -5,6 +5,7 @@ import iuh.fit.soleva.core.dto.DashboardSummaryResponse;
 import iuh.fit.soleva.core.entity.Order;
 import iuh.fit.soleva.core.entity.ProductVariant;
 import iuh.fit.soleva.core.repository.*;
+import iuh.fit.soleva.presentation.exception.ApiException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +22,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -194,5 +196,14 @@ class DashboardServiceTest {
         assertThat(response.getRecentOrders().get(0).getOrderCode()).isEqualTo("SOL-20261021-001");
         assertThat(response.getRecentOrders().get(0).getStatus()).isEqualTo("Đã xác nhận");
         assertThat(response.getRecentOrders().get(0).getOrderedAt()).isEqualTo("21/10/2026 21:30");
+    }
+
+    @Test
+    @DisplayName("Từ chối tham số days ngoài khoảng 1..365")
+    void shouldRejectOutOfBoundsDaysParameter() {
+        assertThatThrownBy(() -> dashboardService.getDashboardSummary(0, "all"))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> dashboardService.getDashboardSummary(366, "all"))
+                .isInstanceOf(ApiException.class);
     }
 }

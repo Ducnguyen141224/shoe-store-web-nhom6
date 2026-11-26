@@ -2,6 +2,7 @@ package iuh.fit.soleva.infrastructure.mail;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -9,6 +10,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -28,5 +31,28 @@ class EmailWorkerTest {
         assertDoesNotThrow(worker::deliver);
         verify(store).failed(eq(12L), isA(MailSendException.class));
         verify(store, never()).sent(anyLong());
+    }
+
+    @Test
+    void engagementUsesCustomSubjectAndOrderCreatedIncludesRecipientName() {
+        EmailDeliveryStore store = mock(EmailDeliveryStore.class);
+        JavaMailSender mail = mock(JavaMailSender.class);
+        TokenPayloadCipher cipher = mock(TokenPayloadCipher.class);
+        when(store.claimDue()).thenReturn(List.of(
+                new EmailDeliveryStore.Delivery(1L, "ENGAGEMENT", "a@example.com",
+                        "{\"subject\":\"Ưu đãi cuối tuần\",\"body\":\"Nội dung\"}"),
+                new EmailDeliveryStore.Delivery(2L, "ORDER_CREATED", "b@example.com",
+                        "{\"fullName\":\"Nguyễn Minh Anh\",\"orderCode\":\"SLV-123\",\"totalAmount\":\"1490000\"}")
+        ));
+
+        EmailWorker worker = new EmailWorker(store, mail, new ObjectMapper(), cipher, "noreply@example.com");
+        worker.deliver();
+
+        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, times(2)).send(captor.capture());
+        List<SimpleMailMessage> sent = captor.getAllValues();
+        assertEquals("Ưu đãi cuối tuần", sent.get(0).getSubject());
+        assertEquals("SOLEVA xác nhận đơn hàng", sent.get(1).getSubject());
+        assertTrue(sent.get(1).getText().contains("Xin chào Nguyễn Minh Anh,"));
     }
 }

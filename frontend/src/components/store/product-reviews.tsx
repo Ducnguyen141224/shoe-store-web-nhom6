@@ -21,7 +21,11 @@ export function ProductReviews({ product }: { product: Product }) {
     }
     return { ...first, content };
   }, enabled: !!user && user.role === "CUSTOMER" });
-  const eligible = orders.data?.content.flatMap(v => v.order.items.filter(i => product.variants?.some(p => String(p.variantId) === String(i.variantId))).map(i => ({ ...i, code: v.order.orderCode }))) ?? [];
+  const eligible = orders.data?.content.flatMap(v => v.order.items.filter(i =>
+    product.variants?.some(p => String(p.variantId) === String(i.variantId))
+    || (product.api?.code && i.sku.startsWith(product.api.code + "-"))
+    || i.productName === product.name
+  ).map(i => ({ ...i, code: v.order.orderCode }))) ?? [];
   const post = useMutation({ mutationFn: () => json(path, { orderItemId: Number(orderItemId), rating, content }),
     onSuccess: () => { setContent(""); void client.invalidateQueries({ queryKey: ["reviews", product.id] }); } });
   return <section className="product-reviews" aria-label="Đánh giá sản phẩm">
