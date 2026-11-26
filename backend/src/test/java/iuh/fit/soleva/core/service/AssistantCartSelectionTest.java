@@ -12,7 +12,8 @@ import static org.mockito.Mockito.*;
 class AssistantCartSelectionTest {
     private final ProductRepository products = mock(ProductRepository.class);
     private final VariantRepository variants = mock(VariantRepository.class);
-    private final AssistantCatalogReader reader = new AssistantCatalogReader(products,variants);
+    private final AssistantCatalogReader reader = new AssistantCatalogReader(products,variants,
+            new PromotionService(mock(PromotionRepository.class), products, java.time.Clock.systemUTC()));
 
     private void setup(int stock) {
         var category = new Category(); category.setActive(true);

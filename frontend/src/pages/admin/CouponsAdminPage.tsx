@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/services/http";
 import { json } from "@/services/catalog";
+import { PromotionCampaigns } from "@/components/admin/promotion-campaigns";
 type Coupon = { id: string; code: string; discountType: string; discountValue: string; maximumDiscount: string | null; minimumSubtotal: string; startsAt: string | null; expiresAt: string | null; usageLimit: number | null; perUserLimit: number | null; usedCount: number; active: boolean; version: number };
 type Values = { code: string; discountType: string; discountValue: string; maximumDiscount: string; minimumSubtotal: string; startsAt: string; expiresAt: string; usageLimit: string; perUserLimit: string; active: boolean };
 const local = (iso: string | null) => {
@@ -42,7 +43,7 @@ export default function CouponsAdminPage() {
     }, editing ? "PUT" : "POST"),
     onSuccess: () => { setEditing(undefined); void client.invalidateQueries({ queryKey: ["coupons"] }); },
   });
-  return <div className="admin-management-page admin-coupons-page"><header className="admin-page-head"><Button className="admin-primary-action" onClick={() => edit(null)}>Tạo mã</Button></header>
+  return <div className="admin-management-page admin-coupons-page"><PromotionCampaigns /><header className="admin-page-head"><div><h2>Mã giảm giá cho đơn hàng</h2><p>Áp dụng riêng bằng mã khi khách xem giỏ hoặc thanh toán.</p></div><Button className="admin-primary-action" onClick={() => edit(null)}>Tạo mã</Button></header>
     {query.data?.map(c => <div key={c.id} className="admin-section admin-record-row"><div><strong>{c.code}</strong><p>{c.discountValue}{c.discountType === "PERCENT" ? "%" : " VND"} · Đã dùng {c.usedCount}{c.usageLimit != null ? `/${c.usageLimit}` : " (không giới hạn)"} · {c.active ? "Hoạt động" : "Đã tắt"}</p></div><Button onClick={() => edit(c)}>Sửa / Tắt mã</Button></div>)}
     {query.data && !query.data.length && <p>Chưa có mã giảm giá.</p>}
     {editing !== undefined && <form className="admin-form-section admin-form-grid" onSubmit={handleSubmit(v => mutation.mutate(v))}>

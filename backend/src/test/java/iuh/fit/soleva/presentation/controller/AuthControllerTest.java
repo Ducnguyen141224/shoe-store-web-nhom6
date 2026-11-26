@@ -40,13 +40,20 @@ class AuthControllerTest {
                 new HttpSessionSecurityContextRepository(), new HttpSessionCsrfTokenRepository(),
                 new AuthenticationRateLimiter(),mock(WishlistService.class),new CartSessionService());
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.getSession(true).setAttribute("cart", "existing-cart");
+        var guestCart = OrderSessionController.cart(request.getSession(true));
+        guestCart.lines = java.util.List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(17L, 2));
+        guestCart.couponCode = "WELCOME";
+        guestCart.version = 3;
         String oldSessionId = request.getSession().getId();
         try {
             controller.login(new LoginRequest("nam@example.com", "password"), request,
                     new MockHttpServletResponse());
             assertNotEquals(oldSessionId, request.getSession().getId());
-            assertEquals("existing-cart", request.getSession().getAttribute("cart"));
+            var afterLogin = OrderSessionController.cart(request.getSession());
+            org.junit.jupiter.api.Assertions.assertSame(guestCart, afterLogin);
+            assertEquals(java.util.List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(17L, 2)), afterLogin.lines);
+            assertEquals("WELCOME", afterLogin.couponCode);
+            assertEquals(3, afterLogin.version);
         } finally {
             SecurityContextHolder.clearContext();
         }

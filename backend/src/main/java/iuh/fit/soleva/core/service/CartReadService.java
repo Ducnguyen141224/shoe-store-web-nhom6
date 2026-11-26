@@ -27,7 +27,7 @@ public class CartReadService {
             }
             String availability="AVAILABLE";
             try { pricing.requireAvailable(row,item.quantity()); } catch(OrderConflictException e) { availability=e.getMessage(); }
-            BigDecimal price=row.get("price") instanceof BigDecimal p?p:BigDecimal.ZERO, total=price.multiply(BigDecimal.valueOf(item.quantity())); subtotal=subtotal.add(total);
+            BigDecimal price=pricing.unitPrice(row), total=price.multiply(BigDecimal.valueOf(item.quantity())); subtotal=subtotal.add(total);
             lines.add(new Line(""+item.variantId(),row.get("product_id").toString(),(String)row.get("slug"),(String)row.get("name"),
                 (String)row.get("sku"),(String)row.get("color_name"),(String)row.get("size_label"),(String)row.get("storage_key"),
                 (String)row.get("media_kind"),row.get("sprite_index")==null?null:((Number)row.get("sprite_index")).intValue(),
