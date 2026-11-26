@@ -1,11 +1,12 @@
 import { Check, Heart, Minus, Plus, ShoppingBag } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useCart } from "@/components/store/cart-context";
 import { ProductMedia } from "@/components/store/product-media";
 import { ProductReviews } from "@/components/store/product-reviews";
 import { Button } from "@/components/ui/button";
+import { ActionNotice } from "@/components/ui/action-notice";
 import { formatPrice } from "@/lib/format";
 import { useWishlist } from "@/services/wishlist";
 import { apiAsset } from "@/services/http";
@@ -19,6 +20,12 @@ export function ProductDetail({ product }: { product: Product }) {
   const [imageIndex, setImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [message, setMessage] = useState("");
+  const [messageError, setMessageError] = useState(false);
+  const [notice, setNotice] = useState<{ id: number; message: string; type: "error" | "success" } | null>(null);
+  const noticeId = useRef(0);
+  const dismissNotice = useCallback(() => setNotice(null), []);
+  const colorOptions = useRef<HTMLDivElement>(null);
+  const sizeOptions = useRef<HTMLDivElement>(null);
   const wishes = useWishlist();
   const liked = wishes.data?.some(p => String(p.id) === String(product.id)) ?? false;
   const { addItem, pending, loading } = useCart();
@@ -29,16 +36,40 @@ export function ProductDetail({ product }: { product: Product }) {
   const stock = variant?.available ? variant.availableQuantity : 0;
   const gallery = imagesForColor(colorImages.data?.gallery ?? product.gallery, colorId);
   const image = gallery[imageIndex] ?? gallery[0];
+  const notify = (text: string, type: "error" | "success") => {
+    setMessageError(type === "error"); setMessage(text);
+    setNotice({ id: ++noticeId.current, message: text, type });
+  };
+  const reportError = (text: string) => notify(text, "error");
   const add = async () => {
-    if (!selectedSize) { setMessage("Vui lòng chọn size."); return; }
-    try { await addItem(product, selectedSize, selectedColor, quantity); setMessage("Đã thêm vào giỏ hàng."); }
-    catch (error) { setMessage((error as Error).message); }
+    if (!product.variants?.some(v => v.available && v.availableQuantity > 0)) {
+      reportError("Sản phẩm hiện đã hết hàng."); return;
+    }
+    if (!selectedColor || !product.colors.some(color => color.name === selectedColor)) {
+      reportError("Vui lòng chọn màu sắc trước khi thêm vào giỏ hàng.");
+      colorOptions.current?.focus(); return;
+    }
+    if (!product.variants.some(v => v.color.name === selectedColor && v.available && v.availableQuantity > 0)) {
+      reportError(`Màu ${selectedColor} hiện đã hết hàng. Vui lòng chọn màu khác.`); return;
+    }
+    if (selectedSize === null) {
+      reportError("Vui lòng chọn size trước khi thêm vào giỏ hàng.");
+      sizeOptions.current?.focus(); return;
+    }
+    if (!stock) { reportError("Màu và size đã chọn hiện đã hết hàng. Vui lòng chọn lại."); return; }
+    if (quantity > stock) { reportError(`Chỉ còn ${stock} sản phẩm cho màu và size đã chọn. Vui lòng giảm số lượng.`); return; }
+    try {
+      await addItem(product, selectedSize, selectedColor, quantity);
+      notify("Đã thêm vào giỏ hàng.", "success");
+    }
+    catch (error) { reportError((error as Error).message); }
   };
   const like = async () => {
-    try { await wishes.toggle({ id: product.id, add: !liked }); setMessage(liked ? "Đã bỏ yêu thích." : "Đã lưu yêu thích."); }
-    catch (error) { setMessage((error as Error).message); }
+    try { await wishes.toggle({ id: product.id, add: !liked }); notify(liked ? "Đã bỏ yêu thích." : "Đã lưu yêu thích.", "success"); }
+    catch (error) { reportError((error as Error).message); }
   };
   return <>
+    {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={dismissNotice} />}
     <div className="product-detail-layout">
       <section className="product-gallery" aria-label="Ảnh sản phẩm">
         {colorImages.error && <p role="alert">{colorImages.error.message}</p>}
@@ -55,16 +86,16 @@ export function ProductDetail({ product }: { product: Product }) {
         <p className="body-copy">{product.description}</p>
         <div className="variant-group">
           <div className="variant-head"><strong>Màu sắc</strong><span>{selectedColor || "Chưa có biến thể"}</span></div>
-          <div className="color-options">{product.colors.map(color => <button type="button" key={color.name} aria-label={`Chọn màu ${color.name}`} aria-pressed={selectedColor === color.name}
-            onClick={() => { setSelectedColor(color.name); setSelectedSize(null); setQuantity(1); setImageIndex(0); setMessage(""); }}>
+          <div className="color-options" ref={colorOptions} tabIndex={-1} role="group" aria-label="Chọn màu sắc" aria-describedby={messageError ? "product-purchase-message" : undefined}>{product.colors.map(color => <button type="button" key={color.name} aria-label={`Chọn màu ${color.name}`} aria-pressed={selectedColor === color.name}
+            onClick={() => { setSelectedColor(color.name); setSelectedSize(null); setQuantity(1); setImageIndex(0); setMessage(""); dismissNotice(); }}>
             <span style={{ background: color.value }} />{selectedColor === color.name && <Check size={13} aria-hidden="true" />}</button>)}</div>
         </div>
         <div className="variant-group">
           <div className="variant-head"><strong>Chọn size</strong><Link className="size-guide" to="/chinh-sach/size-guide">Hướng dẫn size</Link></div>
-          <div className="size-options">{product.sizes.map(size => {
+          <div className="size-options" ref={sizeOptions} tabIndex={-1} role="group" aria-label="Chọn size" aria-describedby={messageError ? "product-purchase-message" : undefined}>{product.sizes.map(size => {
             const available = product.variants?.some(v => v.color.name === selectedColor && Number(v.size.label) === size && v.available);
             return <button type="button" key={size} disabled={!available} aria-label={`Size ${size}${available ? "" : " đã hết hàng"}`} aria-pressed={selectedSize === size}
-              onClick={() => { setSelectedSize(size); setQuantity(1); setMessage(""); }}>{size}</button>;
+              onClick={() => { setSelectedSize(size); setQuantity(1); setMessage(""); dismissNotice(); }}>{size}</button>;
           })}</div>
         </div>
         <div className="purchase-row">
@@ -75,10 +106,10 @@ export function ProductDetail({ product }: { product: Product }) {
           </div><span className="stock-note">{selectedSize ? `Còn ${stock} sản phẩm cho lựa chọn này` : "Chọn màu và size để xem tồn kho"}</span>
         </div>
         <div className="purchase-actions">
-          <Button variant="cobalt" size="lg" onClick={() => void add()} disabled={pending || loading || !stock || quantity > stock}><ShoppingBag size={19} /> Thêm vào giỏ hàng</Button>
+          <Button variant="cobalt" size="lg" onClick={() => void add()} disabled={pending || loading} aria-describedby="product-purchase-message"><ShoppingBag size={19} /> {pending ? "Đang thêm…" : "Thêm vào giỏ hàng"}</Button>
           <Button variant="outline" size="lg" onClick={() => void like()} disabled={wishes.pending} aria-pressed={liked}><Heart size={19} fill={liked ? "currentColor" : "none"} /> {liked ? "Đã lưu" : "Yêu thích"}</Button>
         </div>
-        <p className="detail-message" role="status">{message}</p>
+        <p id="product-purchase-message" className="detail-message" style={messageError ? { color: "var(--danger)", fontWeight: 700 } : undefined}>{message}</p>
         <div className="product-accordions">
           <details open><summary>Mô tả</summary><p>{product.description}</p></details>
           <details><summary>Chất liệu</summary><p>{product.material}</p></details>
