@@ -98,10 +98,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,"/api/v1/payments/**").authenticated()
                         .requestMatchers("/api/v1/payments/**", "/api/v1/inventory/**", "/api/v1/reports/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/orders", "/api/v1/admin/orders/**",
-                                "/api/v1/admin/exchanges", "/api/v1/admin/exchanges/**").hasAnyRole("ADMIN", "STAFF")
+                                "/api/v1/admin/exchanges", "/api/v1/admin/exchanges/**",
+                                "/api/v1/admin/after-sales", "/api/v1/admin/after-sales/**").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/me/exchanges", "/api/v1/me/exchanges/**",
-                                "/api/v1/me/order-items/*/exchange-options").hasRole("CUSTOMER")
+                                "/api/v1/me/order-items/*/exchange-options", "/api/v1/me/after-sales", "/api/v1/me/after-sales/**",
+                                "/api/v1/me/orders/*/after-sales-options", "/api/v1/me/orders/*/cancel").hasRole("CUSTOMER")
                         .requestMatchers("/api/v1/assistant/**").hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/interactions").hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/**").authenticated()

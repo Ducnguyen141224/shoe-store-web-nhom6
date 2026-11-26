@@ -103,9 +103,9 @@ export function RequireAuth({ children, admin = false }: { children: ReactNode; 
     ? { from: authExit.returnTo, message: authExit.message }
     : { from: location.pathname + location.search }} replace />;
   if (admin && user.role === "STAFF") {
-    if (location.pathname === "/admin" || location.pathname === "/admin/") return <Navigate to="/admin/don-hang" replace />;
-    if (!["/admin/don-hang", "/admin/doi-hang"].some(path => location.pathname === path || location.pathname.startsWith(path + "/")))
-      return <div className="shell page-block" role="alert">Nhân viên chỉ được xử lý đơn hàng và yêu cầu đổi hàng.</div>;
+    if (location.pathname === "/admin" || location.pathname === "/admin/") return <Navigate to="/admin/hau-mai?tab=orders" replace />;
+    if (!["/admin/don-hang", "/admin/doi-hang", "/admin/hau-mai"].some(path => location.pathname === path || location.pathname.startsWith(path + "/")))
+      return <div className="shell page-block" role="alert">Nhân viên chỉ được xử lý đơn hàng và yêu cầu hủy, đổi, trả hàng.</div>;
   }
   if (admin && user.role !== "ADMIN" && user.role !== "STAFF") {
     return <div className="shell page-block" role="alert">Bạn không có quyền truy cập khu vực quản trị.</div>;

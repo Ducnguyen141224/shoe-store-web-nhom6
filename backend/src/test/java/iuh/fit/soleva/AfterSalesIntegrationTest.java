@@ -1,0 +1,163 @@
+package iuh.fit.soleva;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import iuh.fit.soleva.core.dto.AfterSalesDtos;
+import iuh.fit.soleva.core.dto.ExchangeDtos;
+import iuh.fit.soleva.core.entity.*;
+import iuh.fit.soleva.core.repository.UserRepository;
+import iuh.fit.soleva.core.service.*;
+import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties={"soleva.orders.scheduling=false","spring.flyway.enabled=false","app.ai.rag.enabled=false",
+        "spring.ai.model.chat=none","spring.ai.model.embedding=none","spring.ai.model.image=none","spring.ai.model.moderation=none",
+        "spring.ai.model.audio.speech=none","spring.ai.model.audio.transcription=none"})
+@AutoConfigureMockMvc @Transactional
+@EnabledIfSystemProperty(named="soleva.test.url",matches="jdbc:mariadb:.*soleva_after_sales_test_[a-f0-9]{10}")
+class AfterSalesIntegrationTest {
+    @MockitoBean org.springframework.ai.chat.model.ChatModel chatModel;
+    @MockitoBean(name="aiHttpClientCustomizer") org.springframework.boot.web.client.RestClientCustomizer customizer;
+    @DynamicPropertySource static void database(DynamicPropertyRegistry r){OrderWorkflowIntegrationTest.database(r);}
+    @Autowired AfterSalesService service;
+    @Autowired ExchangeService exchanges;
+    @Autowired OrderWorkflowService orders;
+    @Autowired PaymentService payments;
+    @Autowired UserRepository users;
+    @Autowired iuh.fit.soleva.core.repository.CustomerOrderMetricsRepository metrics;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    final long buyer=92001,staff=92002,admin=92003,other=92004;
+    long item,order,variant,replacement,payment;
+    BigDecimal metricsBefore;
+
+    @BeforeEach void fixture(){
+        CatalogPurchaseFixture.account(jdbc,buyer,"CUSTOMER");CatalogPurchaseFixture.account(jdbc,other,"CUSTOMER");
+        CatalogPurchaseFixture.account(jdbc,staff,"STAFF");CatalogPurchaseFixture.account(jdbc,admin,"ADMIN");
+        variant=jdbc.queryForObject("SELECT MIN(id) FROM product_variants",Long.class);
+        replacement=jdbc.queryForObject("SELECT MIN(id) FROM product_variants WHERE product_id=(SELECT product_id FROM product_variants WHERE id=?) AND id<>?",Long.class,variant,variant);
+        jdbc.update("UPDATE categories SET active=1");jdbc.update("UPDATE colors SET active=1");jdbc.update("UPDATE sizes SET active=1");
+        jdbc.update("UPDATE products SET lifecycle_status='ACTIVE',price=100001 WHERE id=(SELECT product_id FROM product_variants WHERE id=?)",variant);
+        jdbc.update("UPDATE product_variants SET active=1,stock_initialized=1,stock_quantity=10 WHERE id IN (?,?)",variant,replacement);
+        item=CatalogPurchaseFixture.purchaseVariant(jdbc,variant,buyer,"COMPLETED");
+        order=jdbc.queryForObject("SELECT order_id FROM order_items WHERE id=?",Long.class,item);
+        jdbc.update("UPDATE order_items SET quantity=3,line_total=300003 WHERE id=?",item);
+        jdbc.update("UPDATE orders SET subtotal=300003,discount_amount=50000,shipping_fee=30000,total_amount=280003 WHERE id=?",order);
+        jdbc.update("INSERT INTO payments(order_id,method,amount,status,reference) SELECT id,'COD',total_amount,'PAID',order_code FROM orders WHERE id=?",order);
+        payment=jdbc.queryForObject("SELECT id FROM payments WHERE order_id=?",Long.class,order);
+        metricsBefore=metrics.paidCompletedTotal(buyer);
+    }
+    AccountPrincipal principal(long id){return AccountPrincipal.from(users.findById(id).orElseThrow());}
+    AfterSalesDtos.Create returned(int qty){return new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,qty,"Hàng chưa sử dụng, muốn trả sản phẩm.");}
+    AfterSalesDtos.Create cancellation(){return new AfterSalesDtos.Create(UUID.randomUUID(),"CANCEL",order,null,null,"Không còn nhu cầu.");}
+    AfterSalesDtos.Decision decision(String status,long version,boolean received,boolean restock){return new AfterSalesDtos.Decision(status,"Đã kiểm tra với khách.",received,restock,version);}
+    long id(AfterSalesDtos.View r){return Long.parseLong(r.id());}
+    int stock(){return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant);}
+    AfterSalesDtos.View complete(AfterSalesDtos.View request,boolean restock){var approved=service.process(id(request),staff,decision("APPROVED",request.version(),false,false));return service.process(id(request),staff,decision("COMPLETED",approved.version(),true,restock));}
+
+    @Test void cancellationWaitsForApprovalAndRefundAndStockHappenExactlyOnce(){
+        jdbc.update("UPDATE orders SET status='CONFIRMED' WHERE id=?",order);
+        var request=cancellation();var created=service.create(buyer,request);
+        assertThat(service.create(buyer,request).id()).isEqualTo(created.id());
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("CONFIRMED");
+        assertThatThrownBy(()->orders.transition(order,OrderStatus.SHIPPING,"Giao",0,staff)).hasMessageContaining("yêu cầu hủy");
+        assertThatThrownBy(()->service.create(buyer,cancellation())).hasMessageContaining("Đã có yêu cầu");
+        var done=service.process(id(created),staff,decision("APPROVED",created.version(),false,false));
+        assertThat(done.status()).isEqualTo("COMPLETED");assertThat(done.refundAmount()).isEqualByComparingTo("280003");
+        assertThat(stock()).isEqualTo(13);
+        service.process(id(created),staff,decision("APPROVED",created.version(),false,false));
+        assertThat(stock()).isEqualTo(13);assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refunds WHERE payment_id=?",Integer.class,payment)).isEqualTo(1);
+    }
+    @Test void rejectionAndWithdrawalKeepOrdersAndReleaseRequestCapacity(){
+        jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
+        var created=service.create(buyer,cancellation());
+        var rejected=service.process(id(created),staff,decision("REJECTED",0,false,false));
+        assertThat(rejected.status()).isEqualTo("REJECTED");assertThat(stock()).isEqualTo(10);
+        var second=service.create(buyer,cancellation());
+        service.withdraw(id(second),buyer,0);
+        assertThat(service.options(order,buyer).cancellationEligible()).isTrue();
+    }
+    @Test void selectedQuantityUsesNetPriceKeepsShippingAndSharesQuotaWithExchanges(){
+        var created=service.create(buyer,returned(1));assertThat(created.refundAmount()).isEqualByComparingTo("83334");
+        assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,3,"Đổi size"))).hasMessageContaining("vượt số lượng");
+        exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,2,"Đổi size"));
+        assertThatThrownBy(()->service.create(buyer,returned(1))).hasMessageContaining("Số lượng vượt");
+        var approved=service.process(id(created),staff,decision("APPROVED",0,false,false));
+        assertThatThrownBy(()->service.process(id(created),staff,decision("COMPLETED",approved.version(),false,true))).hasMessageContaining("đã nhận");
+        var done=service.process(id(created),staff,decision("COMPLETED",approved.version(),true,true));
+        assertThat(stock()).isEqualTo(11);assertThat(done.refundStatus()).isEqualTo("PENDING");
+        service.process(id(created),staff,decision("COMPLETED",approved.version(),true,true));assertThat(stock()).isEqualTo(11);
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("COMPLETED");
+        payments.confirmRefund(Long.parseLong(done.refundId()),admin,"RETURN-TEST-"+order);
+        assertThat(payments.getPaymentByOrderId(order).getStatus()).isEqualTo(PaymentStatus.PARTIALLY_REFUNDED);
+    }
+    @Test void sequentialPartialReturnsAllocateEveryPaidMerchandiseDongWithoutRefundingDelivery(){
+        BigDecimal total=BigDecimal.ZERO;
+        for(int i=0;i<3;i++){
+            var done=complete(service.create(buyer,returned(1)),false);total=total.add(done.refundAmount());
+            payments.confirmRefund(Long.parseLong(done.refundId()),admin,"PARTIAL-"+order+"-"+i);
+        }
+        assertThat(total).isEqualByComparingTo("250003");assertThat(stock()).isEqualTo(10);
+        assertThat(metrics.paidCompletedTotal(buyer)).isEqualByComparingTo(metricsBefore.subtract(total));
+        assertThat(service.options(order,buyer).returnEligible()).isFalse();
+        assertThat(service.refunds("COMPLETED",0,50).items()).filteredOn(r->r.orderId().equals(Long.toString(order))).hasSize(3);
+    }
+    @Test void cannotForgeOwnershipQuantityRefundOrUseShippedOrdersForCancellation() throws Exception {
+        mvc.perform(get("/api/v1/me/orders/"+order+"/after-sales-options").with(user(principal(other)))).andExpect(status().isNotFound());
+        var request=returned(1);
+        assertThatThrownBy(()->service.create(other,request)).hasMessageContaining("Không tìm thấy");
+        assertThatThrownBy(()->service.create(buyer,returned(4))).hasMessageContaining("Số lượng vượt");
+        mvc.perform(post("/api/v1/me/after-sales").with(user(principal(buyer))).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(request).replace("\"reason\":","\"refundAmount\":99999999,\"reason\":"))).andExpect(status().isBadRequest());
+        jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?",order);
+        assertThatThrownBy(()->service.create(buyer,cancellation())).hasMessageContaining("trước khi giao");
+        assertThatThrownBy(()->service.create(buyer,returned(1))).hasMessageContaining("hoàn thành");
+    }
+    @Test void customerCancelEndpointCreatesRequestAndStaffCannotConfirmRefunds() throws Exception {
+        jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
+        mvc.perform(post("/api/v1/me/orders/"+order+"/cancel").with(user(principal(buyer))).with(csrf()).contentType("application/json")
+                .content("{\"version\":0,\"reason\":\"Khách muốn hủy\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REQUESTED"));
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("PENDING_CONFIRMATION");
+        mvc.perform(get("/api/v1/admin/after-sales").with(user(principal(staff)))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/after-sales/refunds").with(user(principal(staff)))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/after-sales").with(user(principal(buyer)))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/payments/refund/1/confirm?reference=test").with(user(principal(staff))).with(csrf())).andExpect(status().isForbidden());
+    }
+    @Test void rejectedAndWithdrawnReturnsReleaseQuantityAndStaleDecisionCannotOverwrite(){
+        var first=service.create(buyer,returned(3));service.withdraw(id(first),buyer,0);
+        var second=service.create(buyer,returned(3));var rejected=service.process(id(second),staff,decision("REJECTED",0,false,false));
+        assertThatThrownBy(()->service.process(id(second),staff,decision("APPROVED",0,false,false))).hasMessageContaining("đã thay đổi");
+        assertThat(service.options(order,buyer).lines().getFirst().remainingQuantity()).isEqualTo(3);
+        assertThat(rejected.history()).hasSize(2);
+    }
+    @RepeatedTest(3) @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void parallelReturnAndExchangeCannotClaimSamePurchasedUnits() throws Exception {
+        var pool=Executors.newFixedThreadPool(2);var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
+        try{
+            var a=pool.submit(()->{ready.countDown();start.await();try{service.create(buyer,returned(3));return true;}catch(CatalogException|OrderConflictException ex){return false;}});
+            var b=pool.submit(()->{ready.countDown();start.await();try{exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,3,"Đổi size"));return true;}catch(CatalogException|OrderConflictException ex){return false;}});
+            assertThat(ready.await(5,TimeUnit.SECONDS)).isTrue();start.countDown();
+            assertThat((a.get(20,TimeUnit.SECONDS)?1:0)+(b.get(20,TimeUnit.SECONDS)?1:0)).isEqualTo(1);
+            assertThat(service.options(order,buyer).lines().getFirst().remainingQuantity()).isZero();
+        }finally{pool.shutdownNow();}
+    }
+}

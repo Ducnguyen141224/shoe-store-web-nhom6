@@ -7,12 +7,12 @@ import { useAuth } from "@/components/store/auth-provider";
 import { reportApi } from "@/services/report-api";
 import { api, ApiError, statusNames, money, dateTime, type OrderPage } from "@/services/order-api";
 
-export function OrderWorkspace({ admin = false }: { admin?: boolean }) {
+export function OrderWorkspace({ admin = false, initialStatus = "" }: { admin?: boolean; initialStatus?: string }) {
   const { user } = useAuth();
   const [params] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
-  const [status, setStatus] = useState("");
-  const [date, setDate] = useState("");
+  const [status, setStatus] = useState(params.get("status") ?? (params.get("q") ? "" : initialStatus));
+  const [date, setDate] = useState(params.get("date") ?? "");
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const query = useQuery({

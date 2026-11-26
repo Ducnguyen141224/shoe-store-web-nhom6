@@ -6,6 +6,7 @@ import { ProductMedia } from "@/components/store/product-media";
 import { OrderPayment } from "@/components/store/order-payment";
 import { useAuth } from "@/components/store/auth-provider";
 import { OrderExchanges } from "@/components/store/order-exchanges";
+import { OrderAfterSales } from "@/components/store/order-after-sales";
 import { apiResourceUrl } from "@/services/http";
 import { money, dateTime, send, statusNames, paymentNames, type OrderView, type OrderItem, type ReorderPreview } from "@/services/order-api";
 
@@ -76,7 +77,8 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
       <li key={i}>{dateTime(event.occurred_at)} · {statusNames[event.to_status]} · {event.reason}</li>)}</ol></details>}
     <OrderPayment orderId={order.id} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} />
     {!admin && user?.role === "CUSTOMER" && <OrderExchanges order={order} />}
-    {allowedActions.includes("CANCEL") && <form onSubmit={e => {
+    {!admin && user?.role === "CUSTOMER" && <OrderAfterSales order={order} />}
+    {admin && allowedActions.includes("CANCEL") && <form onSubmit={e => {
       e.preventDefault(); action.mutate({ path: path + "/cancel", body: { reason, version: order.version } });
     }} className="order-action-form">
       <label className="field flex-1">Lý do hủy<input required maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>

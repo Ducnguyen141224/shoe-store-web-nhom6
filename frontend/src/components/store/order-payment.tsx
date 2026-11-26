@@ -5,9 +5,9 @@ import { apiRequest } from "@/services/http";
 import { json } from "@/services/catalog";
 import { dateTime, money, paymentNames } from "@/services/order-api";
 type Payment = { id: number; amount: string; method: "COD" | "BANK_QR"; status: string; version: number; reference: string; dueAt: string | null };
-type Refund = { id: number; amount: string; status: string; reason: string; reference: string | null };
+type Refund = { id: number | string; amount: string; status: string; reason: string; reference: string | null };
 type Qr = { qrImageUrl: string; bankName: string; accountNumber: string; accountHolder: string; transferContent: string; note: string };
-function RefundReceipt({ refund, refresh }: { refund: Refund; refresh: () => void }) {
+export function RefundReceipt({ refund, refresh }: { refund: Refund; refresh: () => void }) {
   const [reference, setReference] = useState("");
   const mutation = useMutation({ mutationFn: () => json("/payments/refund/" + refund.id + "/confirm?reference=" + encodeURIComponent(reference.trim()), {}), onSuccess: refresh, onError: refresh });
   return <form className="order-action-form" onSubmit={e => { e.preventDefault(); mutation.mutate(); }}>

@@ -25,9 +25,8 @@ const ProductsPage = lazy(() => import("@/pages/ProductsPage"));
 const CategoriesAdminPage = lazy(() => import("@/pages/admin/CategoriesAdminPage"));
 const CustomersAdminPage = lazy(() => import("@/pages/admin/CustomersAdminPage"));
 const StaffAdminPage = lazy(() => import("@/pages/admin/StaffAdminPage"));
-const ExchangesAdminPage = lazy(() => import("@/pages/admin/ExchangesAdminPage"));
+const AfterSalesAdminPage = lazy(() => import("@/pages/admin/AfterSalesAdminPage"));
 const DashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
-const OrdersAdminPage = lazy(() => import("@/pages/admin/OrdersAdminPage"));
 const ProductsAdminPage = lazy(() => import("@/pages/admin/ProductsAdminPage"));
 const WishlistPage = lazy(() => import("@/pages/WishlistPage"));
 const ContactPage = lazy(() => import("@/pages/ContactPage"));
@@ -94,6 +93,14 @@ function AdminLayout() {
   );
 }
 
+function LegacyAdminOrdersRedirect() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set("tab", "orders");
+  if (!params.has("status")) params.set("status", "");
+  return <Navigate to={`/admin/hau-mai?${params.toString()}`} replace />;
+}
+
 export function App() {
   return (
     <Suspense fallback={<div className="shell page-block">Đang tải...</div>}>
@@ -127,8 +134,9 @@ export function App() {
           <Route path="danh-muc" element={<CategoriesAdminPage />} />
           <Route path="khach-hang" element={<CustomersAdminPage />} />
           <Route path="nhan-vien" element={<StaffAdminPage />} />
-          <Route path="doi-hang" element={<ExchangesAdminPage />} />
-          <Route path="don-hang" element={<OrdersAdminPage />} />
+          <Route path="hau-mai" element={<AfterSalesAdminPage />} />
+          <Route path="doi-hang" element={<Navigate to="/admin/hau-mai?tab=exchange" replace />} />
+          <Route path="don-hang" element={<LegacyAdminOrdersRedirect />} />
           <Route path="khuyen-mai" element={<CouponsAdminPage />} />
           <Route path="lien-he" element={<ContactsAdminPage />} />
           <Route path="noi-dung" element={<ContentAdminPage />} />
