@@ -68,6 +68,29 @@ public class PromotionService {
         return best;
     }
 
+    public Map<Long, BigDecimal> prices(Collection<iuh.fit.soleva.core.entity.Product> items) {
+        if (items.isEmpty()) return Map.of();
+        List<Promotion> running = promotions.findRunning(clock.instant());
+        var result = new HashMap<Long, BigDecimal>(items.size() * 2);
+        for (var item : items) {
+            BigDecimal basePrice = item.getPrice();
+            if (basePrice == null || basePrice.signum() <= 0 || running.isEmpty()) {
+                result.put(item.getId(), basePrice);
+                continue;
+            }
+            BigDecimal best = basePrice;
+            for (Promotion promotion : running) {
+                if (promotion.productIds == null || !promotion.productIds.contains(item.getId())) continue;
+                BigDecimal discount = "PERCENT".equals(promotion.discountType)
+                        ? basePrice.multiply(promotion.discountValue).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP)
+                        : promotion.discountValue;
+                best = best.min(basePrice.subtract(discount).max(BigDecimal.ONE));
+            }
+            result.put(item.getId(), best);
+        }
+        return result;
+    }
+
     private Promotion find(long id) {
         return promotions.findForUpdate(id).orElseThrow(() -> new CatalogException(404, "PROMOTION_NOT_FOUND", "Không tìm thấy đợt khuyến mãi."));
     }

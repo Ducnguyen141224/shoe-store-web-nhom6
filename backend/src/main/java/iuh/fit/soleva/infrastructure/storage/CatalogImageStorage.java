@@ -20,6 +20,8 @@ public class CatalogImageStorage {
     private static final String CATALOG_PATH = "theo-danh-muc/[a-z0-9]+(?:-[a-z0-9]+)*/(?:[A-Z0-9]+|[a-z0-9]+(?:-[a-z0-9]+)*)_[a-z0-9]+(?:-[a-z0-9]+)*\\.(png|jpg|webp)";
     private static final String IMAGE_INDEX = ".catalog-200-images.properties";
     private final Path root;
+    private volatile long indexMtime = -1L;
+    private volatile Properties cachedIndex = new Properties();
 
     public CatalogImageStorage(@Value("${app.catalog.storage-root:./uploads/catalog}") String location) {
         try {
@@ -143,12 +145,9 @@ public class CatalogImageStorage {
 
     private Path resolve(String key) {
         if (key == null || !key.matches(KEY)) throw missing();
-        Path index = safePath(IMAGE_INDEX);
-        if (Files.exists(index, LinkOption.NOFOLLOW_LINKS)) {
-            Properties aliases = new Properties();
-            try (Reader reader = Files.newBufferedReader(index, StandardCharsets.UTF_8)) {
-                aliases.load(reader);
-            } catch (IOException | IllegalArgumentException ex) { throw missing(); }
+        Path index = root.resolve(IMAGE_INDEX).normalize();
+        if (Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS)) {
+            Properties aliases = loadIndex(index);
             String relative = aliases.getProperty(key);
             if (relative != null) {
                 if (!relative.matches(CATALOG_PATH)
@@ -160,6 +159,25 @@ public class CatalogImageStorage {
         if (Files.exists(uploaded, LinkOption.NOFOLLOW_LINKS)) return uploaded;
         // Compatibility for older uploads until they are migrated.
         return safePath(key);
+    }
+
+    private Properties loadIndex(Path index) {
+        try {
+            long mtime = Files.getLastModifiedTime(index, LinkOption.NOFOLLOW_LINKS).toMillis();
+            if (mtime == indexMtime) return cachedIndex;
+            synchronized (this) {
+                if (mtime == indexMtime) return cachedIndex;
+                Properties loaded = new Properties();
+                try (Reader reader = Files.newBufferedReader(index, StandardCharsets.UTF_8)) {
+                    loaded.load(reader);
+                }
+                cachedIndex = loaded;
+                indexMtime = mtime;
+                return loaded;
+            }
+        } catch (IOException | IllegalArgumentException ex) {
+            throw missing();
+        }
     }
 
     private Path uploadPath(String key) {
