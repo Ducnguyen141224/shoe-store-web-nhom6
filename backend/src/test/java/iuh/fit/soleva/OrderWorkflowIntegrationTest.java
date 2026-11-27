@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Runs only against an explicitly supplied, disposable MariaDB database. */
 @SpringBootTest(properties={"soleva.orders.scheduling=false","spring.flyway.enabled=false",
+        "app.ai.history.enabled=false",
         "spring.ai.model.chat=none","spring.ai.model.embedding=none",
         "spring.ai.model.audio.speech=none","spring.ai.model.audio.transcription=none",
         "spring.ai.model.image=none","spring.ai.model.moderation=none",

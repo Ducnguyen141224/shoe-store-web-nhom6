@@ -13,6 +13,8 @@
 - [Dựng dự án trên máy thành viên](TEAM_SETUP.md).
 - [Kế hoạch backend](BACKEND_PLAN.md).
 - [RAG và user tracking](AI_RAG_TRACKING.md).
+- [Lịch sử chatbot MongoDB theo cuộc trò chuyện](AI_CHAT_HISTORY.md).
+- [Kết quả kiểm tra lịch sử chatbot](AI_CHAT_HISTORY_TEST_REPORT.md).
 - [API tài khoản](backend/ACCOUNT_API.md).
 - [Cấu hình email, OTP và Google](backend/SOCIAL_AND_OTP_SETUP.md).
 - [Cấu hình thanh toán](backend/PAYMENT_SETUP.md).
@@ -28,8 +30,9 @@
 
 Toàn bộ SQL thủ công cho MariaDB được gom gọn thành đúng 2 file trong `backend/database/`:
 
-- [Tạo database và 34 bảng nghiệp vụ (DDL)](../backend/database/01_soleva_schema.sql): chạy trước trên database trống, đã gồm V9 và hai bảng khuyến mãi.
+- [Tạo database và 38 bảng (DDL)](../backend/database/01_soleva_schema.sql): chạy trước trên database trống, đã hợp nhất đến V11.
 - [Toàn bộ dữ liệu cửa hàng & 200 mẫu Biti's (DML)](../backend/database/02_soleva_data.sql): chạy sau `01_soleva_schema.sql` (an toàn khi chạy lặp lại; gồm 32 mẫu nền + 200 mẫu Biti's + tồn kho demo).
 - [Hướng dẫn tải 393 ảnh thật cho bộ 200 mẫu Biti's](../output/catalog-200/README.txt).
+- [Chuẩn bị index lịch sử MongoDB](../backend/database/03_soleva_chat_mongodb.js): bổ sung cho kho lịch sử chat, không thay thế hai file SQL MariaDB.
 
 `README.md` ở gốc repository và `backend/README.md` là điểm bắt đầu chạy ứng dụng. Bản báo cáo V1 được giữ local và không đưa lên Git.

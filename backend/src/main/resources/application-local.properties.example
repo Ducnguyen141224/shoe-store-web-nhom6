@@ -18,3 +18,8 @@ app.ai.embedding.model=gemini-embedding-001
 
 app.ai.vector.table=soleva_vectors_gemini_001_v1
 app.ai.vector.dimensions=3072
+
+# Permanent chat history; business data, tracking and vectors stay in MariaDB.
+spring.data.mongodb.uri=mongodb://127.0.0.1:27017/soleva_chat?serverSelectionTimeoutMS=3000&connectTimeoutMS=3000&socketTimeoutMS=10000
+app.ai.history.enabled=true
+app.ai.history.poll-ms=3000

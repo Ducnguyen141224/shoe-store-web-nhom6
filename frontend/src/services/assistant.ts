@@ -92,11 +92,16 @@ export type AssistantStoredMessage = AssistantMessage & {
     outfitImageId?: string | null;
 };
 export type AssistantConversation = {
+    id: string;
     revision: number;
     messages: AssistantStoredMessage[];
     latestProducts: AssistantProduct[];
     orderSelection: AssistantOrderSelection | null;
+    before: string | null;
+    hasMore: boolean;
+    historyReady: boolean;
 };
+export type AssistantConversationSummary = { id: string; title: string; createdAt: string; updatedAt: string; messageCount: number };
 export type AssistantOrderDelivery = {
     selectionId: string; recipientName: string; recipientEmail: string; recipientPhone: string;
     shippingAddress: string; customerNote: string; couponCode: string;
@@ -110,9 +115,17 @@ export type AssistantOrderDraft = {
 };
 
 export const loadAssistantConversation = (signal?: AbortSignal) =>
-    apiRequest<AssistantConversation>("/assistant/conversation", { signal });
+    apiRequest<AssistantConversation>("/assistant/history/current", { signal });
 export const resetAssistantConversation = () =>
-    apiRequest<AssistantConversation>("/assistant/conversation", { method: "DELETE" });
+    apiRequest<AssistantConversation>("/assistant/history/conversations", { method: "POST" });
+export const listAssistantConversations = (signal?: AbortSignal) =>
+    apiRequest<AssistantConversationSummary[]>("/assistant/history/conversations", { signal });
+export const activateAssistantConversation = (id: string) =>
+    apiRequest<AssistantConversation>(`/assistant/history/conversations/${encodeURIComponent(id)}/activate`, { method: "POST" });
+export const deleteAssistantConversation = (id: string) =>
+    apiRequest<AssistantConversation>(`/assistant/history/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const loadOlderAssistantMessages = (id: string, before: string) =>
+    apiRequest<{ messages: AssistantStoredMessage[]; before: string | null; hasMore: boolean }>(`/assistant/history/conversations/${encodeURIComponent(id)}/messages?before=${encodeURIComponent(before)}`);
 
 export const uploadAssistantOutfitImage = (file: File, signal?: AbortSignal) => {
     const body = new FormData(); body.append("file", file);

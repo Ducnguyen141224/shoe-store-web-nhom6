@@ -19,7 +19,7 @@ Nếu `mvn` không được nhận diện, cài Maven và thêm thư mục `bin`
 
 ## 2. Database MariaDB
 
-**Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 32 bảng nghiệp vụ (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 18 tài khoản mẫu (mật khẩu `Soleva@123`), 60 đơn hàng, 32 sản phẩm nền và toàn bộ 200 mẫu Biti's (393 ảnh màu, 2.261 biến thể, tồn kho demo). Không import lại file schema vào database đã có dữ liệu.
+**Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 38 bảng (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 18 tài khoản mẫu (mật khẩu `Soleva@123`), 60 đơn hàng, 32 sản phẩm nền và toàn bộ 200 mẫu Biti's (393 ảnh màu, 2.261 biến thể, tồn kho demo). Không import lại file schema vào database đã có dữ liệu.
 
 Tải và sắp xếp 393 file ảnh thật của bộ 200 mẫu Biti's về `backend/uploads/catalog/theo-danh-muc/` (từ thư mục gốc repository):
 
@@ -166,3 +166,7 @@ Nếu Admin thứ nhất đã tạo nhưng Admin thứ hai thất bại, chạy 
 Giữ lại mã nguồn Java/React, `pom.xml`, `package-lock.json`, SQL bootstrap và tài liệu setup. `.gitignore` đã loại `frontend/.env.local`, các file `.env` thật, `node_modules/`, `frontend/dist/`, `backend/target/`, log và file khóa cục bộ. File khóa `mail-token-key.dpapi` nếu có nằm ngoài repository trong `%APPDATA%\SOLEVA`; không sao chép nó sang máy khác. Database local có tài khoản và token thử nghiệm cũng không được export/commit.
 
 Trước khi commit, chạy `git status --short` và kiểm tra không có file chứa mật khẩu/secret thật. Chia sẻ secret cần thiết cho nhóm bằng trình quản lý mật khẩu hoặc kênh riêng; mỗi người cũng có thể tạo cấu hình SMTP và Google của mình.
+
+## Lịch sử chatbot MongoDB
+
+Lịch sử đầy đủ được lưu riêng trong MongoDB; MariaDB tiếp tục giữ dữ liệu bán hàng, tracking, vector và bộ nhớ làm việc 20 tin. Xem hướng dẫn tại [AI_CHAT_HISTORY.md](AI_CHAT_HISTORY.md). Máy đã có dữ liệu chỉ chạy migration V11 một lần nếu Flyway tắt; không import lại schema. Máy mới dùng SQL schema đã hợp nhất và cấu hình MONGODB_URI.

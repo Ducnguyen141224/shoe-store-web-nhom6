@@ -47,6 +47,10 @@
         </dependencies>
     </dependencyManagement>
     <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-mongodb</artifactId>
+        </dependency>
         <!-- Kết nối 9Router qua API tương thích OpenAI -->
         <dependency>
             <groupId>org.springframework.ai</groupId>

@@ -83,11 +83,10 @@ public class AssistantService {
 
     @Transactional
     public ConversationView reset(long userId) {
-        AssistantMemoryRepository.Snapshot snapshot = memory.load(userId, true);
-        AssistantConversation emptyConversation = AssistantConversation.empty();
-        long newRevision = memory.save(userId, snapshot.revision(), emptyConversation);
+        AssistantMemoryRepository.Snapshot snapshot = memory.start(userId);
+        AssistantConversation emptyConversation = snapshot.state();
         return new ConversationView(
-                newRevision, emptyConversation.messages(), emptyConversation.latestProducts(), null);
+                snapshot.revision(), emptyConversation.messages(), emptyConversation.latestProducts(), null);
     }
 
     public AssistantChatResponse chat(AssistantChatRequest request, long userId) {
@@ -326,7 +325,7 @@ public class AssistantService {
             throw new IllegalStateException("Không chuẩn bị được dữ liệu tư vấn.", exception);
         }
 
-        for (AssistantConversation.Entry entry : conversation.messages()) {
+        for (AssistantConversation.Entry entry : AssistantContextWindow.recent(conversation.messages())) {
             String content = entry.content();
             if (content.length() > 4000) {
                 content = content.substring(0, 4000);
