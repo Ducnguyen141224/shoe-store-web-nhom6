@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { exchangesApi, exchangeStatuses } from "@/services/exchanges";
-import { dateTime, type OrderDetail, type OrderItem } from "@/services/order-api";
+import { type OrderDetail, type OrderItem } from "@/services/order-api";
+import { OrderStatusBadge, ProcessingTimeline } from "@/components/store/order-presentation";
 
 function ExchangeForm({ item, done }: { item: OrderItem; done: () => void }) {
   const query = useQuery({ queryKey: ["exchange-options", item.id], queryFn: () => exchangesApi.options(item.id), staleTime: 0 });
@@ -33,7 +34,8 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
   const query = useQuery({ queryKey: ["exchanges", "mine", order.id, page], queryFn: () => exchangesApi.list(false, order.id, "", page) });
   const refresh = async () => { await client.invalidateQueries({ queryKey: ["exchanges"] }); await client.invalidateQueries({ queryKey: ["exchange-options"] }); };
   const cancel = useMutation({ mutationFn: exchangesApi.cancel, onSuccess: refresh, onError: refresh });
-  return <section className="grid gap-3 border-t border-[var(--rule)] pt-4" aria-label="Đổi hàng">
+  if (order.status !== "COMPLETED" && query.data?.items.length === 0) return null;
+  return <section className="order-detail-section grid gap-3" aria-label="Đổi hàng">
     <h3 className="font-bold text-xl">Yêu cầu đổi hàng</h3>
     {order.status === "COMPLETED" && <><p>Đổi size hoặc màu của cùng sản phẩm đã mua. Chọn dòng hàng cần đổi:</p><div className="flex flex-wrap gap-2">{order.items.map(line => <Button key={line.id} variant="outline" onClick={() => setItem(line)}>{line.productName} · Size {line.sizeLabel}</Button>)}</div></>}
     {item && <ExchangeForm key={item.id} item={item} done={() => { setItem(null); void refresh(); }} />}
@@ -42,9 +44,9 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
     {query.isError && <Button variant="outline" onClick={() => void query.refetch()}>Tải lại yêu cầu</Button>}
     {query.data?.items.length === 0 && <p>Chưa có yêu cầu đổi hàng.</p>}
     {query.data?.items.map(exchange => <article key={exchange.id} className="border border-[var(--rule)] rounded-xl p-4 grid gap-2">
-      <strong>#{exchange.id} · {exchangeStatuses[exchange.status]}</strong><p>{exchange.productName} × {exchange.quantity}: {exchange.originalColor} / {exchange.originalSize} → {exchange.replacementColor} / {exchange.replacementSize}</p>
+      <div className="ops-card-heading"><strong>Yêu cầu đổi hàng #{exchange.id}</strong><OrderStatusBadge status={exchange.status} label={exchangeStatuses[exchange.status]} /></div><p>{exchange.productName} × {exchange.quantity}: {exchange.originalColor} / {exchange.originalSize} → {exchange.replacementColor} / {exchange.replacementSize}</p>
       <p>Lý do: {exchange.reason}</p>{exchange.staffNote && <p>Cửa hàng: {exchange.staffNote}</p>}
-      <details><summary>Lịch sử xử lý</summary>{exchange.history.map((event, i) => <p key={i}>{dateTime(event.occurredAt)} · {exchangeStatuses[event.status]} · {event.note}</p>)}</details>
+      <details className="order-disclosure"><summary>Lịch sử xử lý · {exchange.history.length} cập nhật</summary><ProcessingTimeline events={exchange.history.map(event => ({ status: event.status, label: exchangeStatuses[event.status], time: event.occurredAt, note: event.note }))} /></details>
       {exchange.status === "REQUESTED" && <Button variant="outline" disabled={cancel.isPending} onClick={() => { if (window.confirm("Hủy yêu cầu đổi hàng này?")) cancel.mutate(exchange); }}>Hủy yêu cầu</Button>}
     </article>)}
     {!!query.data && query.data.totalPages > 1 && <nav className="store-pagination" aria-label="Phân trang yêu cầu đổi hàng"><Button disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>Trang {page + 1}</span><Button disabled={page + 1 >= query.data.totalPages} onClick={() => setPage(page + 1)}>Sau</Button></nav>}

@@ -12,7 +12,7 @@ export type AfterSalesRequest = {
   history: { status: RequestStatus; note: string; actorName: string; occurredAt: string }[];
 };
 export type AfterSalesOptions = {
-  cancellationEligible: boolean; cancellationMessage: string; returnEligible: boolean; returnMessage: string;
+  cancellationEligible: boolean; cancellationRequiresApproval: boolean; cancellationMessage: string; returnEligible: boolean; returnMessage: string;
   lines: { id: string; productName: string; color: string; size: string; remainingQuantity: number }[];
 };
 export type RefundRow = {

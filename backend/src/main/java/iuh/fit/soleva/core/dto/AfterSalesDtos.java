@@ -15,7 +15,7 @@ public final class AfterSalesDtos {
                            @NotNull @PositiveOrZero Long version) {}
     public record Withdraw(@NotNull @PositiveOrZero Long version) {}
     public record Line(String id,String productName,String color,String size,int remainingQuantity) {}
-    public record Options(boolean cancellationEligible,String cancellationMessage,boolean returnEligible,
+    public record Options(boolean cancellationEligible,boolean cancellationRequiresApproval,String cancellationMessage,boolean returnEligible,
                           String returnMessage,List<Line> lines) {}
     public record Event(String status,String note,String actorName,LocalDateTime occurredAt) {}
     public record View(String id,String type,String orderId,String orderCode,String customerName,String customerEmail,

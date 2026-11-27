@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
+import { ArrowDownToLine, ChevronDown, ChevronUp, PackageOpen, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OrderDetail } from "@/components/store/order-detail";
+import { OrderStatusBadge, orderNextStep, QueuePagination, QueueStatusFilter } from "@/components/store/order-presentation";
 import { useAuth } from "@/components/store/auth-provider";
 import { reportApi } from "@/services/report-api";
 import { api, ApiError, statusNames, money, dateTime, type OrderPage } from "@/services/order-api";
@@ -17,47 +19,46 @@ export function OrderWorkspace({ admin = false, initialStatus = "" }: { admin?: 
   const [expanded, setExpanded] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ["orders", admin, q, status, date, page],
-    queryFn: () => api<OrderPage>((admin ? "/admin/orders" : "/me/orders") + "?" +
-      new URLSearchParams({ q, status, date, page: String(page), size: "10" })),
-    retry: false
+    queryFn: () => api<OrderPage>((admin ? "/admin/orders" : "/me/orders") + "?" + new URLSearchParams({ q, status, date, page: String(page), size: "10" })),
+    retry: false, placeholderData: keepPreviousData, refetchInterval: 30000,
   });
-  return <section className={admin ? "admin-management-page admin-orders-page" : "account-content"}>
-    {!admin && <header><h1>Đơn hàng của tôi</h1><p>Theo dõi trạng thái và thông tin các đơn đã đặt.</p></header>}
-    {admin && user?.role === "ADMIN" && <a className="inline-flex underline my-3" href={reportApi.getOrdersCsvUrl(status || undefined,q,date)}>Xuất CSV theo bộ lọc</a>}
-    <form className="order-filter-toolbar" onSubmit={e => e.preventDefault()}>
-      <label className="field">Tìm mã đơn{admin ? " hoặc người nhận" : ""}<input type="search" value={q}
-        onChange={e => { setQ(e.target.value); setPage(0); }} /></label>
-      <label className="field">Trạng thái<select value={status} onChange={e => { setStatus(e.target.value); setPage(0); }}>
-        <option value="">Tất cả</option>{Object.entries(statusNames).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-      </select></label>
-      <label className="field">Ngày đặt<input type="date" value={date} onChange={e => { setDate(e.target.value); setPage(0); }} /></label>
-    </form>
-    {query.isPending && <p role="status">Đang tải đơn hàng…</p>}
-    {query.error && <div role="alert"><p>{query.error.message}</p>
-      {query.error instanceof ApiError && query.error.status === 401 && <Link to="/dang-nhap">Đăng nhập</Link>}
-      <Button variant="outline" onClick={() => void query.refetch()}>Thử lại</Button></div>}
-    {query.data && !query.error && <>
-      <p role="status">{query.data.totalElements} đơn hàng</p>
-      {!query.data.content.length && <p className="admin-empty">Không có đơn phù hợp.</p>}
-      <div className="grid gap-5">{query.data.content.map(view => <article key={view.order.id}
-        className="order-card">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-bold break-all">{view.order.orderCode}</h2><p>{dateTime(view.order.orderedAt)} · {statusNames[view.order.status]}</p>
-            {admin && <p>{view.order.recipientName} · {view.order.recipientEmail}</p>}
-            <p>{money(view.order.totalAmount)} · {view.order.items.reduce((sum, item) => sum + item.quantity, 0)} sản phẩm</p></div>
-          <Button variant="outline" aria-expanded={expanded === view.order.id}
-            onClick={() => setExpanded(expanded === view.order.id ? null : view.order.id)}>{expanded === view.order.id ? "Thu gọn" : "Chi tiết"}</Button>
-        </div>
-        {expanded === view.order.id && <>
-          {admin && user?.role === "ADMIN" && <a className="inline-flex underline my-3" href={reportApi.getOrderPdfUrl(Number(view.order.id))}>Tải phiếu đơn hàng PDF</a>}
-          <OrderDetail view={view} admin={admin} />
-        </>}
-      </article>)}</div>
-      <nav className="store-pagination" aria-label="Phân trang đơn hàng">
-        <Button disabled={page === 0 || query.isFetching} onClick={() => setPage(page - 1)}>Trang trước</Button>
-        <span>Trang {page + 1}</span>
-        <Button disabled={(page + 1) * 10 >= query.data.totalElements || query.isFetching} onClick={() => setPage(page + 1)}>Trang sau</Button>
-      </nav>
-    </>}
+  const changeStatus = (value: string) => { setStatus(value); setPage(0); setExpanded(null); };
+  return <section className={`order-workspace ${admin ? "admin-orders-page" : "account-content"}`}>
+    <header className="order-workspace-heading"><div><h1>{admin ? "Theo dõi và xử lý đơn hàng" : "Đơn hàng của tôi"}</h1><p>{admin ? "Ưu tiên đơn chờ xác nhận. Mở từng đơn để kiểm tra và xử lý bước tiếp theo." : "Theo dõi giao hàng, thanh toán và các yêu cầu của bạn tại một nơi."}</p></div>
+      {admin && user?.role === "ADMIN" && <a className="order-export-link" href={reportApi.getOrdersCsvUrl(status || undefined,q,date)}><ArrowDownToLine size={16} aria-hidden="true" />Xuất báo cáo</a>}
+    </header>
+    <div className="order-filter-panel">
+      <QueueStatusFilter value={status} onChange={changeStatus} labels={statusNames} />
+      <form className="order-filter-toolbar" onSubmit={e => e.preventDefault()}>
+        <label className="field">{admin ? "Mã đơn hoặc người nhận" : "Mã đơn hàng"}<span className="order-search-input"><Search size={18} aria-hidden="true" /><input type="search" placeholder={admin ? "Nhập mã đơn hoặc tên người nhận…" : "Nhập mã đơn cần tìm…"} value={q} onChange={e => { setQ(e.target.value); setPage(0); }} /></span></label>
+        <label className="field">Ngày đặt<input type="date" value={date} onChange={e => { setDate(e.target.value); setPage(0); }} /></label>
+        <Button variant="outline" disabled={!q && !date && !status} onClick={() => { setQ(""); setDate(""); changeStatus(""); }}>Xóa bộ lọc</Button>
+      </form>
+    </div>
+    <div className="order-results-heading" role="status"><span>{query.data ? <><strong>{query.data.totalElements}</strong> đơn hàng {status ? `· ${statusNames[status as keyof typeof statusNames]}` : ""}</> : "Đang tải đơn hàng…"}{query.isFetching && query.data && <small> · Đang cập nhật…</small>}</span>
+      <Button variant="ghost" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw size={15} aria-hidden="true" />Làm mới</Button>
+    </div>
+    {query.error && <div className="order-feedback" role="alert"><p>{query.error.message}</p>{query.error instanceof ApiError && query.error.status === 401 && <Link to="/dang-nhap">Đăng nhập</Link>}<Button variant="outline" onClick={() => void query.refetch()}>Thử lại</Button></div>}
+    {query.data && !query.error && <div aria-busy={query.isFetching} className="order-record-list">
+      {!query.data.content.length && <div className="order-empty"><PackageOpen size={32} aria-hidden="true" /><strong>Không có đơn hàng phù hợp</strong><p>Thử trạng thái khác hoặc xóa bộ lọc để xem thêm đơn.</p></div>}
+      {query.data.content.map(view => {
+        const { order, payment } = view;
+        const open = expanded === order.id;
+        return <article key={order.id} className="order-card order-record" data-expanded={open}>
+          <div className="order-record-summary">
+            <div className="order-record-identity"><h2>{order.orderCode}</h2><p>{dateTime(order.orderedAt)}</p>{admin && <><strong>{order.recipientName}</strong><p>{order.recipientPhone}</p></>}</div>
+            <div className="order-record-status"><OrderStatusBadge status={order.status} />{payment && <OrderStatusBadge status={payment.status} payment />}</div>
+            <div className="order-record-amount"><strong>{money(order.totalAmount)}</strong><span>{order.items.reduce((sum, item) => sum + item.quantity, 0)} sản phẩm · {order.paymentMethod === "COD" ? "COD" : "Chuyển khoản"}</span></div>
+            <Button variant={open ? "outline" : admin ? "primary" : "outline"} aria-expanded={open} aria-controls={`order-detail-${order.id}`} onClick={() => setExpanded(open ? null : order.id)}>{open ? "Thu gọn" : admin ? "Mở xử lý" : "Xem chi tiết"}{open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}</Button>
+          </div>
+          <div className="order-record-footer"><p title={order.items.map(item => `${item.productName} × ${item.quantity}`).join(", ")}>{order.items.slice(0, 2).map(item => `${item.productName} × ${item.quantity}`).join(" · ")}{order.items.length > 2 && ` · +${order.items.length - 2} mặt hàng`}</p><span>{orderNextStep(view, admin)}</span></div>
+          {open && <div id={`order-detail-${order.id}`}>
+            {admin && user?.role === "ADMIN" && <a className="order-export-link order-pdf-link" href={reportApi.getOrderPdfUrl(Number(order.id))}><ArrowDownToLine size={15} aria-hidden="true" />Tải phiếu đơn hàng PDF</a>}
+            <OrderDetail view={view} admin={admin} />
+          </div>}
+        </article>;
+      })}
+    </div>}
+    {!!query.data && <QueuePagination page={page} totalPages={Math.ceil(query.data.totalElements / query.data.size)} busy={query.isFetching} onChange={value => { setPage(value); setExpanded(null); }} />}
   </section>;
 }

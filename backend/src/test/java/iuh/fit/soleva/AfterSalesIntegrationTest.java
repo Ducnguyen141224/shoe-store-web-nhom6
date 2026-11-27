@@ -9,6 +9,8 @@ import iuh.fit.soleva.core.service.*;
 import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -73,21 +75,45 @@ class AfterSalesIntegrationTest {
     int stock(){return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant);}
     AfterSalesDtos.View complete(AfterSalesDtos.View request,boolean restock){var approved=service.process(id(request),staff,decision("APPROVED",request.version(),false,false));return service.process(id(request),staff,decision("COMPLETED",approved.version(),true,restock));}
 
-    @Test void cancellationWaitsForApprovalAndRefundAndStockHappenExactlyOnce(){
+    @Test void unconfirmedPaidOrderCancelsImmediatelyAndRestoresStockAndRefundExactlyOnce(){
+        jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
+        var options=service.options(order,buyer);
+        assertThat(options.cancellationEligible()).isTrue();
+        assertThat(options.cancellationRequiresApproval()).isFalse();
+        assertThatThrownBy(()->service.create(other,cancellation())).hasMessageContaining("Không tìm thấy");
+        var request=cancellation();var done=service.create(buyer,request);
+        assertThat(done.status()).isEqualTo("COMPLETED");
+        assertThat(done.refundAmount()).isEqualByComparingTo("280003");
+        assertThat(done.refundStatus()).isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("CANCELLED");
+        assertThat(stock()).isEqualTo(13);
+        assertThat(service.create(buyer,request).id()).isEqualTo(done.id());
+        assertThat(stock()).isEqualTo(13);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refunds WHERE payment_id=?",Integer.class,payment)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM after_sales_requests WHERE order_id=? AND status='REQUESTED'",Integer.class,order)).isZero();
+        assertThat(jdbc.queryForObject("SELECT processed_by FROM after_sales_requests WHERE id=?",Long.class,id(done))).isEqualTo(buyer);
+        assertThat(done.history()).extracting(AfterSalesDtos.Event::status).containsExactly("COMPLETED");
+        assertThat(service.options(order,buyer).cancellationEligible()).isFalse();
+        assertThatThrownBy(()->service.withdraw(id(done),buyer,done.version())).hasMessageContaining("đang chờ duyệt");
+    }
+    @ParameterizedTest @ValueSource(longs={92002,92003})
+    void cancellationWaitsForStaffOrAdminApprovalAndRefundAndStockHappenExactlyOnce(long operator){
         jdbc.update("UPDATE orders SET status='CONFIRMED' WHERE id=?",order);
+        assertThat(service.options(order,buyer).cancellationRequiresApproval()).isTrue();
         var request=cancellation();var created=service.create(buyer,request);
+        assertThat(created.status()).isEqualTo("REQUESTED");assertThat(stock()).isEqualTo(10);
         assertThat(service.create(buyer,request).id()).isEqualTo(created.id());
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("CONFIRMED");
         assertThatThrownBy(()->orders.transition(order,OrderStatus.SHIPPING,"Giao",0,staff)).hasMessageContaining("yêu cầu hủy");
         assertThatThrownBy(()->service.create(buyer,cancellation())).hasMessageContaining("Đã có yêu cầu");
-        var done=service.process(id(created),staff,decision("APPROVED",created.version(),false,false));
+        var done=service.process(id(created),operator,decision("APPROVED",created.version(),false,false));
         assertThat(done.status()).isEqualTo("COMPLETED");assertThat(done.refundAmount()).isEqualByComparingTo("280003");
         assertThat(stock()).isEqualTo(13);
-        service.process(id(created),staff,decision("APPROVED",created.version(),false,false));
+        service.process(id(created),operator,decision("APPROVED",created.version(),false,false));
         assertThat(stock()).isEqualTo(13);assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refunds WHERE payment_id=?",Integer.class,payment)).isEqualTo(1);
     }
     @Test void rejectionAndWithdrawalKeepOrdersAndReleaseRequestCapacity(){
-        jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
+        jdbc.update("UPDATE orders SET status='CONFIRMED' WHERE id=?",order);
         var created=service.create(buyer,cancellation());
         var rejected=service.process(id(created),staff,decision("REJECTED",0,false,false));
         assertThat(rejected.status()).isEqualTo("REJECTED");assertThat(stock()).isEqualTo(10);
@@ -131,12 +157,24 @@ class AfterSalesIntegrationTest {
         assertThatThrownBy(()->service.create(buyer,cancellation())).hasMessageContaining("trước khi giao");
         assertThatThrownBy(()->service.create(buyer,returned(1))).hasMessageContaining("hoàn thành");
     }
-    @Test void customerCancelEndpointCreatesRequestAndStaffCannotConfirmRefunds() throws Exception {
+    @Test void customerCancelEndpointImmediatelyCancelsUnconfirmedUnpaidOrder() throws Exception {
         jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
+        jdbc.update("UPDATE payments SET status='UNPAID' WHERE id=?",payment);
+        String path="/api/v1/me/orders/"+order+"/cancel";
+        String body="{\"version\":0,\"reason\":\"Khách muốn hủy\"}";
+        for(int attempt=0;attempt<2;attempt++)mvc.perform(post(path).with(user(principal(buyer))).with(csrf()).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("CANCELLED");
+        assertThat(stock()).isEqualTo(13);
+        assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id=?",String.class,payment)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refunds WHERE payment_id=?",Integer.class,payment)).isZero();
+    }
+    @Test void customerCancelEndpointCreatesRequestForConfirmedOrderAndStaffCannotConfirmRefunds() throws Exception {
+        jdbc.update("UPDATE orders SET status='CONFIRMED' WHERE id=?",order);
         mvc.perform(post("/api/v1/me/orders/"+order+"/cancel").with(user(principal(buyer))).with(csrf()).contentType("application/json")
                 .content("{\"version\":0,\"reason\":\"Khách muốn hủy\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REQUESTED"));
-        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("PENDING_CONFIRMATION");
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("CONFIRMED");
         mvc.perform(get("/api/v1/admin/after-sales").with(user(principal(staff)))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/admin/after-sales/refunds").with(user(principal(staff)))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/admin/after-sales").with(user(principal(buyer)))).andExpect(status().isForbidden());
@@ -148,6 +186,21 @@ class AfterSalesIntegrationTest {
         assertThatThrownBy(()->service.process(id(second),staff,decision("APPROVED",0,false,false))).hasMessageContaining("đã thay đổi");
         assertThat(service.options(order,buyer).lines().getFirst().remainingQuantity()).isEqualTo(3);
         assertThat(rejected.history()).hasSize(2);
+    }
+    @RepeatedTest(3) @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void customerCancellationRacingWithApprovalUsesTheLockedOrderStatus() throws Exception {
+        jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
+        var pool=Executors.newFixedThreadPool(2);var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
+        try{
+            var a=pool.submit(()->{ready.countDown();start.await();return service.create(buyer,cancellation());});
+            var b=pool.submit(()->{ready.countDown();start.await();try{orders.transition(order,OrderStatus.CONFIRMED,"Duyệt đơn",0,staff);return true;}catch(OrderConflictException ex){return false;}});
+            assertThat(ready.await(5,TimeUnit.SECONDS)).isTrue();start.countDown();
+            var result=a.get(20,TimeUnit.SECONDS);boolean approved=b.get(20,TimeUnit.SECONDS);
+            assertThat(result.status()).isEqualTo(approved?"REQUESTED":"COMPLETED");
+            assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo(approved?"CONFIRMED":"CANCELLED");
+            assertThat(stock()).isEqualTo(approved?10:13);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refunds WHERE payment_id=?",Integer.class,payment)).isEqualTo(approved?0:1);
+        }finally{pool.shutdownNow();}
     }
     @RepeatedTest(3) @Transactional(propagation=Propagation.NOT_SUPPORTED)
     void parallelReturnAndExchangeCannotClaimSamePurchasedUnits() throws Exception {

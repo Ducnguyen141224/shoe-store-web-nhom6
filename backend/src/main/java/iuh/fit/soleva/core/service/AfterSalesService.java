@@ -33,7 +33,11 @@ public class AfterSalesService {
         var lines=data.query("SELECT * FROM order_items WHERE order_id=? ORDER BY id",orderId).stream().map(i->new Line(
                 i.get("id").toString(),(String)i.get("product_name_snapshot"),(String)i.get("color_name_snapshot"),(String)i.get("size_label_snapshot"),
                 Math.max(0,(int)n(i,"quantity")-data.claimed(n(i,"id"),false)))).toList();
-        return new Options(cancellation&&!pending,pending?"Đơn đã có yêu cầu hủy đang chờ xử lý.":"Gửi yêu cầu trước khi giao hàng; đơn chỉ hủy sau khi cửa hàng duyệt.",
+        boolean requiresApproval="CONFIRMED".equals(order.get("status"));
+        String cancellationMessage=pending?"Đơn đã có yêu cầu hủy đang chờ xử lý.":
+                "PENDING_CONFIRMATION".equals(order.get("status"))?"Đơn chưa được cửa hàng xác nhận nên bạn có thể hủy ngay. Nếu đơn được xác nhận trước khi bạn gửi, hệ thống sẽ chuyển thành yêu cầu chờ duyệt.":
+                requiresApproval?"Đơn đã được xác nhận. Yêu cầu hủy cần quản trị viên hoặc nhân viên duyệt trước khi giao hàng.":"Không thể hủy đơn đã giao vận hoặc đã kết thúc.";
+        return new Options(cancellation&&!pending,requiresApproval,cancellationMessage,
                 returns&&lines.stream().anyMatch(i->i.remainingQuantity()>0),
                 "Chọn sản phẩm và số lượng trả. Hoàn theo giá thực trả sau giảm giá, không hoàn phí vận chuyển. Số lượng đã đổi hoặc đang yêu cầu đổi/trả không được gửi trùng.",lines);
     }
@@ -79,7 +83,14 @@ public class AfterSalesService {
         }
         data.update("INSERT INTO after_sales_requests(request_key,request_type,user_id,order_id,order_item_id,quantity,reason,refund_amount) VALUES(?,?,?,?,?,?,?,?)",
                 request.requestKey().toString(),request.type(),user,request.orderId(),request.orderItemId(),request.quantity(),request.reason().trim(),refund);
-        long id=n(data.one("SELECT LAST_INSERT_ID() id"),"id");event(id,user,"REQUESTED",request.reason().trim());return view(id);
+        long id=n(data.one("SELECT LAST_INSERT_ID() id"),"id");
+        // Decide from the locked order, so approval and customer cancellation cannot race.
+        if("CANCEL".equals(request.type())&&"PENDING_CONFIRMATION".equals(order.get("status"))){
+            orders.cancel(request.orderId(),user,false,request.reason().trim(),n(order,"version"));
+            linkCancellationRefund(id,request.orderId());
+            update(id,"COMPLETED","Khách tự hủy đơn trước khi cửa hàng xác nhận.",user,false);
+        }else event(id,user,"REQUESTED",request.reason().trim());
+        return view(id);
     });}
 
     public View requestCancellation(long order,long user,String reason,long version){
@@ -105,8 +116,7 @@ public class AfterSalesService {
         if("CANCEL".equals(type)&&"APPROVED".equals(next)){
             var order=order(n(row,"order_id"),true);
             orders.cancel(n(row,"order_id"),actor,true,decision.note().trim(),n(order,"version"));
-            var refund=data.one("SELECT id,amount FROM refunds WHERE operation_key=?","cancel-"+n(row,"order_id"));
-            data.update("UPDATE after_sales_requests SET refund_id=?,refund_amount=? WHERE id=?",refund==null?null:n(refund,"id"),refund==null?BigDecimal.ZERO:refund.get("amount"),id);
+            linkCancellationRefund(id,n(row,"order_id"));
             next="COMPLETED";
         }else if("RETURN".equals(type)&&!"REJECTED".equals(next)){
             var order=order(n(row,"order_id"),true);var payment=payment(n(row,"order_id"),true);requireReturn(order,payment);
@@ -145,6 +155,10 @@ public class AfterSalesService {
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
 
+    private void linkCancellationRefund(long id,long orderId){
+        var refund=data.one("SELECT id,amount FROM refunds WHERE operation_key=?","cancel-"+orderId);
+        data.update("UPDATE after_sales_requests SET refund_id=?,refund_amount=? WHERE id=?",refund==null?null:n(refund,"id"),refund==null?BigDecimal.ZERO:refund.get("amount"),id);
+    }
     private BigDecimal refundAmount(Map<String,Object> order,Map<String,Object> item,int quantity){
         BigDecimal subtotal=(BigDecimal)order.get("subtotal"),net=subtotal.subtract((BigDecimal)order.get("discount_amount"));
         if(subtotal.signum()<=0)return BigDecimal.ZERO;
