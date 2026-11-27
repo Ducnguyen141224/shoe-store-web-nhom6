@@ -32,6 +32,11 @@ public class EmailWorker {
     public void deliver() {
         for (EmailDeliveryStore.Delivery delivery : store.claimDue()) {
             try {
+                // ENGAGEMENT was produced exclusively by the removed newsletter feature.
+                if ("ENGAGEMENT".equals(delivery.templateCode())) {
+                    store.retireNewsletter(delivery.id());
+                    continue;
+                }
                 JsonNode payload = mapper.readTree(delivery.payload());
                 SimpleMailMessage message = new SimpleMailMessage();
                 message.setFrom(sender);
@@ -52,10 +57,6 @@ public class EmailWorker {
             case "ORDER_CONFIRMATION", "ORDER_CREATED" -> "SOLEVA xác nhận đơn hàng";
             case "ORDER_UPDATED" -> "SOLEVA cập nhật đơn hàng";
             case "ORDER_CANCELLED" -> "SOLEVA xác nhận hủy đơn hàng";
-            case "ENGAGEMENT" -> {
-                String custom = data.path("subject").asText("").trim();
-                yield custom.isEmpty() ? "Thông báo SOLEVA" : custom;
-            }
             case "RESET_PASSWORD" -> "Tạo hoặc đặt lại mật khẩu SOLEVA";
             case "ACCEPT_INVITATION" -> "Lời mời tạo tài khoản SOLEVA";
             case "CHANGE_EMAIL" -> "Xác nhận email mới cho SOLEVA";
@@ -67,7 +68,6 @@ public class EmailWorker {
         String name = data.path("fullName").asText();
         return switch (template) {
             case "REGISTRATION" -> "Xin chào " + name + ",\n\nTài khoản SOLEVA của bạn đã được tạo thành công.\n";
-            case "ENGAGEMENT" -> data.path("body").asText();
             case "ORDER_UPDATED", "ORDER_CANCELLED" -> "Đơn " + data.path("orderCode").asText() + ": " + data.path("status").asText() + ".\n";
             case "ORDER_CONFIRMATION", "ORDER_CREATED" -> "Xin chào " + name + ",\n\nĐơn " +
                     data.path("orderCode").asText() + " đã được ghi nhận. Tổng: " +

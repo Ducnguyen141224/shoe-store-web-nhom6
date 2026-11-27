@@ -38,6 +38,8 @@ Dependencies chỉ cung cấp công cụ: OAuth cần đăng ký app/callback v�
 
 ## Kiểm tra Maven
 
+Chức năng đăng ký nhận bản tin đã được gỡ khỏi giao diện và API. Bảng newsletter_subscriptions trong schema cũ được giữ để bảo toàn dữ liệu, không còn entity/repository/nghiệp vụ hoạt động. Email bản tin cũ (template ENGAGEMENT) còn trong hàng đợi được đánh dấu FAILED với NEWSLETTER_REMOVED và không gửi; email tài khoản và đơn hàng vẫn xử lý bình thường. Không cần chạy SQL khi cập nhật thay đổi này.
+
 Yêu cầu JDK 21 và Maven 3.6.3 trở lên. Trong `backend/` chạy:
 
 ```bash
