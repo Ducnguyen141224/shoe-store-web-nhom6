@@ -130,7 +130,7 @@ class StaffExchangeIntegrationTest {
         jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?",order);
         assertThatThrownBy(()->exchanges.create(buyer,request(1))).hasMessageContaining("đã hoàn thành");
         jdbc.update("UPDATE orders SET status='COMPLETED' WHERE id=?",order);
-        jdbc.update("UPDATE payments SET status='REFUND_PENDING' WHERE order_id=?",order);
+        jdbc.update("UPDATE payments SET status='REFUNDED' WHERE order_id=?",order);
         assertThatThrownBy(()->exchanges.create(buyer,request(1))).hasMessageContaining("hoàn tiền");
     }
 
