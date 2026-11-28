@@ -19,9 +19,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import iuh.fit.soleva.presentation.exception.ApiExceptionHandler;
 
-@WebMvcTest({AssistantController.class, AssistantAdminController.class, InteractionController.class, AssistantOutfitImageController.class})
+@WebMvcTest({AssistantController.class, AssistantAdminController.class, InteractionController.class, AssistantOutfitImageController.class, AssistantHistoryController.class})
 @Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class, ApiExceptionHandler.class})
 class AssistantSecurityTest {
+    @MockitoBean AssistantHistoryService history;
+
+    @Test void historyRequiresCustomerOrAdminAndMutationsRequireCsrf() throws Exception {
+        mvc.perform(get("/api/v1/assistant/history/conversations")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/assistant/history/conversations").with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/assistant/history/conversations").with(user("customer").roles("CUSTOMER"))).andExpect(status().isForbidden());
+        verifyNoInteractions(history);
+    }
     @Autowired MockMvc mvc;
     @MockitoBean AssistantService assistant;
     @MockitoBean AssistantImageSearchService imageSearch;

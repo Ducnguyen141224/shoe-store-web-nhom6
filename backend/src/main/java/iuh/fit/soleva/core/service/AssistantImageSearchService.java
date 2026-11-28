@@ -32,6 +32,20 @@ public class AssistantImageSearchService {
             throw conflict("ASSISTANT_CHANGED", "Hội thoại đã thay đổi. Hãy tải lại hội thoại trước khi gửi tiếp.");
         }
         String caption = request.message() == null ? "" : request.message().trim();
+        if (!caption.isEmpty()) {
+            AssistantGuardrail.Decision captionDecision = AssistantGuardrail.evaluateInput(caption);
+            if (captionDecision != AssistantGuardrail.Decision.ALLOW) {
+                String activeSelectionId = snapshot.state().orderSelection() != null
+                        ? snapshot.state().orderSelection().id() : null;
+                var refusal = new AssistantChatResponse(
+                        AssistantGuardrail.refusalFor(captionDecision), List.of(), "NOT_SEARCHED", null,
+                        "NO_HISTORY", null, activeSelectionId, snapshot.revision() + 1);
+                memory.save(userId, snapshot.revision(), snapshot.state().append(
+                        "[Tìm giày bằng ảnh] " + caption, refusal, snapshot.state().latestProducts(),
+                        snapshot.state().orderSelection(), snapshot.state().pendingDraftId()));
+                return refusal;
+            }
+        }
         var description = analyzer.describe(images.validateSearchImage(request.image()));
         String question = "[Tìm giày bằng ảnh]" + (caption.isEmpty() ? "" : " " + caption);
         AssistantRetrievalService.Retrieval found;

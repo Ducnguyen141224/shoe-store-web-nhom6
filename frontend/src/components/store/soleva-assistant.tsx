@@ -5,8 +5,8 @@ import { Link } from "react-router-dom";
 import { Camera, X } from "lucide-react";
 import { useAuth } from "@/components/store/auth-provider";
 import { trackInteraction } from "@/services/interactions";
-import type { AssistantChatRequest, AssistantChatResponse, AssistantProduct } from "@/services/assistant";
-import { ASSISTANT_IMAGE_ACCEPT, loadAssistantConversation, resetAssistantConversation, validateAssistantImage, uploadAssistantOutfitImage } from "@/services/assistant";
+import type { AssistantChatRequest, AssistantChatResponse, AssistantProduct, AssistantConversation, AssistantConversationSummary } from "@/services/assistant";
+import { ASSISTANT_IMAGE_ACCEPT, loadAssistantConversation, resetAssistantConversation, validateAssistantImage, uploadAssistantOutfitImage, listAssistantConversations, activateAssistantConversation, loadOlderAssistantMessages, deleteAssistantConversation } from "@/services/assistant";
 import { useOutfitAttachment } from "@/hooks/use-outfit-attachment";
 import { AssistantOutfitCard, AssistantOutfitPhoto, OutfitAttachButton, OutfitAttachmentPreview } from "@/components/store/assistant-outfit";
 import { formatPrice } from "@/lib/format";
@@ -265,6 +265,16 @@ function demoReply(text: string) {
   return "Mình hiểu rồi! Bạn cho mình biết ngân sách, size và màu yêu thích nhé. Khi được kết nối backend, mình sẽ tìm những đôi thực sự còn hàng cho bạn. Hiện bạn đang trải nghiệm bản demo giao diện.";
 }
 
+function restoredMessages(conversation: AssistantConversation): Message[] {
+  const messages: Message[] = [...conversation.messages];
+  const selection = conversation.orderSelection;
+  if (selection && !messages.some(message => message.orderSelection?.id === selection.id)) {
+    messages.push({ id: `selection-${selection.id}`, role: "assistant",
+      content: "Lựa chọn đặt hàng gần nhất của bạn:", orderSelection: selection });
+  }
+  return messages.length ? messages : [initialMessage];
+}
+
 export default function SneakerMascotChatbot({ onSend, showDemoControls = true, initialGreeting = "Chọn sneaker cùng Sole nhé!" }: ChatbotProps) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -284,12 +294,21 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
   const [activeSelectionId, setActiveSelectionId] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(!!user && !!onSend);
   const [historyFailed, setHistoryFailed] = useState(false);
+  const [conversationId, setConversationId] = useState("");
+  const [conversations, setConversations] = useState<AssistantConversationSummary[]>([]);
+  const [before, setBefore] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [olderLoading, setOlderLoading] = useState(false);
+  const [historyReady, setHistoryReady] = useState(true);
+  const [listError, setListError] = useState("");
+  const [deleteReview, setDeleteReview] = useState(false);
   const [orderBusy, setOrderBusy] = useState(false);
   const backendConnected = !!onSend;
   const userId = user?.id;
   const [historyVersion, setHistoryVersion] = useState(0);
   const reduced = useReducedMotion();
   const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const prependHeightRef = useRef<number | null>(null);
   const followLatestRef = useRef(true);
   const savedScrollTopRef = useRef(0);
   const [followingLatest, setFollowingLatest] = useState(true);
@@ -336,15 +355,12 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
     const controller = new AbortController();
     loadAssistantConversation(controller.signal).then(conversation => {
       if (controller.signal.aborted) return;
-      const restored: Message[] = [...conversation.messages];
-      if (conversation.orderSelection && !restored.some(message => message.orderSelection?.id === conversation.orderSelection?.id)) {
-        restored.push({ id: `selection-${conversation.orderSelection.id}`, role: "assistant",
-          content: "Lựa chọn đặt hàng gần nhất của bạn:", orderSelection: conversation.orderSelection });
-      }
-      setMessages(restored.length ? restored : [initialMessage]);
+      setMessages(restoredMessages(conversation));
       setRevision(conversation.revision);
       setActiveSelectionId(conversation.orderSelection?.id ?? null);
+      setConversationId(conversation.id); setBefore(conversation.before); setHasMore(conversation.hasMore); setHistoryReady(conversation.historyReady);
       setHistoryFailed(false); setHistoryLoading(false);
+      listAssistantConversations(controller.signal).then(setConversations).catch(() => { if (!controller.signal.aborted) setListError("Chưa tải được danh sách cuộc trò chuyện."); });
     }).catch(cause => {
       if (controller.signal.aborted) return;
       setHistoryFailed(true); setHistoryLoading(false);
@@ -353,18 +369,64 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
     return () => controller.abort();
   }, [userId, backendConnected, historyVersion]);
 
+  function restoreConversation(conversation: AssistantConversation) {
+    setDeleteReview(false);
+    followLatestRef.current = true;
+    setMessages(restoredMessages(conversation));
+    setRevision(conversation.revision); setActiveSelectionId(conversation.orderSelection?.id ?? null);
+    setConversationId(conversation.id); setBefore(conversation.before); setHasMore(conversation.hasMore); setHistoryReady(conversation.historyReady);
+    setHistoryFailed(false); setAttachment(null); setDraft(""); outfitAttachment.clear();
+  }
+
+  async function changeConversation(id: string) {
+    if (!id || id === conversationId || sendingRef.current || orderBusy || historyLoading || olderLoading) return;
+    setHistoryLoading(true); setError("");
+    try { restoreConversation(await activateAssistantConversation(id)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Chưa mở được cuộc trò chuyện."); }
+    finally { setHistoryLoading(false); }
+  }
+
+  async function loadOlder() {
+    if (!conversationId || !before || olderLoading || sendingRef.current || historyLoading) return;
+    setOlderLoading(true); setError("");
+    try {
+      const page = await loadOlderAssistantMessages(conversationId, before);
+      const element = transcriptRef.current;
+      prependHeightRef.current = element ? element.scrollHeight - element.scrollTop : null;
+      followLatestRef.current = false;
+      setMessages(previous => {
+        const merged = [...page.messages.filter(message => !previous.some(old => old.id === message.id)), ...previous];
+        return merged.filter(message => !message.id.startsWith("selection-") || !merged.some(other =>
+          other.id !== message.id && other.orderSelection?.id === message.orderSelection?.id));
+      });
+      setBefore(page.before); setHasMore(page.hasMore);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Chưa tải được tin nhắn cũ."); }
+    finally { setOlderLoading(false); }
+  }
+
+  async function refreshConversationList() {
+    try { setConversations(await listAssistantConversations()); setListError(""); }
+    catch { setListError("Chưa tải được danh sách cuộc trò chuyện. Bấm tải lại để thử."); }
+  }
+
   async function newConversation() {
-    if (sendingRef.current || orderBusy || historyLoading) return;
+    if (sendingRef.current || orderBusy || historyLoading || olderLoading) return;
     setHistoryLoading(true); setError("");
     try {
       const conversation = await resetAssistantConversation();
-      setMessages([initialMessage]); setRevision(conversation.revision); setActiveSelectionId(null);
-      outfitAttachment.clear();
-      setHistoryFailed(false);
-      setAttachment(null); setDraft("");
+      restoreConversation(conversation);
+      await refreshConversationList();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Chưa xóa được hội thoại.");
+      setError(cause instanceof Error ? cause.message : "Chưa tạo được cuộc trò chuyện.");
     } finally { setHistoryLoading(false); }
+  }
+
+  async function deleteConversation() {
+    if (!conversationId || sendingRef.current || orderBusy || historyLoading || olderLoading) return;
+    setHistoryLoading(true); setError("");
+    try { restoreConversation(await deleteAssistantConversation(conversationId)); await refreshConversationList(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Chưa xóa được cuộc trò chuyện."); }
+    finally { setHistoryLoading(false); }
   }
 
   useEffect(() => {
@@ -375,7 +437,10 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
 
   useLayoutEffect(() => {
     const element = transcriptRef.current;
-    if (element && followLatestRef.current) element.scrollTop = element.scrollHeight;
+    if (element && prependHeightRef.current !== null) {
+      element.scrollTop = element.scrollHeight - prependHeightRef.current;
+      savedScrollTopRef.current = element.scrollTop; prependHeightRef.current = null;
+    } else if (element && followLatestRef.current) element.scrollTop = element.scrollHeight;
   }, [messages, waiting, open]);
 
   function pauseFollowing() {
@@ -530,8 +595,31 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
               className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 [overflow-wrap:anywhere]">
               {user && backendConnected && <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-black/65">
                 <p>Lịch sử được lưu riêng theo tài khoản trên máy chủ.</p>
-                <button type="button" disabled={waiting || typing || orderBusy || historyLoading} onClick={() => void newConversation()}
+                <button type="button" disabled={waiting || typing || orderBusy || historyLoading || olderLoading} onClick={() => void newConversation()}
                   className={`min-h-9 underline underline-offset-2 disabled:opacity-50 ${focusClass}`}>Cuộc trò chuyện mới</button>
+              </div>}
+              {user && backendConnected && <div className="space-y-2 text-xs">
+                <label htmlFor={`${transcriptId}-conversations`} className="block text-black/65">Lịch sử trò chuyện</label>
+                <select id={`${transcriptId}-conversations`} value={conversationId} aria-label="Chọn cuộc trò chuyện"
+                  onFocus={() => { void refreshConversationList(); }} onChange={event => { void changeConversation(event.target.value); }}
+                  disabled={waiting || typing || orderBusy || historyLoading || olderLoading}
+                  className={`min-h-9 w-full rounded-lg border border-black/15 bg-white px-2 text-xs ${focusClass}`}>
+                  {!conversations.some(item => item.id === conversationId) && <option value={conversationId}>Cuộc trò chuyện hiện tại</option>}
+                  {conversations.map(item => <option key={item.id} value={item.id}>{item.title} · {item.messageCount} tin</option>)}
+                </select>
+                {!deleteReview ? <button type="button" disabled={waiting || typing || orderBusy || historyLoading || olderLoading}
+                  onClick={() => setDeleteReview(true)} className={`min-h-9 text-black/65 underline ${focusClass}`}>Xóa cuộc trò chuyện này</button>
+                  : <div className="rounded-lg border border-black/15 p-2" role="group" aria-label="Xác nhận xóa cuộc trò chuyện">
+                    <p>Xóa lịch sử này? Không thể khôi phục. Đơn hàng đã tạo vẫn được giữ.</p>
+                    <button type="button" onClick={() => void deleteConversation()} disabled={historyLoading} className={`min-h-9 pr-4 font-semibold underline ${focusClass}`}>Xác nhận xóa</button>
+                    <button type="button" onClick={() => setDeleteReview(false)} disabled={historyLoading} className={`min-h-9 underline ${focusClass}`}>Giữ lại</button>
+                  </div>}
+                {listError && <p role="status">{listError} <button type="button" onClick={() => void refreshConversationList()} className="min-h-9 underline">Tải lại danh sách</button></p>}
+                {!historyReady && <p role="status" className="text-amber-800">Kho lịch sử tạm mất kết nối. Tin mới được giữ trong hàng đợi; chưa tải được tin cũ.
+                  <button type="button" disabled={waiting || typing || orderBusy || historyLoading} onClick={() => {setHistoryLoading(true);setHistoryVersion(value => value+1);}}
+                    className="min-h-9 pl-2 underline">Tải lại lịch sử</button></p>}
+                {hasMore && <button type="button" disabled={olderLoading || waiting || typing || historyLoading} onClick={() => void loadOlder()}
+                  className={`min-h-9 w-full rounded-lg border border-black/15 disabled:opacity-50 ${focusClass}`}>{olderLoading ? "Đang tải tin cũ…" : "Tải tin nhắn cũ hơn"}</button>}
               </div>}
               {historyLoading && <p role="status" className="text-xs">Đang tải hội thoại…</p>}
               {messages.map(message => <div key={message.id} className={`flex flex-col ${message.role === "user" ? "items-end" : "items-start"}`}>

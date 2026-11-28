@@ -1,5 +1,5 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 36 bảng nghiệp vụ (gộp V1..V10).
+-- File 1/2: Tạo database `soleva` và toàn bộ 38 bảng nghiệp vụ (gộp V1..V11).
 -- Đã gồm promotions và promotion_products; database mới không cần chạy riêng migration V9.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
@@ -589,7 +589,10 @@ CREATE TABLE user_interaction_events (
 
 -- Lưu hội thoại và kết quả gợi ý gần nhất theo tài khoản (migration V7).
 CREATE TABLE assistant_conversations (
-  user_id BIGINT NOT NULL PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  conversation_id CHAR(36) NOT NULL,
+  deleted BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY(user_id,conversation_id),
   revision BIGINT NOT NULL DEFAULT 0,
   state_json LONGTEXT NOT NULL CHECK (JSON_VALID(state_json)),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
@@ -686,3 +689,31 @@ CREATE TABLE IF NOT EXISTS exchange_events (
   CONSTRAINT fk_exchange_event_request FOREIGN KEY(exchange_id) REFERENCES exchange_requests(id),
   CONSTRAINT fk_exchange_event_actor FOREIGN KEY(actor_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- V11: purchase state per conversation and durable export to MongoDB.
+CREATE TABLE IF NOT EXISTS assistant_chat_accounts (
+    user_id BIGINT NOT NULL PRIMARY KEY,
+    conversation_id CHAR(36) NOT NULL,
+    revision BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT IGNORE INTO assistant_chat_accounts(user_id,conversation_id,revision)
+SELECT user_id,conversation_id,revision FROM assistant_conversations;
+
+CREATE TABLE IF NOT EXISTS assistant_history_outbox (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    conversation_id CHAR(36) NOT NULL,
+    revision BIGINT NOT NULL,
+    payload_json LONGTEXT NOT NULL CHECK(JSON_VALID(payload_json)),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    attempts INT NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    delivered_at DATETIME(6) NULL,
+    INDEX ix_history_due(delivered_at,next_attempt_at,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Export the surviving legacy window once. Messages already removed by old versions cannot be recovered.
+INSERT INTO assistant_history_outbox(user_id,conversation_id,revision,payload_json,created_at,next_attempt_at)
+SELECT c.user_id,c.conversation_id,c.revision,c.state_json,c.updated_at,UTC_TIMESTAMP(6)
+FROM assistant_conversations c
+WHERE NOT EXISTS (SELECT 1 FROM assistant_history_outbox o WHERE o.conversation_id=c.conversation_id);
