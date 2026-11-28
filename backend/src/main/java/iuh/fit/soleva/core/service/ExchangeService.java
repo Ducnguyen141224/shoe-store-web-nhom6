@@ -130,7 +130,7 @@ public class ExchangeService {
     private String eligibility(Map<String,Object> order,boolean lock) {
         if(!"COMPLETED".equals(order.get("status"))) return "Chỉ yêu cầu đổi hàng sau khi đơn đã hoàn thành.";
         var payment=data.one("SELECT status FROM payments WHERE order_id=?"+(lock?" FOR UPDATE":""),number(order,"id"));
-        return payment==null || !"PAID".equals(payment.get("status"))?"Đơn cần được xác nhận đã thanh toán và không trong quá trình hoàn tiền.":null;
+        return payment==null || !List.of("PAID","PARTIALLY_REFUNDED","REFUND_PENDING").contains(payment.get("status"))?"Đơn cần được xác nhận đã thanh toán và chưa hoàn tiền toàn bộ.":null;
     }
     private void version(Map<String,Object> row,long expected) { if(number(row,"version")!=expected) throw error(409,"STALE_EXCHANGE","Yêu cầu đã thay đổi. Vui lòng tải lại."); }
     private void stock(long variant,int delta,long order,long exchange,long actor,String reason) {

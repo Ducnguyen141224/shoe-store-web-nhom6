@@ -55,9 +55,10 @@ public class StaffAdminService {
               OR EXISTS(SELECT 1 FROM inventory_movements WHERE actor_id=?)
               OR EXISTS(SELECT 1 FROM audit_logs WHERE actor_id=?)
               OR EXISTS(SELECT 1 FROM exchange_events WHERE actor_id=?)
+              OR EXISTS(SELECT 1 FROM after_sales_events WHERE actor_id=?)
               OR EXISTS(SELECT 1 FROM payments WHERE confirmed_by=?)
               OR EXISTS(SELECT 1 FROM refunds WHERE confirmed_by=?)) AS in_use
-            """,id,id,id,id,id,id,id);
+            """,id,id,id,id,id,id,id,id);
         if(CheckoutPricingService.truth(references.get("in_use")))
             throw error(409,"STAFF_IN_USE","Nhân viên đã có lịch sử xử lý. Hãy khóa tài khoản để giữ lại lịch sử.");
         users.delete(user); users.flush(); audit(actor,"STAFF_DELETED",id);

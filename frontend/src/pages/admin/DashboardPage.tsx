@@ -61,7 +61,7 @@ export default function DashboardPage() {
         <section className="sales-panel sales-distribution" aria-labelledby="sales-distribution-title">
           <div className="sales-panel-heading"><div className="sales-section-title"><span className="sales-icon"><PieChart size={19} aria-hidden="true" /></span><div><h3 id="sales-distribution-title">Phân bổ đơn hàng</h3><p>Trạng thái trên toàn hệ thống</p></div></div></div>
           <DashboardDistribution counts={data.orderStatusCounts} />
-          <Link className="sales-inline-link" to="/admin/don-hang">Quản lý đơn hàng <ArrowRight size={15} aria-hidden="true" /></Link>
+          <Link className="sales-inline-link" to="/admin/hau-mai?tab=orders&status=">Quản lý đơn hàng <ArrowRight size={15} aria-hidden="true" /></Link>
         </section>
       </div>
       <div className="sales-bottom-grid">
@@ -75,10 +75,10 @@ export default function DashboardPage() {
           <div className="sales-stock-strip"><span><Boxes size={15} aria-hidden="true" />{count(data.totalStock)} đôi trong kho</span><Link to="/admin/san-pham">{count(data.lowStockCount)} biến thể sắp hết <ArrowRight size={14} aria-hidden="true" /></Link></div>
         </section>
         <section className="sales-panel sales-orders" aria-labelledby="sales-orders-title">
-          <div className="sales-panel-heading"><div className="sales-section-title"><ShoppingCart size={20} aria-hidden="true" /><h3 id="sales-orders-title">Đơn hàng gần đây</h3></div><Link className="sales-inline-link" to="/admin/don-hang">Xem tất cả <ArrowRight size={14} aria-hidden="true" /></Link></div>
+          <div className="sales-panel-heading"><div className="sales-section-title"><ShoppingCart size={20} aria-hidden="true" /><h3 id="sales-orders-title">Đơn hàng gần đây</h3></div><Link className="sales-inline-link" to="/admin/hau-mai?tab=orders&status=">Xem tất cả <ArrowRight size={14} aria-hidden="true" /></Link></div>
           {data.recentOrders.length ? <ul className="sales-recent-orders">{data.recentOrders.slice(0,5).map(o => <li key={o.orderId}>
             <span className="sales-customer-avatar" aria-hidden="true">{o.recipientName.trim().split(/\s+/).slice(-2).map(n=>n[0]).join("")}</span>
-            <div className="sales-order-person"><strong>{o.recipientName}</strong><Link to={"/admin/don-hang?q=" + encodeURIComponent(o.orderCode)} title={o.orderCode}>{o.orderCode}</Link></div>
+            <div className="sales-order-person"><strong>{o.recipientName}</strong><Link to={"/admin/hau-mai?tab=orders&status=&q=" + encodeURIComponent(o.orderCode)} title={o.orderCode}>{o.orderCode}</Link></div>
             <strong className="sales-order-amount">{formatPrice(o.totalAmount)}</strong><span className={"status-badge " + orderStatusClass(o.status)}>{o.status}</span>
           </li>)}</ul> : <div className="sales-empty"><ShoppingCart size={28} aria-hidden="true" /><strong>Chưa có đơn hàng</strong><p>Các đơn mới sẽ được cập nhật tại đây.</p></div>}
         </section>

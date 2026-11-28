@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:assistant": "node --experimental-vm-modules --test tests/assistant-image.test.mjs"
+    "test:assistant": "node --experimental-vm-modules --test tests/assistant-image.test.mjs",
+    "test:staff": "node --experimental-vm-modules --test tests/staff.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "latest",
