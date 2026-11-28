@@ -79,6 +79,8 @@ Kiểm thử tích hợp mới: `StaffExchangeIntegrationTest` chỉ chạy khi 
 
 ## Cấu hình MariaDB
 
+Giỏ tài khoản lưu trong `account_carts`: nếu giỏ đã có sản phẩm thì được ưu tiên khi đăng nhập; chỉ nhận giỏ Guest khi giỏ tài khoản trống. Giá/tồn và báo giá vẫn kiểm tra lại. Máy đang dùng V11 chạy `src/main/resources/db/migration/V12__account_carts.sql` một lần nếu Flyway tắt; không import lại schema. Migration V10 của nhân viên/đổi hàng và V11 của lịch sử chat được giữ nguyên.
+
 `application.properties` không lưu mật khẩu hoặc địa chỉ production. Trước khi chạy backend, đặt các biến môi trường sau:
 
 | Biến | Bắt buộc | Giá trị mặc định | Ý nghĩa |
