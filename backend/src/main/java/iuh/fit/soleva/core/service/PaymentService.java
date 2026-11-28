@@ -217,7 +217,9 @@ public class PaymentService {
         event(payment,"REFUND_COMPLETED",reference.trim(),actor,refund.getAmount());
         refund.setStatus(RefundStatus.COMPLETED); refund.setConfirmedAt(now()); refund.setConfirmedBy(actor); refund.setReference(reference.trim());
         refundRepository.saveAndFlush(refund);
-        payment.setStatus(complete.add(refund.getAmount()).compareTo(payment.getAmount())==0?PaymentStatus.REFUNDED:PaymentStatus.REFUND_PENDING);
+        boolean pending=refundRepository.findAllByPaymentIdOrderByIdAsc(payment.getId()).stream().anyMatch(r->r.getStatus()==RefundStatus.PENDING);
+        payment.setStatus(complete.add(refund.getAmount()).compareTo(payment.getAmount())==0?PaymentStatus.REFUNDED:
+                pending||"CANCELLED".equals(locked.orderStatus())?PaymentStatus.REFUND_PENDING:PaymentStatus.PARTIALLY_REFUNDED);
         paymentRepository.saveAndFlush(payment);
         return paymentMapper.toRefundResponse(refund);
     }

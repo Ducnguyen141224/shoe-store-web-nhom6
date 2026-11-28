@@ -218,6 +218,8 @@ public class OrderWorkflowService {
             checkVersion(order, version);
             var payment = payment(order, true);
             if (next == OrderStatus.CANCELLED) return cancelInside(order, payment, reason, actor, true);
+            if(data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED' FOR UPDATE",id)!=null)
+                throw conflict("CANCELLATION_PENDING","Đơn có yêu cầu hủy chờ duyệt. Hãy xử lý tại Hủy / Đổi / Trả trước.");
             OrderStatus before = order.getStatus();
             boolean valid = before == OrderStatus.PENDING_CONFIRMATION && next == OrderStatus.CONFIRMED
                     || before == OrderStatus.CONFIRMED && next == OrderStatus.SHIPPING
@@ -366,8 +368,9 @@ public class OrderWorkflowService {
         if (payment != null && payment.get("amount") != null) payment.put("amount", payment.get("amount").toString());
         var actions = new ArrayList<String>();
         String paid = payment == null ? "MISSING" : (String)payment.get("status");
-        if (order.getStatus() == OrderStatus.PENDING_CONFIRMATION || admin && order.getStatus() == OrderStatus.CONFIRMED)
+        if (admin && List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED).contains(order.getStatus()))
             actions.add("CANCEL");
+        if (!admin && List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED).contains(order.getStatus())) actions.add("REQUEST_CANCEL");
         if (admin) {
             if (List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED).contains(order.getStatus()) && "UNPAID".equals(paid)) actions.add("EDIT_ITEMS");
             if (order.getStatus() == OrderStatus.PENDING_CONFIRMATION && (order.getPaymentMethod() == PaymentMethod.COD || "PAID".equals(paid))) actions.add("CONFIRMED");

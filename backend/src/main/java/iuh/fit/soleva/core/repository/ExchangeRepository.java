@@ -23,11 +23,14 @@ public class ExchangeRepository {
             """,id);
     }
     public int claimed(long itemId) {
-        return ((Number)one("SELECT COALESCE(SUM(quantity),0) n FROM exchange_requests WHERE order_item_id=? AND status IN ('REQUESTED','APPROVED','COMPLETED')",itemId).get("n")).intValue();
+        return ((Number)one("SELECT COALESCE(SUM(quantity),0) n FROM exchange_requests WHERE order_item_id=? AND status IN ('REQUESTED','APPROVED','COMPLETED')",itemId).get("n")).intValue()
+                +((Number)one("SELECT COALESCE(SUM(quantity),0) n FROM after_sales_requests WHERE order_item_id=? AND request_type='RETURN' AND status IN ('REQUESTED','APPROVED','COMPLETED')",itemId).get("n")).intValue();
     }
     public int claimedForUpdate(long itemId) {
         // A locking/current read is required after waiting for the parent order lock.
         return query("SELECT quantity FROM exchange_requests WHERE order_item_id=? AND status IN ('REQUESTED','APPROVED','COMPLETED') FOR UPDATE",itemId)
+                .stream().mapToInt(row->((Number)row.get("quantity")).intValue()).sum()
+                +query("SELECT quantity FROM after_sales_requests WHERE order_item_id=? AND request_type='RETURN' AND status IN ('REQUESTED','APPROVED','COMPLETED') FOR UPDATE",itemId)
                 .stream().mapToInt(row->((Number)row.get("quantity")).intValue()).sum();
     }
 }

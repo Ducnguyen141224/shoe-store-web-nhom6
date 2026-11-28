@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/services/http";
 import { json } from "@/services/catalog";
 import { dateTime, money, paymentNames } from "@/services/order-api";
+import { OrderStatusBadge } from "@/components/store/order-presentation";
 type Payment = { id: number; amount: string; method: "COD" | "BANK_QR"; status: string; version: number; reference: string; dueAt: string | null };
-type Refund = { id: number; amount: string; status: string; reason: string; reference: string | null };
+type Refund = { id: number | string; amount: string; status: string; reason: string; reference: string | null };
 type Qr = { qrImageUrl: string; bankName: string; accountNumber: string; accountHolder: string; transferContent: string; note: string };
-function RefundReceipt({ refund, refresh }: { refund: Refund; refresh: () => void }) {
+export function RefundReceipt({ refund, refresh }: { refund: Refund; refresh: () => void }) {
   const [reference, setReference] = useState("");
   const mutation = useMutation({ mutationFn: () => json("/payments/refund/" + refund.id + "/confirm?reference=" + encodeURIComponent(reference.trim()), {}), onSuccess: refresh, onError: refresh });
   return <form className="order-action-form" onSubmit={e => { e.preventDefault(); mutation.mutate(); }}>
@@ -34,8 +35,8 @@ export function OrderPayment({ orderId, admin, cancelled }: { orderId: string; a
   if (!p) return null;
   const canReceive = admin && (p.status === "UNPAID" && !cancelled || p.status === "CANCELLED" && cancelled && p.method === "BANK_QR");
   return <section className="order-payment" aria-label="Thanh toán và hoàn tiền">
-    <h3 className="font-bold text-xl">Thanh toán · {paymentNames[p.status] ?? p.status}</h3>
-    <p>{p.method === "COD" ? "Thanh toán khi nhận hàng" : "Chuyển khoản ngân hàng"} · {money(p.amount)}</p>
+    <header className="ops-card-heading"><h3 className="font-bold text-xl">Thanh toán và hoàn tiền</h3><OrderStatusBadge status={p.status} label={paymentNames[p.status] ?? p.status} /></header>
+    <p>{p.method === "COD" ? "Thanh toán khi nhận hàng" : "Chuyển khoản ngân hàng"} · <strong>{money(p.amount)}</strong></p>
     {p.method === "COD" && p.status === "UNPAID" && <p>Thanh toán cho nhân viên giao hàng. Cửa hàng xác nhận sau khi đối soát tiền thu hộ.</p>}
     {p.dueAt && p.status === "UNPAID" && <p>Hạn chuyển khoản: {dateTime(p.dueAt)}</p>}
     {qr.isFetching && <p role="status">Đang tải hướng dẫn chuyển khoản…</p>}
