@@ -22,6 +22,9 @@ public final class AssistantTurnPolicy {
     }
 
     public static boolean allowsCatalog(String message) {
+        if (AssistantGuardrail.evaluateInput(message) != AssistantGuardrail.Decision.ALLOW) {
+            return false;
+        }
         String text = cleanMessage(message);
 
         if (text.matches(SOCIAL_MESSAGE)) {
