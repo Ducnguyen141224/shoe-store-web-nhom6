@@ -38,7 +38,7 @@ class AuthControllerTest {
                 null, null, null, "CUSTOMER", "ACTIVE", "NEW", true));
         AuthController controller = new AuthController(accounts, mock(RegistrationOtpService.class), manager,
                 new HttpSessionSecurityContextRepository(), new HttpSessionCsrfTokenRepository(),
-                new AuthenticationRateLimiter(),mock(WishlistService.class),new CartSessionService());
+                new AuthenticationRateLimiter(),mock(WishlistService.class),new CartSessionService(),mock(iuh.fit.soleva.core.service.AccountCartService.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         var guestCart = OrderSessionController.cart(request.getSession(true));
         guestCart.lines = java.util.List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(17L, 2));
@@ -66,7 +66,7 @@ class AuthControllerTest {
         when(manager.authenticate(any())).thenThrow(new BadCredentialsException("wrong"));
         AuthenticationRateLimiter limiter = new AuthenticationRateLimiter();
         AuthController controller = new AuthController(accounts, mock(RegistrationOtpService.class), manager,
-                new HttpSessionSecurityContextRepository(), new HttpSessionCsrfTokenRepository(), limiter,mock(WishlistService.class),new CartSessionService());
+                new HttpSessionSecurityContextRepository(), new HttpSessionCsrfTokenRepository(), limiter,mock(WishlistService.class),new CartSessionService(),mock(iuh.fit.soleva.core.service.AccountCartService.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
 

@@ -49,6 +49,13 @@ public class EmailDeliveryStore {
     }
 
     @Transactional
+    public void retireNewsletter(Long id) {
+        EmailOutbox message = outbox.findById(id).orElseThrow();
+        message.setStatus("FAILED");
+        message.setLastError("NEWSLETTER_REMOVED");
+    }
+
+    @Transactional
     public void retry(Long id) {
         EmailOutbox message = outbox.findById(id).orElseThrow(() ->
                 new ApiException(HttpStatus.NOT_FOUND, "EMAIL_NOT_FOUND", "Không tìm thấy email."));

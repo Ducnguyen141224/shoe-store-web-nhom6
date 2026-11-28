@@ -1,5 +1,7 @@
 # Kế hoạch backend SOLEVA
 
+**Cập nhật 27/11/2026:** Chức năng nhận bản tin (Newsletter) đã được gỡ khỏi giao diện, API và luồng gửi mail. Các đề mục Newsletter bên dưới là kế hoạch cũ, không còn nằm trong phạm vi hiện tại. Form Liên hệ và email tài khoản/đơn hàng vẫn hoạt động.
+
 Ngày khảo sát: 14/10/2026. Cập nhật cấu trúc: 15/10/2026. Trạng thái: khung Java Maven và package theo tầng `core`, `infrastructure`, `presentation`; chưa hiện thực backend.
 
 Cập nhật database 20/10/2026: `backend/pom.xml` dùng Spring Boot 3.5.16, Java 21; đã thêm thư viện API, bảo mật, OAuth2, JPA/MariaDB, Flyway, email, Actuator, OpenAPI, mapping, CSV/PDF/QR và kiểm thử. Cấu hình kết nối mẫu dùng biến môi trường trong `backend/src/main/resources/application.properties`; chưa thêm class Java hoặc migration. Danh mục và cách kiểm tra hiện tại nằm trong `backend/README.md`.

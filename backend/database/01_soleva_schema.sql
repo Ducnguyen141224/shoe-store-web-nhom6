@@ -1,5 +1,5 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 38 bảng nghiệp vụ (gộp V1..V11).
+-- File 1/2: Tạo database `soleva` và toàn bộ 38 bảng nghiệp vụ (gộp V1..V12).
 -- Đã gồm promotions và promotion_products; database mới không cần chạy riêng migration V9.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
@@ -9,7 +9,7 @@
 -- - Không chạy lại vào database đang có sẵn bảng (CREATE TABLE sẽ dừng khi trùng bảng).
 -- - Bảng vector AI `soleva_vectors_gemini_001_v1` sẽ được Spring AI tự tạo khi bật AI_RAG_ENABLED=true.
 -- - Múi giờ chuẩn UTC DATETIME(6); tiền tệ VND lưu dạng DECIMAL(19,0).
--- - Giỏ hàng và mã giảm giá đang áp dụng nằm trong HttpSession (không có bảng carts).
+-- - Giỏ Guest và báo giá nằm trong HttpSession; giỏ tài khoản lưu trong account_carts.
 
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
@@ -717,3 +717,13 @@ INSERT INTO assistant_history_outbox(user_id,conversation_id,revision,payload_js
 SELECT c.user_id,c.conversation_id,c.revision,c.state_json,c.updated_at,UTC_TIMESTAMP(6)
 FROM assistant_conversations c
 WHERE NOT EXISTS (SELECT 1 FROM assistant_history_outbox o WHERE o.conversation_id=c.conversation_id);
+-- Durable selections only; Guest carts and signed checkout quotes stay in HttpSession.
+CREATE TABLE IF NOT EXISTS account_carts (
+    user_id BIGINT UNSIGNED NOT NULL,
+    state_json LONGTEXT NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (user_id),
+    CONSTRAINT fk_account_cart_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT ck_account_cart_json CHECK (JSON_VALID(state_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

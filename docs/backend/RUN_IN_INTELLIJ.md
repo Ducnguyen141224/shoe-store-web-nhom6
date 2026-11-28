@@ -79,9 +79,6 @@ Prefix chung `/api/v1`. ID và tiền trả dưới dạng chuỗi; version/số
 | GET/PUT/DELETE `/wishlist[/{productId}]` | Guest lưu Session; login gộp vào SQL |
 | GET/PUT/DELETE `/me/wishlist[/{productId}]` | Wishlist tài khoản, cần login |
 | GET/POST `/admin/coupons`; PUT `/admin/coupons/{id}` | Admin, thời hạn/giảm/hạn mức/version |
-| POST `/newsletter/subscriptions` | `{email,consent:true}`, chống trùng email chuẩn hóa |
-| POST `/newsletter/confirm`, `/newsletter/unsubscribe` | `{token}`, token có hash, dùng một lần |
-| GET `/newsletter/confirm?token=...`, `/newsletter/unsubscribe?token=...` | Trang xác nhận: GET không thay trạng thái; người dùng bấm POST |
 | POST `/contact-messages` | `{fullName,email,subject,message}` |
 | GET `/admin/contact-messages`; PATCH `/admin/contact-messages/{id}` | Admin; cập nhật `{status:"IN_PROGRESS"}` hoặc NEW/RESOLVED |
 | GET `/dev/mail` | Chỉ profile local và ADMIN; xem 20 mail mới nhất để thử token khi chưa có SMTP |
@@ -124,9 +121,9 @@ Không bật đồng thời local và sqlserver. Catalog/tài khoản/coupon ở
 
 Chạy cùng bộ API test trên SQL Server test độc lập bằng cách cung cấp `TEST_DB_URL`, `TEST_DB_USERNAME`, `TEST_DB_PASSWORD` rồi chạy `SqlServerStoreApiTest`. Test tạo fixture/đơn trong DB chỉ định; không xóa/reset schema. Khi không có `TEST_DB_URL`, suite này được skip. Kết quả H2 không chứng minh hành vi khóa/collation/SQL Server.
 
-## 7. Newsletter và mail
+## 7. Mail tài khoản và đơn hàng
 
-Mặc định `MAIL_ENABLED=false`: mail được lưu vào outbox, không gửi ra Internet. Admin local xem `/api/v1/dev/mail`, mở link xác nhận và bấm nút; có thể kiểm tra confirm/unsubscribe hoàn chỉnh mà chưa có SMTP.
+Mặc định `MAIL_ENABLED=false`: mail được lưu vào outbox, không gửi ra Internet. Chức năng đăng ký nhận bản tin đã được gỡ khỏi giao diện và API; email tài khoản và đơn hàng tiếp tục sử dụng outbox. Email bản tin cũ còn chờ được dừng gửi, dữ liệu lịch sử được giữ lại.
 
 Gửi mail thật: đặt `MAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH`, `SMTP_STARTTLS`, `MAIL_FROM`, `PUBLIC_URL`. Worker retry tối đa 5 lần với backoff; SMTP lỗi không rollback tài khoản/đơn đã commit. Nội dung outbox có token chờ gửi, chỉ admin local được xem preview; không log token. SMTP có cơ chế gửi ít nhất một lần, nên có khả năng nhận lại mail nếu process dừng sau khi SMTP nhận nhưng trước khi cập nhật SENT.
 

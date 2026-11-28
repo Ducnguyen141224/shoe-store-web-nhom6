@@ -19,14 +19,6 @@
 .wishlist-page { min-height: 45vh; }
 .wishlist-page > .listing-grid { margin-top: 28px; }
 .wishlist-page > .empty-state { min-height: 280px; }
-.newsletter-signup { display: grid; gap: 12px; max-width: 360px; margin-top: 18px; }
-.newsletter-signup .newsletter { width: 100%; max-width: none; margin-top: 0; }
-.newsletter-signup .newsletter button { display: grid; place-items: center; flex: 0 0 48px; cursor: pointer; }
-.newsletter-signup .newsletter button:disabled { opacity: .45; cursor: not-allowed; }
-.newsletter-consent { display: flex; align-items: flex-start; gap: 8px; color: var(--graphite); font-size: 11px; line-height: 1.6; }
-.newsletter-consent input { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 2px; accent-color: var(--cobalt); }
-.newsletter-signup [role] { font-size: 12px; overflow-wrap: anywhere; }
-.newsletter-signup [role='alert'] { color: var(--danger); }
 .catalog-filter-panel fieldset { gap: 16px; min-width: 0; }
 .catalog-filter-panel legend { margin-bottom: 4px; }
 .catalog-filter-panel .field { color: var(--graphite); font-size: 12px; }

@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { NewsletterForm } from "@/components/store/newsletter-form";
 
 const columns = [
   ["Mua sắm", [["Sản phẩm", "/san-pham"], ["Giày nam", "/san-pham?gioi-tinh=nam"], ["Giày nữ", "/san-pham?gioi-tinh=nu"], ["Sản phẩm mới", "/san-pham?sap-xep=moi"]]],
@@ -15,7 +14,6 @@ export function Footer() {
         <div className="footer-brand">
           <div className="brand">SOLEVA</div>
           <p className="body-copy mt-4 text-sm">Giày cho chuyển động thật, được chọn theo cách của bạn.</p>
-          <NewsletterForm />
         </div>
         {columns.map(([title, items]) => (
           <div className="footer-column" key={title}>

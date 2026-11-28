@@ -53,8 +53,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login: async (request) => {
       const user = await authService.login(request);
       setAuthExit(null);
-      // The server rotates the session ID but keeps the guest cart. Keep its cache
-      // mounted and refresh totals/user-specific coupon conditions after login.
+      // The server restores a nonempty account cart, otherwise adopts the guest cart.
+      // Await its refresh before continuing to checkout with the selected account.
       queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" && query.queryKey[0] !== "cart" });
       queryClient.setQueryData(authKey, user);
       await queryClient.invalidateQueries({ queryKey: ["cart"] });

@@ -18,13 +18,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest({CartController.class, OrderSessionController.class, PromotionController.class})
-@Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class})
+@Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class, AccountCartService.class})
 class GuestCartSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean CheckoutPricingService pricing;
     @MockitoBean CheckoutDataRepository data;
     @MockitoBean CartReadService cartRead;
     @MockitoBean PromotionService promotions;
+    @MockitoBean AccountCartRepository accountCarts;
     @MockitoBean UserRepository users;
     @MockitoBean UserDetailsService userDetails;
 
