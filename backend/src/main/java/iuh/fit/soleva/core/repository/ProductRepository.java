@@ -27,6 +27,10 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
         """)
     List<Long> findVisibleComparisonIds(String name, LifecycleStatus status);
 
+    @EntityGraph(attributePaths = "category")
+    @Query("select p from Product p where p.lifecycleStatus = iuh.fit.soleva.core.entity.Product.LifecycleStatus.ACTIVE and p.category.active = true")
+    List<Product> findAllVisible();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")
     Optional<Product> findByIdForUpdate(Long id);

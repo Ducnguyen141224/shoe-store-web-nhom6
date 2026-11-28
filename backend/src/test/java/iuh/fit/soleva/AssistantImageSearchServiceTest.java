@@ -146,4 +146,63 @@ class AssistantImageSearchServiceTest {
         service.search(new AssistantImageSearchRequest(image(), "   ", 3L), 7L);
         verify(retrieval).retrieve(argThat(q -> q.contains("Sneaker trắng đế thấp") && !q.contains("Yêu cầu của khách:")), any());
     }
+
+    @Test void shopProductImageMatches100PercentWithoutCallingExternalVisionAi() {
+        var matcher = mock(iuh.fit.soleva.infrastructure.ai.CatalogImageMatcher.class);
+        var catalog = mock(AssistantCatalogReader.class);
+        var fullService = new AssistantImageSearchService(
+                new CatalogImageStorage(directory.toString()), analyzer, retrieval, memory, matcher, catalog);
+
+        var matchedProduct = new AssistantProduct(88L, "Biti's Hunter Aura 2.0", "bitis-hunter-aura", new BigDecimal("825000"),
+                List.of(new AssistantProduct.AvailableVariant("Nâu", "38", 5),
+                        new AssistantProduct.AvailableVariant("Đen", "38", 4)));
+        when(matcher.findExactShopMatch(any())).thenReturn(java.util.Optional.of(
+                new iuh.fit.soleva.infrastructure.ai.CatalogImageMatcher.ShopImageMatch(
+                        List.of(88L), "Biti's Hunter Aura 2.0", "Nâu", 1.0, true)));
+        when(catalog.currentProductsPrioritizingColor(eq(List.of(88L)), any(), eq("Nâu"), eq(4)))
+                .thenReturn(List.of(matchedProduct));
+
+        var answer = fullService.search(new AssistantImageSearchRequest(image(), "", 3L), 7L);
+        assertThat(answer.retrievalStatus()).isEqualTo("MATCHED");
+        assertThat(answer.products()).containsExactly(matchedProduct);
+        assertThat(answer.reply()).contains("khớp 100%", "Biti's Hunter Aura 2.0", "phối màu Nâu");
+        verifyNoInteractions(analyzer, retrieval);
+    }
+
+    @Test void visuallySimilarImageDoesNotClaimHundredPercentIdentity() {
+        var matcher = mock(iuh.fit.soleva.infrastructure.ai.CatalogImageMatcher.class);
+        var catalog = mock(AssistantCatalogReader.class);
+        var fullService = new AssistantImageSearchService(
+                new CatalogImageStorage(directory.toString()), analyzer, retrieval, memory, matcher, catalog);
+        var product = new AssistantProduct(88L, "Hunter Aura", "hunter-aura", new BigDecimal("825000"),
+                List.of(new AssistantProduct.AvailableVariant("Nâu", "38", 5)));
+        when(matcher.findExactShopMatch(any())).thenReturn(java.util.Optional.of(
+                new iuh.fit.soleva.infrastructure.ai.CatalogImageMatcher.ShopImageMatch(List.of(88L), "Hunter Aura", "Nâu", 0.93, false)));
+        when(catalog.currentProductsPrioritizingColor(eq(List.of(88L)), any(), eq("Nâu"), eq(4))).thenReturn(List.of(product));
+        var answer = fullService.search(new AssistantImageSearchRequest(image(), "", 3L), 7L);
+        assertThat(answer.products()).containsExactly(product);
+        assertThat(answer.reply()).contains("tương đồng cao").doesNotContain("100%");
+        verifyNoInteractions(analyzer, retrieval);
+    }
+
+    @Test void shopProductImageWithoutRequestedSizeExplainsAndFallsBackToClosestSimilar() {
+        var matcher = mock(iuh.fit.soleva.infrastructure.ai.CatalogImageMatcher.class);
+        var catalog = mock(AssistantCatalogReader.class);
+        var fullService = new AssistantImageSearchService(
+                new CatalogImageStorage(directory.toString()), analyzer, retrieval, memory, matcher, catalog);
+
+        when(matcher.findExactShopMatch(any())).thenReturn(java.util.Optional.of(
+                new iuh.fit.soleva.infrastructure.ai.CatalogImageMatcher.ShopImageMatch(
+                        List.of(88L), "Biti's Hunter Aura 2.0", "Nâu", 0.96, false)));
+        when(catalog.currentProductsPrioritizingColor(eq(List.of(88L)), any(), eq("Nâu"), eq(4)))
+                .thenReturn(List.of());
+        when(matcher.visualSimilarityByProduct(any())).thenReturn(java.util.Map.of());
+        when(retrieval.retrieveClosestForImage(anyString(), any(), any(), any()))
+                .thenReturn(new AssistantRetrievalService.Retrieval("MATCHED", products()));
+
+        var answer = fullService.search(new AssistantImageSearchRequest(image(), "size 44", 3L), 7L);
+        assertThat(answer.retrievalStatus()).isEqualTo("MATCHED");
+        assertThat(answer.products()).isEqualTo(products());
+        assertThat(answer.reply()).contains("Biti's Hunter Aura 2.0", "size 44", "gần giống nhất");
+    }
 }
