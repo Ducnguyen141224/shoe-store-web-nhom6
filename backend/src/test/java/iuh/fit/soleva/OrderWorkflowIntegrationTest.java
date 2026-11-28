@@ -183,6 +183,11 @@ class OrderWorkflowIntegrationTest {
                     .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
             for (String sql:script.split(";")) if (!sql.isBlank()) data.update(sql);
         } catch (java.io.IOException error) { throw new IllegalStateException(error); }
+        for (String table : List.of("after_sales_events", "after_sales_requests", "exchange_events", "exchange_requests",
+                "account_carts", "assistant_history_outbox", "assistant_chat_accounts")) {
+            if (data.one("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?", table) != null)
+                data.update("DELETE FROM " + table);
+        }
         for (String table : List.of("assistant_order_drafts","assistant_conversations","reviews","refunds","payment_events","payments","coupon_redemptions",
                 "order_requests","order_status_history","inventory_movements","order_items","orders",
                 "email_outbox","audit_logs","wishlist_items","external_identities","password_action_tokens","users","coupons"))
