@@ -7,7 +7,7 @@ Hướng dẫn này dành cho môi trường local trên Windows với PowerShel
 ## 1. Công cụ cần có
 
 - Git và MariaDB 10.6 trở lên. HeidiSQL có thể dùng để import SQL và tạo tài khoản database.
-- JDK 21 và Maven 3.6.3 trở lên. Kiểm tra bằng `java -version` và `mvn -version`.
+- JDK 21. Dùng Maven Wrapper trong `backend/` hoặc Maven 3.6.3 trở lên; kiểm tra bằng `java -version` và `.\backend\mvnw.cmd -version`.
 - Node.js phù hợp với Vite trong `frontend/package-lock.json`: Node 20.19 trở lên hoặc 22.12 trở lên; kiểm tra bằng `node --version`.
 
 ```powershell
@@ -15,7 +15,7 @@ git clone https://github.com/Ducnguyen141224/shoe-store-web-nhom6.git
 Set-Location .\shoe-store-web-nhom6
 ```
 
-Nếu `mvn` không được nhận diện, cài Maven và thêm thư mục `bin` của Maven vào `PATH`, rồi mở PowerShell mới. Maven wrapper chưa có trong repository.
+Nếu `mvn` không được nhận diện, dùng `.\mvnw.cmd` trong `backend/` thay cho `mvn`; Maven Wrapper đã có trong repository. Với file cấu hình local, chạy `.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=local'` hoặc chọn Active profiles = local trong IntelliJ.
 
 ## 2. Database MariaDB
 

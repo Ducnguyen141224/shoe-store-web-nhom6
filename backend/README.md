@@ -8,7 +8,7 @@ Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.
 - Artifact ID: `soleva-backend`.
 - Version: `0.0.1-SNAPSHOT`.
 
-Đã có class khởi động và API REST cho tài khoản, phiên đăng nhập, hồ sơ, quản trị khách hàng và email. Cấu hình kết nối MariaDB nằm trong `src/main/resources/application.properties`. Các API sản phẩm, giỏ và đơn hàng thuộc phần việc khác của nhóm. Xem [ACCOUNT_API.md](../docs/backend/ACCOUNT_API.md) để biết contract và trạng thái tích hợp.
+Đã tích hợp API REST cho tài khoản, catalog, giỏ, đơn hàng, kho, thanh toán/hoàn tiền, hậu mãi, quản trị và trợ lý AI. Cấu hình chung nằm trong `src/main/resources/application.properties`; cấu hình riêng dùng `application-local.properties` với profile `local`. MariaDB giữ nghiệp vụ/tracking/vector, MongoDB giữ lịch sử chatbot đầy đủ. Xem [README chính](../README.md) để chạy toàn bộ dự án và [ACCOUNT_API.md](../docs/backend/ACCOUNT_API.md) cho contract tài khoản.
 
 Đăng ký bằng email nay cần mã OTP gửi qua SMTP; đăng nhập Google có thể bật bằng Client ID/Secret. Với database đã import, chạy script bổ sung bảng OTP trước khi khởi động bản backend này. Xem [SOCIAL_AND_OTP_SETUP.md](../docs/backend/SOCIAL_AND_OTP_SETUP.md) để cấu hình và kiểm tra từng bước.
 
@@ -23,6 +23,8 @@ Riêng `commons-lang3.version` được ghi đè thành 3.21.0 vì BOM đang ch�
 | API | `spring-boot-starter-web`, `spring-boot-starter-validation` | Spring MVC REST, JSON, upload multipart và kiểm tra request |
 | Bảo mật | `spring-boot-starter-security`, `spring-boot-starter-oauth2-client` | Session, phân quyền, CSRF và nền tảng đăng nhập OAuth2/OIDC |
 | Dữ liệu | `spring-boot-starter-data-jpa`, `mariadb-java-client` (runtime) | Repository JPA, Hibernate, transaction và MariaDB |
+| Lịch sử chat | `spring-boot-starter-data-mongodb` | MongoTemplate và kho lịch sử MongoDB |
+| AI | Spring AI OpenAI và MariaDB Vector Store | Chat tương thích OpenAI, Gemini embedding trực tiếp và truy xuất vector |
 | Migration | `flyway-core`, `flyway-mysql` (runtime) | Quản lý lịch sử schema MariaDB |
 | Email | `spring-boot-starter-mail` | SMTP cho đăng ký, đơn hàng và đặt lại mật khẩu |
 | Theo dõi | `spring-boot-starter-actuator` | Health check và thông tin vận hành |
@@ -47,7 +49,7 @@ mvn verify
 mvn dependency:tree
 ```
 
-`mvn verify` chạy unit test và MockMvc security test rồi đóng gói executable JAR. Hiện chưa có kiểm thử tích hợp MariaDB; muốn chạy kiểm thử loại đó cần Docker hoặc MariaDB và cấu hình database.
+`mvn verify` chạy các test đủ điều kiện rồi đóng gói executable JAR. Repository đã có integration test MariaDB/MongoDB; cần database riêng và thuộc tính kích hoạt tương ứng. Test thiếu điều kiện được skipped, không phải đã đạt. Xem [báo cáo tích hợp](../docs/INTEGRATION_CHECK_20261128.md) để biết kết quả và giới hạn. Có thể dùng `.\mvnw.cmd` thay `mvn` trên Windows.
 
 Sau khi tạo schema và đặt biến môi trường, chạy `mvn spring-boot:run` hoặc executable JAR trong `target/`.
 
@@ -61,7 +63,7 @@ Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã 
 
 Admin vào **Khuyến mãi → Ưu đãi theo đợt** để thêm, sửa, bật/tắt hoặc xóa đợt, chọn sản phẩm và thời gian hiệu lực. Có thể giảm phần trăm (1–99%) hoặc số tiền trên mỗi sản phẩm. Nếu nhiều đợt trùng nhau, áp dụng giá thấp nhất, không cộng dồn các đợt. Mã giảm giá đơn hàng hiện có vẫn áp dụng riêng trên tiền hàng sau ưu đãi sản phẩm. Đơn đã tạo giữ giá chụp tại thời điểm đặt hàng; sửa/xóa ưu đãi không sửa các đơn cũ.
 
-Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V13, gồm 41 bảng với khuyến mãi, đổi hàng và hậu mãi; file 02 tạo thêm quyền STAFF. Không cần chạy riêng V9/V10/V11 cho database mới. Admin tạo ưu đãi và tài khoản nhân viên từ giao diện quản trị.
+Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V13, gồm 41 bảng với khuyến mãi, đổi hàng và hậu mãi; file 02 tạo thêm quyền STAFF. Không chạy riêng các migration đã hợp nhất cho database mới. Admin tạo ưu đãi và tài khoản nhân viên từ giao diện quản trị.
 
 Database đã có dữ liệu và thiếu hai bảng khuyến mãi: chạy `src/main/resources/db/migration/V9__product_promotions.sql` trên schema `soleva` trước khi chạy backend mới. Không import lại schema nền vào database đang sử dụng. Nếu đã quản lý Flyway thì áp dụng V9 qua luồng migration hiện có; cấu hình mặc định của dự án vẫn tắt Flyway.
 
