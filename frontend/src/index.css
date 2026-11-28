@@ -115,9 +115,6 @@ html { scrollbar-color: var(--graphite) var(--surface); scrollbar-width: thin; }
 .footer-column h2 { margin-bottom: 6px; font-size: 13px; font-weight: 800; }
 .footer-column a { color: var(--graphite); }
 .footer-column a:hover { color: var(--cobalt); }
-.newsletter { display: flex; max-width: 360px; margin-top: 18px; }
-.newsletter input { min-width: 0; flex: 1; height: 44px; border: 1px solid var(--rule); border-right: 0; border-radius: 8px 0 0 8px; padding: 0 12px; background: #fff; }
-.newsletter button { width: 48px; border: 0; border-radius: 0 8px 8px 0; background: var(--carbon); color: #fff; }
 .footer-bottom { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--rule); padding-block: 20px; color: var(--muted); font-size: 12px; }
 
 .field { display: grid; gap: 7px; }

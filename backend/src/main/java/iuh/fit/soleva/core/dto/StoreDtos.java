@@ -56,9 +56,6 @@ public final class StoreDtos {
     public record CouponResponse(String id, String code, String discountType, String discountValue,
             String maximumDiscount, String minimumSubtotal, Instant startsAt, Instant expiresAt,
             Integer usageLimit, Integer perUserLimit, int usedCount, boolean active, long version) { }
-    public record EmailRequest(@NotBlank @Email @Size(max=254) String email,
-            @AssertTrue(message="Cần đồng ý nhận bản tin") boolean consent) { }
-    public record TokenRequest(@NotBlank @Size(min=43,max=43) String token) { }
     public record ContactRequest(@NotBlank @Size(max=120) String fullName,
             @NotBlank @Email @Size(max=254) String email,
             @NotBlank @Size(max=160) String subject,

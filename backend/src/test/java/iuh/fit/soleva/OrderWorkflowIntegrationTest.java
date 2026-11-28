@@ -449,12 +449,13 @@ class OrderWorkflowIntegrationTest {
         var session=new MockHttpSession();
         var cart=OrderSessionController.cart(session);
         cart.lines=List.of(new CheckoutCart.Line(variant,1));
-        cart.quote=pricing.calculate(cart,buyer,false);
+        mvc.perform(get("/api/v1/checkout/quote").session(session).with(user(principal))).andExpect(status().isOk());
+        cart=OrderSessionController.cart(session);
         String body=json.writeValueAsString(request(cart,PaymentMethod.COD));
         mvc.perform(post("/api/v1/orders").session(session).with(user(principal)).with(csrf())
                 .header("Idempotency-Key","http-retry-key-001").contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.order.orderCode").exists());
-        assertThat(cart.lines).isEmpty();
+        assertThat(OrderSessionController.cart(session).lines).isEmpty();
         mvc.perform(post("/api/v1/orders").session(session).with(user(principal)).with(csrf())
                 .header("Idempotency-Key","http-retry-key-001").contentType("application/json").content(body))
                 .andExpect(status().isOk());

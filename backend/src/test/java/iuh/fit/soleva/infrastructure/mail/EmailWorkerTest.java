@@ -34,7 +34,7 @@ class EmailWorkerTest {
     }
 
     @Test
-    void engagementUsesCustomSubjectAndOrderCreatedIncludesRecipientName() {
+    void retiredNewsletterIsNotSentAndOrderCreatedStillIncludesRecipientName() {
         EmailDeliveryStore store = mock(EmailDeliveryStore.class);
         JavaMailSender mail = mock(JavaMailSender.class);
         TokenPayloadCipher cipher = mock(TokenPayloadCipher.class);
@@ -49,10 +49,11 @@ class EmailWorkerTest {
         worker.deliver();
 
         ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mail, times(2)).send(captor.capture());
+        verify(mail).send(captor.capture());
+        verify(store).retireNewsletter(1L);
+        verify(store, never()).sent(1L);
         List<SimpleMailMessage> sent = captor.getAllValues();
-        assertEquals("Ưu đãi cuối tuần", sent.get(0).getSubject());
-        assertEquals("SOLEVA xác nhận đơn hàng", sent.get(1).getSubject());
-        assertTrue(sent.get(1).getText().contains("Xin chào Nguyễn Minh Anh,"));
+        assertEquals("SOLEVA xác nhận đơn hàng", sent.get(0).getSubject());
+        assertTrue(sent.get(0).getText().contains("Xin chào Nguyễn Minh Anh,"));
     }
 }
