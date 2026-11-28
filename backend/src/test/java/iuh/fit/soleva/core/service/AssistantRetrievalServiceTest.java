@@ -50,4 +50,38 @@ class AssistantRetrievalServiceTest {
         new AssistantRetrievalService(stores, catalog, sync).retrieve("Giày nữ size 35 dưới 10 nghìn", constraints);
         verify(catalog).currentProducts(List.of(1L), constraints);
     }
+
+    @Test void closestImageSearchPrioritizesMatchingTypeAndColorOverGenericVectorOrder() {
+        var store = mock(VectorStore.class);
+        when(stores.getIfAvailable()).thenReturn(store);
+        when(store.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(
+                new Document("slipper", Map.of("productId", 1L)),
+                new Document("black sneaker", Map.of("productId", 2L)),
+                new Document("pink sneaker", Map.of("productId", 3L))));
+
+        var slipper = new AssistantCatalogReader.SearchCandidate(
+                new iuh.fit.soleva.core.dto.AssistantProduct(1L, "Dép quai ngang", "dep-1", java.math.BigDecimal.TEN,
+                        List.of(new iuh.fit.soleva.core.dto.AssistantProduct.AvailableVariant("Hồng", "39", 4))),
+                "Dép Thông Dụng", "EVA", "Dép nhẹ", iuh.fit.soleva.core.entity.Product.Gender.FEMALE);
+        var blackSneaker = new AssistantCatalogReader.SearchCandidate(
+                new iuh.fit.soleva.core.dto.AssistantProduct(2L, "Giày Thể Thao Core", "sneaker-den", java.math.BigDecimal.TEN,
+                        List.of(new iuh.fit.soleva.core.dto.AssistantProduct.AvailableVariant("Đen", "39", 4))),
+                "Giày Thể Thao", "Mesh", "Sneaker êm chân", iuh.fit.soleva.core.entity.Product.Gender.UNISEX);
+        var pinkSneaker = new AssistantCatalogReader.SearchCandidate(
+                new iuh.fit.soleva.core.dto.AssistantProduct(3L, "Giày Thể Thao Aura", "sneaker-hong", java.math.BigDecimal.TEN,
+                        List.of(new iuh.fit.soleva.core.dto.AssistantProduct.AvailableVariant("Trắng", "39", 2),
+                                new iuh.fit.soleva.core.dto.AssistantProduct.AvailableVariant("Hồng", "39", 5))),
+                "Giày Thể Thao", "Mesh", "Sneaker cổ thấp", iuh.fit.soleva.core.entity.Product.Gender.FEMALE);
+
+        when(catalog.searchCandidates(any())).thenReturn(List.of(slipper, blackSneaker, pinkSneaker));
+        var hints = AssistantRetrievalService.VisualSearchHints.from(
+                "Sneaker thể thao cổ thấp màu hồng phối trắng", "the thao", "hong", "trang");
+
+        var result = new AssistantRetrievalService(stores, catalog, sync)
+                .retrieveClosestForImage("Tìm giày tương tự", AssistantSearchConstraints.parse(""), hints, Map.of());
+        assertThat(result.status()).isEqualTo("MATCHED");
+        assertThat(result.products().getFirst().id()).isEqualTo(3L);
+        assertThat(result.products().getFirst().variants().getFirst().color()).isEqualTo("Hồng");
+        assertThat(result.products()).extracting(iuh.fit.soleva.core.dto.AssistantProduct::id).doesNotContain(1L);
+    }
 }

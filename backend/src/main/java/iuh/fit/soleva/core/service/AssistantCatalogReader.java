@@ -23,6 +23,13 @@ public class AssistantCatalogReader {
     }
 
     public record CatalogText(Long id, String text) { }
+    public record SearchCandidate(
+            AssistantProduct product,
+            String categoryName,
+            String material,
+            String description,
+            Product.Gender gender
+    ) { }
 
     @Transactional(readOnly = true)
     public List<CatalogText> documents() {
@@ -85,6 +92,60 @@ public class AssistantCatalogReader {
                             p.getName(), p.getSlug(), promotions.price(p.getId(), p.getPrice()), available));
                 });
         return ids.stream().map(current::get).filter(Objects::nonNull).limit(Math.clamp(limit, 1, 8)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssistantProduct> currentProductsPrioritizingColor(List<Long> ids, AssistantSearchConstraints constraints,
+                                                                   String preferredColor, int limit) {
+        return currentProducts(ids, constraints, limit).stream()
+                .map(p -> prioritizeColor(p, preferredColor))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SearchCandidate> searchCandidates(AssistantSearchConstraints constraints) {
+        var visible = products.findAllVisible();
+        if (visible.isEmpty()) return List.of();
+        var ids = visible.stream().map(Product::getId).toList();
+        var byProduct = variants.findForAssistant(ids).stream()
+                .filter(v -> v.isActive() && v.isStockInitialized() && v.getStockQuantity() > 0
+                        && v.getColor().isActive() && v.getSize().isActive())
+                .filter(v -> constraints.matchesVariant(v.getColor().getName(), v.getSize().getLabel()))
+                .collect(java.util.stream.Collectors.groupingBy(v -> v.getProduct().getId()));
+        var priceMap = promotions.prices(visible);
+        var result = new ArrayList<SearchCandidate>();
+        for (var p : visible) {
+            if (!constraints.matchesType(p)) continue;
+            var effectivePrice = priceMap.getOrDefault(p.getId(), p.getPrice());
+            if (effectivePrice == null || !constraints.matchesProduct(effectivePrice, p.getGender())) continue;
+            var available = byProduct.getOrDefault(p.getId(), List.of()).stream()
+                    .map(v -> new AssistantProduct.AvailableVariant(v.getColor().getName(),
+                            v.getSize().getLabel(), v.getStockQuantity()))
+                    .toList();
+            if (available.isEmpty()) continue;
+            result.add(new SearchCandidate(
+                    new AssistantProduct(p.getId(), p.getName(), p.getSlug(), effectivePrice, available),
+                    p.getCategory().getName(),
+                    Objects.toString(p.getMaterial(), ""),
+                    Objects.toString(p.getDescription(), ""),
+                    p.getGender()
+            ));
+        }
+        return result;
+    }
+
+    public static AssistantProduct prioritizeColor(AssistantProduct product, String preferredColor) {
+        if (preferredColor == null || preferredColor.isBlank() || product.variants().size() <= 1) return product;
+        String target = AssistantSearchConstraints.normalize(preferredColor).trim();
+        if (target.isEmpty()) return product;
+        var sorted = new ArrayList<>(product.variants());
+        sorted.sort(Comparator.comparingInt(v -> {
+            String vc = AssistantSearchConstraints.normalize(v.color()).trim();
+            if (vc.equals(target)) return 0;
+            if (vc.contains(target) || target.contains(vc)) return 1;
+            return 2;
+        }));
+        return new AssistantProduct(product.id(), product.name(), product.slug(), product.price(), List.copyOf(sorted));
     }
 
     private boolean visible(Product product) {

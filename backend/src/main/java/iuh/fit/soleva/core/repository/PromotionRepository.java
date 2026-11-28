@@ -14,4 +14,8 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long> {
 
     @Query("select p from Promotion p join p.productIds productId where productId = :productId and p.active = true and p.startsAt <= :now and p.endsAt > :now")
     List<Promotion> applicable(long productId, Instant now);
+
+    @EntityGraph(attributePaths = "productIds")
+    @Query("select distinct p from Promotion p where p.active = true and p.startsAt <= :now and p.endsAt > :now")
+    List<Promotion> findRunning(Instant now);
 }
