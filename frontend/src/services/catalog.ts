@@ -19,6 +19,15 @@ export type Detail = { product: CatalogProduct; primaryImage: CatalogImage | nul
   variants: Variant[]; selectedColorId: number | null; availableSizes: ShoeSize[]; selectedVariant: Variant | null; canAddToCart: boolean;
   reviews: { count: number; averageRating: number } };
 export const json = <T>(path: string, body: unknown, method = "POST") => apiRequest<T>(path, { method, body: JSON.stringify(body) });
+export function updateVariant(variantId: number, patch: {
+  active: boolean;
+  version: number;
+  details?: { sku: string; colorId: number; sizeId: number };
+}) {
+  return json<{ productId: number; productVersion: number; variant: Variant }>(
+    "/admin/variants/" + variantId, patch, "PATCH",
+  );
+}
 export const queryString = (values: Record<string, string | number | undefined>) => new URLSearchParams(
   Object.entries(values).filter(([, value]) => value !== undefined && value !== "").map(([key, value]) => [key, String(value)])).toString();
 

@@ -57,7 +57,9 @@ public class ProductRelationRepository {
     }
 
     public boolean hasVariantOrderItems(Long variantId) {
-        return tableExists("order_items") && exists("select count(*) from order_items where variant_id = ?", variantId);
+        // Callers lock the variant first. Use a current read so a just-committed order is visible.
+        return tableExists("order_items") && !jdbc.queryForList(
+                "select id from order_items where variant_id = ? limit 1 for update", Long.class, variantId).isEmpty();
     }
 
     private boolean tableExists(String table) {

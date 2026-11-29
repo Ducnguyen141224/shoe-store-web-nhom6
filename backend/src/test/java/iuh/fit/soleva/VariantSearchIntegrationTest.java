@@ -258,6 +258,68 @@ class VariantSearchIntegrationTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LAST_ACTIVE_VARIANT"));
     }
 
+    @Test void editingDetailsKeepsVariantIdAndStockAndRejectsStaleVersion() throws Exception {
+        var variant = add(product(), List.of(row(color(), size("40"), 5))).variants().getFirst();
+        var newColor = color();
+        var newSize = size("41");
+        String newSku = "EDIT-" + unique().toUpperCase(Locale.ROOT);
+        var patch = new VariantPatch(true, variant.version(),
+                new VariantDetails(newColor.id(), newSize.id(), newSku.toLowerCase(Locale.ROOT)));
+
+        mvc.perform(patch("/api/v1/admin/variants/{id}", variant.variantId()).with(user("a").roles("ADMIN"))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(patch)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.variant.variantId").value(variant.variantId()))
+                .andExpect(jsonPath("$.variant.sku").value(newSku))
+                .andExpect(jsonPath("$.variant.color.id").value(newColor.id()))
+                .andExpect(jsonPath("$.variant.size.id").value(newSize.id()))
+                .andExpect(jsonPath("$.variant.availableQuantity").value(5))
+                .andExpect(jsonPath("$.variant.version").value(variant.version() + 1));
+
+        mvc.perform(patch("/api/v1/admin/variants/{id}", variant.variantId()).with(user("a").roles("ADMIN"))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(patch)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_VERSION"));
+    }
+
+    @Test void editingDetailsRejectsAnExistingColorSizePair() throws Exception {
+        var color = color();
+        var size40 = size("40");
+        var size41 = size("41");
+        var variant = add(product(), List.of(row(color, size40, 1), row(color, size41, 1))).variants().getFirst();
+        var patch = new VariantPatch(true, variant.version(),
+                new VariantDetails(color.id(), size41.id(), variant.sku()));
+
+        mvc.perform(patch("/api/v1/admin/variants/{id}", variant.variantId()).with(user("a").roles("ADMIN"))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(patch)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_COMBINATION"));
+    }
+
+    @Test void editingDetailsRejectsAnotherVariantsSku() throws Exception {
+        var color = color();
+        var size = size("40");
+        var first = add(product(), List.of(row(color, size, 1))).variants().getFirst();
+        var other = add(product(), List.of(row(color, size, 1))).variants().getFirst();
+        var patch = new VariantPatch(true, first.version(),
+                new VariantDetails(color.id(), size.id(), other.sku()));
+
+        mvc.perform(patch("/api/v1/admin/variants/{id}", first.variantId()).with(user("a").roles("ADMIN"))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(patch)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_SKU"));
+    }
+
+    @Test void orderedVariantDetailsAreProtectedWhileSalesStatusCanStillChange() throws Exception {
+        var variant = add(product(), List.of(row(color(), size("40"), 1))).variants().getFirst();
+        CatalogPurchaseFixture.purchaseVariant(jdbc, variant.variantId(), 501, "COMPLETED");
+        var hidden = variantService.update(variant.variantId(), new VariantPatch(false, variant.version())).variant();
+        assertThat(hidden.active()).isFalse();
+        var patch = new VariantPatch(false, hidden.version(),
+                new VariantDetails(hidden.color().id(), hidden.size().id(), "EDIT-" + unique()));
+
+        mvc.perform(patch("/api/v1/admin/variants/{id}", hidden.variantId()).with(user("a").roles("ADMIN"))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(patch)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VARIANT_IN_ORDERS"));
+    }
+
     @Test void orderedVariantCannotBeDeleted() throws Exception {
         var product = product();
         var variant = add(product, List.of(row(color(), size("40"), 1))).variants().getFirst();
