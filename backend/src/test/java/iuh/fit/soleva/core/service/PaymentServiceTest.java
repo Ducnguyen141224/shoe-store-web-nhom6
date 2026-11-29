@@ -58,6 +58,70 @@ class PaymentServiceTest {
         assertThat(result.getReference()).isEqualTo("ORDER-R0");
         assertThat(result.getConfirmedBy()).isEqualTo(7L);
     }
+    ConfirmPaymentRequest simpleReceipt() {
+        return ConfirmPaymentRequest.builder().version(0L).expectedReference("ORDER-R0").confirmedBy(7L).build();
+    }
+    void noPreviousReceipt(String source) {
+        when(data.one("SELECT payment_id,event_type,amount FROM payment_events WHERE source=? AND external_event_key=?",
+                source,"manual-receipt-1-r0")).thenReturn(null);
+    }
+    @Test void simpleConfirmationDoesNotRequireAmountOrReceiptAndUsesStoredMoney() {
+        try(var factory=jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(simpleReceipt())).isEmpty();
+        }
+        lock("SHIPPING"); noPreviousReceipt("MANUAL_COD");
+        when(payments.saveAndFlush(any())).thenAnswer(i->i.getArgument(0));
+        var result=service.confirmPayment(1L,simpleReceipt());
+        assertThat(result.getStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(result.getAmount()).isEqualByComparingTo("100000");
+        assertThat(result.getConfirmedBy()).isEqualTo(7L);
+        assertThat(result.getConfirmedAt()).isNotNull();
+        assertThat(result.getReference()).isEqualTo("ORDER-R0");
+        verify(data).one("SELECT payment_id,event_type,amount FROM payment_events WHERE source=? AND external_event_key=?",
+                "MANUAL_COD","manual-receipt-1-r0");
+    }
+    @Test void retryingSimpleConfirmationDoesNotRecordAnotherReceipt() {
+        lock("SHIPPING"); noPreviousReceipt("MANUAL_COD");
+        when(payments.saveAndFlush(any())).thenAnswer(i->i.getArgument(0));
+        var first=service.confirmPayment(1L,simpleReceipt());
+        when(data.one("SELECT id FROM payment_events WHERE payment_id=? AND external_event_key=? AND event_type='PAYMENT_RECEIVED'",
+                1L,"manual-receipt-1-r0")).thenReturn(Map.of("id",5L));
+        var retry=service.confirmPayment(1L,simpleReceipt());
+        assertThat(retry.getConfirmedAt()).isEqualTo(first.getConfirmedAt());
+        verify(payments,times(1)).saveAndFlush(any());
+        verify(data,times(1)).update(contains("INSERT INTO payment_events"),any(Object[].class));
+    }
+    @Test void simpleConfirmationStillRejectsChangedPayment() {
+        lock("SHIPPING"); payment.setAmount(new BigDecimal("200000")); payment.setVersion(1L);
+        assertThatThrownBy(()->service.confirmPayment(1L,simpleReceipt())).isInstanceOf(OrderConflictException.class);
+        verify(payments,never()).saveAndFlush(any());
+    }
+    @Test void simpleConfirmationStillRejectsChangedTransferReference() {
+        lock("SHIPPING"); payment.setReference("ORDER-R1");
+        assertThatThrownBy(()->service.confirmPayment(1L,simpleReceipt()))
+                .isInstanceOf(InvalidPaymentStateException.class).hasMessageContaining("Mã thanh toán đã thay đổi");
+        verify(payments,never()).saveAndFlush(any());
+    }
+    @Test void simpleQrConfirmationUsesCurrentAmount() {
+        lock("PENDING_CONFIRMATION"); payment.setMethod(PaymentMethod.BANK_QR);
+        noPreviousReceipt("MANUAL_BANK_QR");
+        payment.setDueAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(10));
+        when(payments.saveAndFlush(any())).thenAnswer(i->i.getArgument(0));
+        assertThat(service.confirmPayment(1L,simpleReceipt()).getStatus()).isEqualTo(PaymentStatus.PAID);
+        verify(data).one("SELECT payment_id,event_type,amount FROM payment_events WHERE source=? AND external_event_key=?",
+                "MANUAL_BANK_QR","manual-receipt-1-r0");
+    }
+    @Test void simpleLateQrReceiptCreatesPendingRefund() {
+        lock("CANCELLED"); payment.setMethod(PaymentMethod.BANK_QR); payment.setStatus(PaymentStatus.CANCELLED);
+        noPreviousReceipt("MANUAL_BANK_QR");
+        when(payments.saveAndFlush(any())).thenAnswer(i->i.getArgument(0));
+        var result=service.recordLateReceipt(1L,simpleReceipt());
+        assertThat(result.getStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
+        assertThat(result.getConfirmedBy()).isEqualTo(7L);
+        var saved=ArgumentCaptor.forClass(Refund.class); verify(refunds).save(saved.capture());
+        assertThat(saved.getValue().getAmount()).isEqualByComparingTo("100000");
+        assertThat(saved.getValue().getStatus()).isEqualTo(RefundStatus.PENDING);
+    }
     @Test void cannotConfirmRefundPendingPaymentAgain() {
         lock("CANCELLED"); payment.setStatus(PaymentStatus.REFUND_PENDING);
         assertThatThrownBy(()->service.confirmPayment(1L,receipt())).isInstanceOf(InvalidPaymentStateException.class);

@@ -8,10 +8,10 @@ Giữ JDBC URL/mật khẩu cá nhân hiện có. Proxy Vite giữ Host để th
 
 ## COD
 
-Khách chọn thanh toán khi nhận hàng. Admin vào Đơn hàng → Chi tiết:
+Khách chọn thanh toán khi nhận hàng. Admin vào Hủy / Đổi / Trả → Đơn hàng → Mở xử lý:
 
 1. Xác nhận đơn và chuyển đang giao.
-2. Sau đối soát tiền thu hộ, nhập số tiền thực nhận và mã biên lai, bấm xác nhận thu tiền.
+2. Sau đối soát tiền thu hộ, bấm **Xác nhận đã nhận tiền** và đồng ý trong hộp hỏi lại mã đơn, số tiền. Không cần nhập số tiền hay mã biên lai.
 3. Chuyển hoàn thành; backend chặn khi tiền chưa được xác nhận.
 
 ## QR
@@ -31,7 +31,9 @@ Sau đặt đơn, khách xem QR/số tiền/tài khoản/nội dung/hạn trong 
 
 Ảnh lấy từ VietQR; thông tin tài khoản và nội dung vẫn hiện nếu ảnh không tải được. QR chỉ hướng dẫn chuyển khoản, không tự xác nhận tiền.
 
-Admin đối chiếu tiền thực nhận, nhập đúng số tiền và mã giao dịch rồi xác nhận. Backend kiểm tra tiền/reference/version, khóa dữ liệu và chống dùng lại chứng từ; khách không có quyền ghi nhận thu tiền.
+Admin kiểm tra tài khoản ngân hàng rồi bấm **Xác nhận đã nhận tiền**. Backend lấy số tiền đã lưu, kiểm tra reference/version và lưu người, thời điểm xác nhận. Khóa xác nhận nội bộ được tạo ổn định theo thanh toán và revision để bấm lặp không ghi nhận thêm lần nữa; đây không phải mã giao dịch do ngân hàng cung cấp. Khách và STAFF không có quyền xác nhận thu tiền.
+
+API xác nhận nhận tiền chỉ cần `version` và `expectedReference`. Các trường `amount` và `reference` cũ là tùy chọn; nếu gửi `amount` thì phải khớp số tiền đã lưu. Nhận tiền chỉ cập nhật trạng thái thanh toán, không tự chuyển đơn sang Hoàn thành.
 
 ## Hủy, tiền đến muộn và hoàn
 
@@ -39,13 +41,13 @@ Admin đối chiếu tiền thực nhận, nhập đúng số tiền và mã gia
 - Hủy khi đã nhận tiền theo điều kiện nghiệp vụ: tạo refund PENDING. Admin hoàn bên ngoài hệ thống rồi nhập chứng từ để xác nhận.
 - Tổng hoàn đã xong và đang chờ không vượt tiền nhận.
 - QR nhận sau khi đơn đã hủy: dùng “Ghi nhận tiền đến sau khi hủy đơn”, tạo khoản chờ hoàn. Đơn vẫn CANCELLED, không trừ tồn lại.
-- Retry cùng chứng từ không thu/hoàn hai lần; dữ liệu đổi thì tải lại chi tiết để lấy version.
+- Bấm xác nhận nhận tiền lại không thu hai lần; xác nhận hoàn tiền vẫn dùng chứng từ hoàn. Dữ liệu đổi thì tải lại chi tiết để lấy version.
 
 Các nút này ghi nhận khoản đã thực sự nhận/hoàn, không phải lệnh chuyển tiền ngân hàng. Chưa có webhook tự đối soát hay lệnh hoàn tiền tự động.
 
 ## Kiểm tra demo
 
-Thử COD đến COMPLETED; QR với cùng hạn giữa thông tin đơn/thanh toán; hủy đã trả tiền và xác nhận hoàn; nhập sai tiền/version hoặc dùng lại chứng từ; khách xem thanh toán người khác phải bị từ chối.
+Thử COD đến COMPLETED; hủy hộp xác nhận không ghi nhận tiền; QR với cùng hạn giữa thông tin đơn/thanh toán; hủy đã trả tiền và xác nhận hoàn; version cũ phải bị chặn; bấm lại không ghi nhận trùng; khách xem thanh toán người khác phải bị từ chối.
 
 Đặt thành công dọn giỏ sau commit. Mất response có thể retry cùng request key kể cả sau reload tab. SMTP và OAuth cần cấu hình riêng theo SOCIAL_AND_OTP_SETUP.md.
 

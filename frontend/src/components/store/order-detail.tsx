@@ -25,7 +25,7 @@ function QuantityEditor({ item, version, orderId, changed }: { item: OrderItem; 
   </form>;
 }
 
-export function OrderDetail({ view, admin = false, standalone = false }: { view: OrderView; admin?: boolean; standalone?: boolean }) {
+export function OrderDetail({ view, admin = false, standalone = false, refreshing = false }: { view: OrderView; admin?: boolean; standalone?: boolean; refreshing?: boolean }) {
   const { user } = useAuth();
   const Heading = standalone ? "h2" : "h3";
   const { order, payment, allowedActions } = view;
@@ -33,10 +33,20 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<ReorderPreview>();
   const [reordered, setReordered] = useState(false);
-  const changed = () => { void client.invalidateQueries({ queryKey: ["orders"] }); void client.invalidateQueries({ queryKey: ["payment", order.id] }); void client.invalidateQueries({ queryKey: ["refunds"] }); };
+  const changed = async () => { await Promise.all([
+    client.invalidateQueries({ queryKey: ["orders"] }),
+    client.invalidateQueries({ queryKey: ["payment", order.id] }),
+    client.invalidateQueries({ queryKey: ["refunds"] }),
+  ]); };
   const action = useMutation({
-    mutationFn: ({ path, body }: { path: string; body: unknown }) => send(path, body),
-    onSuccess: changed,
+    mutationFn: ({ path, body }: { path: string; body: unknown }) => send<OrderView>(path, body),
+    onSuccess: async next => {
+      if (admin) {
+        await client.cancelQueries({ queryKey: ["orders", "detail", true, order.id], exact: true });
+        client.setQueryData(["orders", "detail", true, order.id], next);
+      }
+      await changed();
+    },
     onError: changed
   });
   const previewMutation = useMutation({
@@ -53,15 +63,16 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
     <OrderProgress status={order.status} />
     {admin && <section className="order-action-panel" aria-label="Thao tác xử lý đơn">
       <h3>Bước xử lý tiếp theo</h3><p>{orderNextStep(view, true)}</p>
-      <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels).map(status => <Button key={status} disabled={action.isPending} onClick={() => action.mutate({ path: path + "/transitions", body: { status, version: order.version, reason: "" } })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
+      <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels).map(status => <Button key={status} disabled={action.isPending || refreshing} onClick={() => action.mutate({ path: path + "/transitions", body: { status, version: order.version, reason: "" } })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
         <a className="order-export-link" href={`#order-payment-${order.id}`}>Xem thanh toán / hoàn tiền</a></div>
       {allowedActions.includes("CANCEL") && <details className="order-disclosure"><summary>Hủy đơn hàng này</summary><form onSubmit={e => {
         e.preventDefault(); if (window.confirm("Hủy đơn này và trả lại tồn kho? Nếu đã thu tiền, hệ thống sẽ lập khoản chờ hoàn.")) action.mutate({ path: path + "/cancel", body: { reason, version: order.version } });
       }} className="order-action-form">
         <label className="field flex-1">Lý do hủy<input required maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
-        <Button type="submit" variant="danger" disabled={action.isPending || !reason.trim()}>Xác nhận hủy đơn</Button>
+        <Button type="submit" variant="danger" disabled={action.isPending || refreshing || !reason.trim()}>Xác nhận hủy đơn</Button>
       </form></details>}
       {action.error && <p role="alert">{action.error.message}</p>}
+      {action.isSuccess && <p role="status">Đã cập nhật đơn {order.orderCode}. Trạng thái hiện tại: {statusNames[order.status]}.</p>}
     </section>}
     <div className="order-detail-section grid gap-3">
       <Heading>Sản phẩm trong đơn</Heading>
@@ -90,7 +101,7 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
     {order.paymentMethod === "BANK_QR" && payment && <p>Mã tham chiếu: {payment.reference}. Số tiền: {money(payment.amount)}.
       {payment.due_at && <> Hạn thanh toán: {dateTime(payment.due_at)}.</>} Theo dõi hướng dẫn từ bộ phận thanh toán; đơn chỉ được xác nhận sau khi đối soát.</p>}
     {view.history.length > 0 && <details className="order-detail-section order-disclosure" open={!admin}><summary>Lịch sử đơn hàng · {view.history.length} cập nhật</summary><ProcessingTimeline events={view.history.map(event => ({ status: event.to_status, label: statusNames[event.to_status], time: event.occurred_at, note: event.reason }))} /></details>}
-    <div id={`order-payment-${order.id}`}><OrderPayment orderId={order.id} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} /></div>
+    <div id={`order-payment-${order.id}`}><OrderPayment orderId={order.id} orderCode={order.orderCode} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} /></div>
     {!admin && user?.role === "CUSTOMER" && <OrderExchanges order={order} />}
     {!admin && user?.role === "CUSTOMER" && <OrderAfterSales order={order} />}
     {!admin && allowedActions.includes("REORDER") && <Button variant="outline" disabled={previewMutation.isPending}
