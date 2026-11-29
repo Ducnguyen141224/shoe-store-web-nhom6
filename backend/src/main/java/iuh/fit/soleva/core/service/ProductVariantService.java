@@ -89,11 +89,42 @@ public class ProductVariantService {
         Product product = lockProduct(variants.findProductId(id).orElseThrow(this::missingVariant));
         ProductVariant variant = variants.findByIdForUpdate(id).orElseThrow(this::missingVariant);
         requireVersion(variant, input.version());
+        if (input.details() != null) updateDetails(variant, input.details());
         variant.setActive(input.active());
         variants.flush();
         requireActiveProductStillHasVariant(product);
         touch(product);
         return new MutationResult(product.getId(), product.getVersion(), mapper.variant(variant, true));
+    }
+
+    private void updateDetails(ProductVariant variant, VariantDetails input) {
+        String sku = input.sku().trim().toUpperCase(Locale.ROOT);
+        boolean skuChanged = !sku.equals(variant.getSku());
+        boolean combinationChanged = !input.colorId().equals(variant.getColor().getId())
+                || !input.sizeId().equals(variant.getSize().getId());
+        if (!skuChanged && !combinationChanged) return;
+
+        if (relations.hasVariantOrderItems(variant.getId())) {
+            throw VariantException.conflict("VARIANT_IN_ORDERS",
+                    "Biến thể đã có trong đơn nên không thể sửa SKU, màu hoặc size.");
+        }
+        if (skuChanged && variants.findBySkuIgnoreCase(sku)
+                .filter(existing -> !existing.getId().equals(variant.getId())).isPresent()) {
+            throw VariantException.conflict("DUPLICATE_SKU", "SKU đã tồn tại: " + sku);
+        }
+        if (combinationChanged) {
+            var color = attributes.color(input.colorId());
+            var size = attributes.size(input.sizeId());
+            if (!color.isActive() || !size.isActive()) {
+                throw new VariantException(400, "INACTIVE_ATTRIBUTE", "Màu và size phải đang hoạt động.");
+            }
+            if (variants.existsByProductIdAndColorIdAndSizeId(variant.getProduct().getId(), color.getId(), size.getId())) {
+                throw VariantException.conflict("DUPLICATE_COMBINATION", "Sản phẩm đã có tổ hợp màu-size này.");
+            }
+            variant.setColor(color);
+            variant.setSize(size);
+        }
+        variant.setSku(sku);
     }
 
     public void delete(Long id, long version) {

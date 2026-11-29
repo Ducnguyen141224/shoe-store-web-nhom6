@@ -22,7 +22,21 @@ public final class ProductVariantDtos {
             @NotEmpty @Size(max = 200) List<@Valid VariantInput> variants
     ) {}
 
-    public record VariantPatch(@NotNull Boolean active, @NotNull @PositiveOrZero Long version) {}
+    public record VariantDetails(
+            @NotNull @Positive Long colorId,
+            @NotNull @Positive Long sizeId,
+            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String sku
+    ) {}
+
+    public record VariantPatch(
+            @NotNull Boolean active,
+            @NotNull @PositiveOrZero Long version,
+            @Valid VariantDetails details
+    ) {
+        public VariantPatch(Boolean active, Long version) {
+            this(active, version, null);
+        }
+    }
 
     public record VariantView(
             Long variantId, long version, String sku,
