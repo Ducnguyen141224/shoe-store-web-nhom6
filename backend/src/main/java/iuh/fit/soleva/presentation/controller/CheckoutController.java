@@ -20,6 +20,7 @@ public class CheckoutController {
     private final OrderWorkflowService workflow;
     private final CheckoutPricingService pricing;
     private final AccountCartService carts;
+    private final AfterSalesService afterSales;
     private record ReorderTicket(long orderId, long userId, long cartVersion, String fingerprint,
                                  String token, Instant expiresAt) implements java.io.Serializable {}
     @PostMapping("/orders")
@@ -43,9 +44,9 @@ public class CheckoutController {
         return workflow.list(principal.getUserId(),false,q,status,date,page,size);
     }
     @PostMapping("/me/orders/{id}/cancel")
-    public OrderWorkflowService.OrderView cancel(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
+    public AfterSalesDtos.View cancel(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
                                                  @Valid @RequestBody OrderMutationRequest.Cancel request) {
-        return workflow.cancel(id,principal.getUserId(),false,request.reason(),request.version());
+        return afterSales.requestCancellation(id,principal.getUserId(),request.reason(),request.version());
     }
     @PostMapping("/me/orders/{id}/reorder-preview")
     public Map<String,Object> preview(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal, HttpSession session) {

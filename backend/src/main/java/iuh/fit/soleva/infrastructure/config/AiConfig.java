@@ -17,7 +17,7 @@ public class AiConfig {
     public RestClientCustomizer aiHttpClientCustomizer() {
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(10))
+                .connectTimeout(Duration.ofSeconds(3))
                 .build();
 
         JdkClientHttpRequestFactory requestFactory =

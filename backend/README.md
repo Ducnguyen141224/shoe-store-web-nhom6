@@ -8,7 +8,7 @@ Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.
 - Artifact ID: `soleva-backend`.
 - Version: `0.0.1-SNAPSHOT`.
 
-Đã có class khởi động và API REST cho tài khoản, phiên đăng nhập, hồ sơ, quản trị khách hàng và email. Cấu hình kết nối MariaDB nằm trong `src/main/resources/application.properties`. Các API sản phẩm, giỏ và đơn hàng thuộc phần việc khác của nhóm. Xem [ACCOUNT_API.md](../docs/backend/ACCOUNT_API.md) để biết contract và trạng thái tích hợp.
+Đã tích hợp API REST cho tài khoản, catalog, giỏ, đơn hàng, kho, thanh toán/hoàn tiền, hậu mãi, quản trị và trợ lý AI. Cấu hình chung nằm trong `src/main/resources/application.properties`; cấu hình riêng dùng `application-local.properties` với profile `local`. MariaDB giữ nghiệp vụ/tracking/vector, MongoDB giữ lịch sử chatbot đầy đủ. Xem [README chính](../README.md) để chạy toàn bộ dự án và [ACCOUNT_API.md](../docs/backend/ACCOUNT_API.md) cho contract tài khoản.
 
 Đăng ký bằng email nay cần mã OTP gửi qua SMTP; đăng nhập Google có thể bật bằng Client ID/Secret. Với database đã import, chạy script bổ sung bảng OTP trước khi khởi động bản backend này. Xem [SOCIAL_AND_OTP_SETUP.md](../docs/backend/SOCIAL_AND_OTP_SETUP.md) để cấu hình và kiểm tra từng bước.
 
@@ -23,6 +23,8 @@ Riêng `commons-lang3.version` được ghi đè thành 3.21.0 vì BOM đang ch�
 | API | `spring-boot-starter-web`, `spring-boot-starter-validation` | Spring MVC REST, JSON, upload multipart và kiểm tra request |
 | Bảo mật | `spring-boot-starter-security`, `spring-boot-starter-oauth2-client` | Session, phân quyền, CSRF và nền tảng đăng nhập OAuth2/OIDC |
 | Dữ liệu | `spring-boot-starter-data-jpa`, `mariadb-java-client` (runtime) | Repository JPA, Hibernate, transaction và MariaDB |
+| Lịch sử chat | `spring-boot-starter-data-mongodb` | MongoTemplate và kho lịch sử MongoDB |
+| AI | Spring AI OpenAI và MariaDB Vector Store | Chat tương thích OpenAI, Gemini embedding trực tiếp và truy xuất vector |
 | Migration | `flyway-core`, `flyway-mysql` (runtime) | Quản lý lịch sử schema MariaDB |
 | Email | `spring-boot-starter-mail` | SMTP cho đăng ký, đơn hàng và đặt lại mật khẩu |
 | Theo dõi | `spring-boot-starter-actuator` | Health check và thông tin vận hành |
@@ -47,7 +49,7 @@ mvn verify
 mvn dependency:tree
 ```
 
-`mvn verify` chạy unit test và MockMvc security test rồi đóng gói executable JAR. Hiện chưa có kiểm thử tích hợp MariaDB; muốn chạy kiểm thử loại đó cần Docker hoặc MariaDB và cấu hình database.
+`mvn verify` chạy các test đủ điều kiện rồi đóng gói executable JAR. Repository đã có integration test MariaDB/MongoDB; cần database riêng và thuộc tính kích hoạt tương ứng. Test thiếu điều kiện được skipped, không phải đã đạt. Xem [báo cáo tích hợp](../docs/INTEGRATION_CHECK_20261128.md) để biết kết quả và giới hạn. Có thể dùng `.\mvnw.cmd` thay `mvn` trên Windows.
 
 Sau khi tạo schema và đặt biến môi trường, chạy `mvn spring-boot:run` hoặc executable JAR trong `target/`.
 
@@ -61,7 +63,7 @@ Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã 
 
 Admin vào **Khuyến mãi → Ưu đãi theo đợt** để thêm, sửa, bật/tắt hoặc xóa đợt, chọn sản phẩm và thời gian hiệu lực. Có thể giảm phần trăm (1–99%) hoặc số tiền trên mỗi sản phẩm. Nếu nhiều đợt trùng nhau, áp dụng giá thấp nhất, không cộng dồn các đợt. Mã giảm giá đơn hàng hiện có vẫn áp dụng riêng trên tiền hàng sau ưu đãi sản phẩm. Đơn đã tạo giữ giá chụp tại thời điểm đặt hàng; sửa/xóa ưu đãi không sửa các đơn cũ.
 
-Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V10, gồm bảng khuyến mãi và đổi hàng; file 02 tạo thêm quyền STAFF. Không cần chạy riêng V9/V10 cho database mới. Admin tạo ưu đãi và tài khoản nhân viên từ giao diện quản trị.
+Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V13, gồm 41 bảng với khuyến mãi, đổi hàng và hậu mãi; file 02 tạo thêm quyền STAFF. Không chạy riêng các migration đã hợp nhất cho database mới. Admin tạo ưu đãi và tài khoản nhân viên từ giao diện quản trị.
 
 Database đã có dữ liệu và thiếu hai bảng khuyến mãi: chạy `src/main/resources/db/migration/V9__product_promotions.sql` trên schema `soleva` trước khi chạy backend mới. Không import lại schema nền vào database đang sử dụng. Nếu đã quản lý Flyway thì áp dụng V9 qua luồng migration hiện có; cấu hình mặc định của dự án vẫn tắt Flyway.
 
@@ -73,9 +75,26 @@ Admin mở `/admin/nhan-vien` để tạo, sửa, khóa/mở khóa, đặt lại
 
 Khách CUSTOMER vào **Tài khoản → Đơn hàng → Chi tiết → Yêu cầu đổi hàng**. Chỉ đơn COMPLETED và thanh toán PAID mới được đổi. Phiên bản này đổi size/màu cùng sản phẩm, không thu chênh lệch và không hoàn tiền; chưa tự áp đặt thời hạn đổi vì chính sách hiện tại chưa có số ngày cụ thể. Tổng số lượng đang chờ, đã duyệt và đã đổi không vượt số lượng đã mua. Khách chỉ hủy yêu cầu REQUESTED của chính mình.
 
-Admin/STAFF mở `/admin/doi-hang`: REQUESTED → APPROVED hoặc REJECTED; APPROVED → COMPLETED hoặc REJECTED. Ghi chú xử lý là bắt buộc. COMPLETED yêu cầu xác nhận đã nhận và kiểm tra hàng trả. Tồn hàng thay thế được kiểm tra lại, khóa và trừ trong cùng transaction; hàng trả chỉ được nhập lại khi nhân viên xác nhận còn bán được. Duyệt yêu cầu không giữ tồn kho. Bấm hoàn tất lại không thay đổi kho lần hai. Giá, nội dung đơn và thanh toán ban đầu giữ nguyên. Mỗi bước có lịch sử người xử lý và thời điểm.
+Admin/STAFF mở `/admin/hau-mai?tab=exchange` (đường dẫn cũ `/admin/doi-hang` được chuyển tiếp): REQUESTED → APPROVED hoặc REJECTED; APPROVED → COMPLETED hoặc REJECTED. Ghi chú xử lý là bắt buộc. COMPLETED yêu cầu xác nhận đã nhận và kiểm tra hàng trả. Tồn hàng thay thế được kiểm tra lại, khóa và trừ trong cùng transaction; hàng trả chỉ được nhập lại khi nhân viên xác nhận còn bán được. Duyệt yêu cầu không giữ tồn kho. Bấm hoàn tất lại không thay đổi kho lần hai. Giá, nội dung đơn và thanh toán ban đầu giữ nguyên. Mỗi bước có lịch sử người xử lý và thời điểm.
 
 Kiểm thử tích hợp mới: `StaffExchangeIntegrationTest` chỉ chạy khi `soleva.test.url` trỏ đến schema tạm theo mẫu `soleva_staff_exchange_test_<10 ký tự hex>`. Không chạy trên database thật.
+
+## Duyệt đơn và yêu cầu hủy / đổi / trả / hoàn tiền
+
+Database đã có V10: chạy `src/main/resources/db/migration/V13__after_sales_requests.sql` trên `soleva`, sau đó khởi động lại backend. Migration thêm hai bảng yêu cầu/lịch sử, loại lịch sử kho RETURN_RECEIVED và trạng thái thanh toán PARTIALLY_REFUNDED; không thay thế dữ liệu hiện có.
+
+Admin/STAFF mở **Hủy / Đổi / Trả** (`/admin/hau-mai`). Trang có năm mục: đơn cần duyệt, yêu cầu hủy, đổi hàng, trả hàng và hoàn tiền. Mục đơn cần duyệt dùng chung bộ lọc để xem mọi trạng thái và chi tiết đơn; trang Đơn hàng riêng đã được gộp vào đây. Link cũ `/admin/don-hang` chuyển về trang chung và giữ bộ lọc. STAFF được duyệt/từ chối và xác nhận tiếp nhận hàng; chỉ ADMIN được xác nhận khoản tiền đã hoàn. Đây là đối soát thủ công: ứng dụng không tự chuyển tiền ngân hàng.
+
+Khách mở **Tài khoản → Đơn hàng → Chi tiết**:
+
+- **Hủy đơn hàng** khi đơn còn chờ xác nhận: khách nhập lý do và xác nhận, hệ thống hủy ngay, hoàn tồn và hoàn lượt coupon. Nếu đã thu tiền, hệ thống lập khoản chờ quản lý xác nhận hoàn tiền; không tự chuyển tiền ngân hàng.
+- **Gửi yêu cầu hủy** khi đơn đã được xác nhận nhưng chưa giao: đơn và tồn kho giữ nguyên cho đến khi ADMIN/STAFF duyệt. Từ chối hoặc khách rút yêu cầu giữ nguyên đơn. Yêu cầu hủy đang chờ phải được xử lý trước khi chuyển trạng thái đơn. Cả API `/me/after-sales` và `/me/orders/{id}/cancel` đều chọn hủy ngay hay chờ duyệt theo trạng thái được khóa tại thời điểm xử lý; đơn đã giao vận hoặc kết thúc không được hủy. Nếu cửa hàng xác nhận đơn trong lúc khách đang nhập lý do, kết quả sẽ chuyển thành yêu cầu chờ duyệt.
+- **Trả sản phẩm / Hoàn tiền** khi đơn hoàn thành và đã thu tiền: chọn dòng hàng và số lượng, nhập lý do. Có thể gửi nhiều yêu cầu cho các dòng/số lượng còn lại. Số lượng đang chờ, đã nhận trả hoặc đã yêu cầu/hoàn tất đổi dùng chung hạn mức của số lượng đã mua.
+- Trả hàng đi qua REQUESTED → APPROVED → COMPLETED; REQUESTED/APPROVED có thể bị từ chối, khách chỉ rút được REQUESTED. Hoàn tất bắt buộc xác nhận đã nhận và kiểm tra hàng, chỉ nhập lại kho khi hàng còn bán được, rồi lập khoản chờ hoàn.
+- Khoản hoàn tính từ giá snapshot thực trả, phân bổ giảm giá toàn đơn theo giá trị dòng hàng. Các khoản phân bổ làm tròn xuống VND; phần dư được bù ở lần trả hết số lượng của dòng. Tổng tiền hoàn không vượt giá trị hàng đã trả; không hoàn phí vận chuyển. Không dùng giá bán hiện tại để tính hoàn.
+- Lịch sử hiển thị kết quả, ghi chú và trạng thái khoản hoàn. Hoàn tiền một phần xong và không còn khoản chờ chuyển sang PARTIALLY_REFUNDED; hoàn đủ tiền thanh toán chuyển REFUNDED. Tổng chi tiêu khách hàng trừ các khoản đã hoàn.
+
+Kiểm tra tích hợp `AfterSalesIntegrationTest` chỉ bật khi `soleva.test.url` trỏ tới `soleva_after_sales_test_<10 ký tự hex>`. Chạy trên database tạm riêng; có kiểm tra phân quyền, tiền hoàn sau coupon, chống xử lý lặp và đổi/trả đồng thời.
 
 ## Cấu hình MariaDB
 
@@ -94,7 +113,7 @@ Giỏ tài khoản lưu trong `account_carts`: nếu giỏ đã có sản phẩm
 | `DB_CONNECTION_TIMEOUT_MS` | Không | `30000` | Thời gian chờ lấy kết nối |
 | `FLYWAY_ENABLED` | Không | `false` | Chỉ bật sau khi đã baseline schema MariaDB có sẵn và bổ sung migration |
 
-Hai file SQL MariaDB hợp nhất nằm trong `database/`: `01_soleva_schema.sql` (tạo database `soleva` và đủ 38 bảng, chạy **một lần vào database trống**) và `02_soleva_data.sql` (nạp toàn bộ dữ liệu cửa hàng mẫu, 200 mẫu Biti's `BT-*` và tồn kho demo, an toàn khi chạy lặp lại). Để tải 393 ảnh thật vào `uploads/catalog/theo-danh-muc/`, chạy `node backend/scripts/build-real-catalog.mjs --materialize` rồi `.\output\catalog-200\install-images.ps1 -ProjectRoot .`. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../docs/TEAM_SETUP.md).
+Hai file SQL MariaDB hợp nhất nằm trong `database/`: `01_soleva_schema.sql` (tạo database `soleva` và đủ 41 bảng, chạy **một lần vào database trống**) và `02_soleva_data.sql` (nạp toàn bộ dữ liệu cửa hàng mẫu, 200 mẫu Biti's `BT-*` và tồn kho demo, an toàn khi chạy lặp lại). Để tải 393 ảnh thật vào `uploads/catalog/theo-danh-muc/`, chạy `node backend/scripts/build-real-catalog.mjs --materialize` rồi `.\output\catalog-200\install-images.ps1 -ProjectRoot .`. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../docs/TEAM_SETUP.md).
 
 ## Cấu trúc
 

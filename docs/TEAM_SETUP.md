@@ -1,13 +1,13 @@
 # Dựng SOLEVA trên máy mới
 
-**Cập nhật:** database MariaDB mới dùng lần lượt 2 file hợp nhất: [01_soleva_schema.sql](../backend/database/01_soleva_schema.sql) (tạo database và 38 bảng) và [02_soleva_data.sql](../backend/database/02_soleva_data.sql) (chèn dữ liệu khởi tạo và dữ liệu cửa hàng mẫu). Xem [hướng dẫn backend](../backend/README.md) và [cấu hình QR](backend/PAYMENT_SETUP.md) trước các bước chạy local bên dưới.
+**Cập nhật:** database MariaDB mới dùng lần lượt 2 file hợp nhất: [01_soleva_schema.sql](../backend/database/01_soleva_schema.sql) (tạo database và 41 bảng) và [02_soleva_data.sql](../backend/database/02_soleva_data.sql) (chèn dữ liệu khởi tạo và dữ liệu cửa hàng mẫu). Xem [hướng dẫn backend](../backend/README.md) và [cấu hình QR](backend/PAYMENT_SETUP.md) trước các bước chạy local bên dưới.
 
 Hướng dẫn này dành cho môi trường local trên Windows với PowerShell. Repository có hai ứng dụng: Spring Boot trong `backend/` và React/Vite trong `frontend/`. Mỗi thành viên dùng database và các khóa riêng trên máy mình; không gửi mật khẩu, App Password hay OAuth Client Secret qua Git/chat.
 
 ## 1. Công cụ cần có
 
 - Git và MariaDB 10.6 trở lên. HeidiSQL có thể dùng để import SQL và tạo tài khoản database.
-- JDK 21 và Maven 3.6.3 trở lên. Kiểm tra bằng `java -version` và `mvn -version`.
+- JDK 21. Dùng Maven Wrapper trong `backend/` hoặc Maven 3.6.3 trở lên; kiểm tra bằng `java -version` và `.\backend\mvnw.cmd -version`.
 - Node.js phù hợp với Vite trong `frontend/package-lock.json`: Node 20.19 trở lên hoặc 22.12 trở lên; kiểm tra bằng `node --version`.
 
 ```powershell
@@ -15,13 +15,13 @@ git clone https://github.com/Ducnguyen141224/shoe-store-web-nhom6.git
 Set-Location .\shoe-store-web-nhom6
 ```
 
-Nếu `mvn` không được nhận diện, cài Maven và thêm thư mục `bin` của Maven vào `PATH`, rồi mở PowerShell mới. Maven wrapper chưa có trong repository.
+Nếu `mvn` không được nhận diện, dùng `.\mvnw.cmd` trong `backend/` thay cho `mvn`; Maven Wrapper đã có trong repository. Với file cấu hình local, chạy `.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=local'` hoặc chọn Active profiles = local trong IntelliJ.
 
 ## 2. Database MariaDB
 
 **Máy đã có dữ liệu:** giữ database hiện tại. Nếu thiếu bảng khuyến mãi thì chạy V9; chạy thêm [V12__account_carts.sql](../backend/src/main/resources/db/migration/V12__account_carts.sql) để bổ sung lưu giỏ theo tài khoản. Không nhập lại schema hoặc dữ liệu mẫu cho việc cập nhật này. Giỏ tài khoản có sản phẩm được ưu tiên khi đăng nhập; chỉ nhận giỏ Guest khi giỏ tài khoản đang trống. Guest và báo giá thanh toán vẫn nằm trong Session.
 
-**Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 38 bảng (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 18 tài khoản mẫu (mật khẩu `Soleva@123`), 60 đơn hàng, 32 sản phẩm nền và toàn bộ 200 mẫu Biti's (393 ảnh màu, 2.261 biến thể, tồn kho demo). Không import lại file schema vào database đã có dữ liệu.
+**Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 41 bảng (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 18 tài khoản mẫu (mật khẩu `Soleva@123`), 60 đơn hàng, 32 sản phẩm nền và toàn bộ 200 mẫu Biti's (393 ảnh màu, 2.261 biến thể, tồn kho demo). Không import lại file schema vào database đã có dữ liệu.
 
 Tải và sắp xếp 393 file ảnh thật của bộ 200 mẫu Biti's về `backend/uploads/catalog/theo-danh-muc/` (từ thư mục gốc repository):
 

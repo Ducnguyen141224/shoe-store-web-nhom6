@@ -11,7 +11,7 @@ export const statusNames: Record<OrderStatus, string> = {
 };
 export const paymentNames: Record<string, string> = {
   UNPAID: "Chưa thanh toán", PAID: "Đã thanh toán", REFUND_PENDING: "Đang chờ hoàn tiền",
-  REFUNDED: "Đã hoàn tiền", CANCELLED: "Đã hủy thanh toán"
+  PARTIALLY_REFUNDED: "Đã hoàn tiền một phần", REFUNDED: "Đã hoàn tiền", CANCELLED: "Đã hủy thanh toán"
 };
 export type OrderItem = {
   id: string; variantId: string; productName: string; sku: string;

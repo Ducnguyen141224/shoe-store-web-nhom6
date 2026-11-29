@@ -1,0 +1,195 @@
+package iuh.fit.soleva.core.service;
+
+import iuh.fit.soleva.core.dto.AfterSalesDtos.*;
+import iuh.fit.soleva.core.dto.AuthDtos.PageResponse;
+import iuh.fit.soleva.core.repository.AfterSalesRepository;
+import iuh.fit.soleva.core.repository.PaymentRepository;
+import iuh.fit.soleva.core.entity.PaymentStatus;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.math.*;
+import java.util.*;
+import static iuh.fit.soleva.core.service.CheckoutPricingService.*;
+
+@Service @RequiredArgsConstructor
+public class AfterSalesService {
+    private final AfterSalesRepository data;
+    private final OrderWorkflowService orders;
+    private final CheckoutPricingService pricing;
+    private final TransactionTemplate transactions;
+    private final PaymentRepository payments;
+    private static final List<String> STATES=List.of("REQUESTED","APPROVED","REJECTED","COMPLETED","CANCELLED");
+    private static final List<String> SETTLED=List.of("PAID","REFUND_PENDING","PARTIALLY_REFUNDED");
+
+    @Transactional(readOnly=true)
+    public Options options(long orderId,long user){
+        var order=order(orderId,false);owner(order,user);
+        boolean cancellation=List.of("PENDING_CONFIRMATION","CONFIRMED").contains(order.get("status"));
+        boolean pending=data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED'",orderId)!=null;
+        var payment=payment(orderId,false);
+        boolean returns="COMPLETED".equals(order.get("status")) && payment!=null && SETTLED.contains(payment.get("status"));
+        var lines=data.query("SELECT * FROM order_items WHERE order_id=? ORDER BY id",orderId).stream().map(i->new Line(
+                i.get("id").toString(),(String)i.get("product_name_snapshot"),(String)i.get("color_name_snapshot"),(String)i.get("size_label_snapshot"),
+                Math.max(0,(int)n(i,"quantity")-data.claimed(n(i,"id"),false)))).toList();
+        boolean requiresApproval="CONFIRMED".equals(order.get("status"));
+        String cancellationMessage=pending?"Đơn đã có yêu cầu hủy đang chờ xử lý.":
+                "PENDING_CONFIRMATION".equals(order.get("status"))?"Đơn chưa được cửa hàng xác nhận nên bạn có thể hủy ngay. Nếu đơn được xác nhận trước khi bạn gửi, hệ thống sẽ chuyển thành yêu cầu chờ duyệt.":
+                requiresApproval?"Đơn đã được xác nhận. Yêu cầu hủy cần quản trị viên hoặc nhân viên duyệt trước khi giao hàng.":"Không thể hủy đơn đã giao vận hoặc đã kết thúc.";
+        return new Options(cancellation&&!pending,requiresApproval,cancellationMessage,
+                returns&&lines.stream().anyMatch(i->i.remainingQuantity()>0),
+                "Chọn sản phẩm và số lượng trả. Hoàn theo giá thực trả sau giảm giá, không hoàn phí vận chuyển. Số lượng đã đổi hoặc đang yêu cầu đổi/trả không được gửi trùng.",lines);
+    }
+
+    @Transactional(readOnly=true)
+    public PageResponse<View> list(long user,boolean operator,Long orderId,String type,String status,int page,int size){
+        page(page,size);var where=new StringBuilder(" WHERE 1=1");var args=new ArrayList<Object>();
+        if(!operator){where.append(" AND user_id=?");args.add(user);}
+        if(orderId!=null){where.append(" AND order_id=?");args.add(orderId);}
+        if(type!=null&&!type.isBlank()){if(!List.of("CANCEL","RETURN").contains(type))throw error(400,"BAD_TYPE","Loại yêu cầu không hợp lệ.");where.append(" AND request_type=?");args.add(type);}
+        if(status!=null&&!status.isBlank()){if(!STATES.contains(status))throw error(400,"BAD_STATUS","Trạng thái không hợp lệ.");where.append(" AND status=?");args.add(status);}
+        long total=n(data.one("SELECT COUNT(*) n FROM after_sales_requests"+where,args.toArray()),"n");
+        args.add(size);args.add((long)page*size);
+        var items=data.query("SELECT id FROM after_sales_requests"+where+" ORDER BY id DESC LIMIT ? OFFSET ?",args.toArray()).stream().map(r->view(n(r,"id"))).toList();
+        return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
+    }
+
+    public View create(long user,Create request){return write(request.orderId(),user,()->{
+        var order=order(request.orderId(),true);owner(order,user);
+        var previous=data.one("SELECT * FROM after_sales_requests WHERE user_id=? AND request_key=? FOR UPDATE",user,request.requestKey().toString());
+        if(previous!=null){
+            if(!request.type().equals(previous.get("request_type")) || n(previous,"order_id")!=request.orderId()
+                || !Objects.equals(id(previous,"order_item_id"),request.orderItemId()==null?null:request.orderItemId().toString())
+                || !Objects.equals(previous.get("quantity"),request.quantity()) || !request.reason().trim().equals(previous.get("reason")))
+                throw error(409,"KEY_REUSED","Mã yêu cầu đã dùng cho nội dung khác.");
+            return view(n(previous,"id"));
+        }
+        BigDecimal refund=BigDecimal.ZERO;
+        if("CANCEL".equals(request.type())){
+            if(request.orderItemId()!=null||request.quantity()!=null)throw error(400,"BAD_CANCEL","Yêu cầu hủy áp dụng cho toàn bộ đơn.");
+            if(!List.of("PENDING_CONFIRMATION","CONFIRMED").contains(order.get("status")))throw error(409,"CANCEL_NOT_ALLOWED","Chỉ yêu cầu hủy trước khi giao hàng.");
+            if(data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED' FOR UPDATE",request.orderId())!=null)
+                throw error(409,"CANCEL_PENDING","Đã có yêu cầu hủy đang chờ xử lý.");
+            var payment=payment(request.orderId(),true);if(payment!=null&&"PAID".equals(payment.get("status")))refund=(BigDecimal)payment.get("amount");
+        }else{
+            if(!"RETURN".equals(request.type())||request.orderItemId()==null||request.quantity()==null||request.quantity()<1||request.quantity()>999)
+                throw error(400,"BAD_RETURN","Cần chọn sản phẩm và số lượng trả từ 1 đến 999.");
+            requireReturn(order,payment(request.orderId(),true));
+            var item=data.one("SELECT * FROM order_items WHERE id=? AND order_id=? FOR UPDATE",request.orderItemId(),request.orderId());if(item==null)throw missing();
+            if(request.quantity()>n(item,"quantity")-data.claimed(request.orderItemId(),true))throw error(409,"RETURN_QUANTITY","Số lượng vượt phần hàng còn được trả hoặc đã gửi đổi/trả.");
+            refund=refundAmount(order,item,request.quantity());
+            if(refund.signum()<=0)throw error(409,"NOT_REFUNDABLE","Phần hàng này không còn giá trị thanh toán để hoàn.");
+        }
+        data.update("INSERT INTO after_sales_requests(request_key,request_type,user_id,order_id,order_item_id,quantity,reason,refund_amount) VALUES(?,?,?,?,?,?,?,?)",
+                request.requestKey().toString(),request.type(),user,request.orderId(),request.orderItemId(),request.quantity(),request.reason().trim(),refund);
+        long id=n(data.one("SELECT LAST_INSERT_ID() id"),"id");
+        // Decide from the locked order, so approval and customer cancellation cannot race.
+        if("CANCEL".equals(request.type())&&"PENDING_CONFIRMATION".equals(order.get("status"))){
+            orders.cancel(request.orderId(),user,false,request.reason().trim(),n(order,"version"));
+            linkCancellationRefund(id,request.orderId());
+            update(id,"COMPLETED","Khách tự hủy đơn trước khi cửa hàng xác nhận.",user,false);
+        }else event(id,user,"REQUESTED",request.reason().trim());
+        return view(id);
+    });}
+
+    public View requestCancellation(long order,long user,String reason,long version){
+        UUID key=UUID.nameUUIDFromBytes(("cancel:"+order+":"+user+":"+version+":"+reason).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return create(user,new Create(key,"CANCEL",order,null,null,reason));
+    }
+
+    public View withdraw(long id,long user,long version){return forRequest(id,user,()->{
+        var row=locked(id);if(n(row,"user_id")!=user)throw missing();
+        if("CANCELLED".equals(row.get("status")))return view(id);
+        version(row,version);if(!"REQUESTED".equals(row.get("status")))throw error(409,"REQUEST_STATE","Chỉ rút yêu cầu đang chờ duyệt.");
+        update(id,"CANCELLED","Khách rút yêu cầu.",user,false);return view(id);
+    });}
+
+    public View process(long id,long actor,Decision decision){return forRequest(id,actor,()->{
+        var row=locked(id);String before=(String)row.get("status"),type=(String)row.get("request_type");
+        if("COMPLETED".equals(before)&&("COMPLETED".equals(decision.status())||"CANCEL".equals(type)&&"APPROVED".equals(decision.status())))return view(id);
+        version(row,decision.version());
+        boolean valid="REQUESTED".equals(before)&&List.of("APPROVED","REJECTED").contains(decision.status())
+                || "RETURN".equals(type)&&"APPROVED".equals(before)&&List.of("COMPLETED","REJECTED").contains(decision.status());
+        if(!valid)throw error(409,"REQUEST_STATE","Không thể xử lý theo bước này.");
+        String next=decision.status();
+        if("CANCEL".equals(type)&&"APPROVED".equals(next)){
+            var order=order(n(row,"order_id"),true);
+            orders.cancel(n(row,"order_id"),actor,true,decision.note().trim(),n(order,"version"));
+            linkCancellationRefund(id,n(row,"order_id"));
+            next="COMPLETED";
+        }else if("RETURN".equals(type)&&!"REJECTED".equals(next)){
+            var order=order(n(row,"order_id"),true);var payment=payment(n(row,"order_id"),true);requireReturn(order,payment);
+            if("COMPLETED".equals(next)){
+                if(!decision.receivedReturned())throw error(400,"GOODS_NOT_RECEIVED","Cần xác nhận đã nhận và kiểm tra hàng trả.");
+                long variant=n(data.one("SELECT variant_id FROM order_items WHERE id=?",n(row,"order_item_id")),"variant_id");
+                if(decision.restockReturned()){
+                    data.one("SELECT id FROM product_variants WHERE id=? FOR UPDATE",variant);
+                    data.update("UPDATE product_variants SET stock_quantity=stock_quantity+?,version=version+1 WHERE id=?",row.get("quantity"),variant);
+                    data.update("INSERT INTO inventory_movements(variant_id,order_id,delta_quantity,reason,operation_key,actor_id) VALUES(?,?,?,'RETURN_RECEIVED',?,?)",
+                            variant,row.get("order_id"),row.get("quantity"),"return-stock-"+id,actor);
+                }
+                BigDecimal reserved=data.query("SELECT amount FROM refunds WHERE payment_id=? AND status<>'FAILED' FOR UPDATE",n(payment,"id")).stream()
+                        .map(r->(BigDecimal)r.get("amount")).reduce(BigDecimal.ZERO,BigDecimal::add);
+                if(reserved.add((BigDecimal)row.get("refund_amount")).compareTo((BigDecimal)payment.get("amount"))>0)throw error(409,"REFUND_LIMIT","Tổng tiền hoàn vượt số tiền đã nhận.");
+                data.update("INSERT INTO refunds(payment_id,operation_key,amount,reason) VALUES(?,?,?,?)",payment.get("id"),"return-refund-"+id,row.get("refund_amount"),"Hoàn tiền hàng trả theo yêu cầu #"+id+"; "+row.get("quantity")+" sản phẩm.");
+                long refund=n(data.one("SELECT LAST_INSERT_ID() id"),"id");
+                data.update("UPDATE after_sales_requests SET refund_id=? WHERE id=?",refund,id);
+                var storedPayment=payments.findByIdForUpdate(n(payment,"id")).orElseThrow(this::missing);
+                storedPayment.setStatus(PaymentStatus.REFUND_PENDING);payments.saveAndFlush(storedPayment);
+            }
+        }
+        update(id,next,decision.note().trim(),actor,"COMPLETED".equals(next)&&decision.restockReturned());return view(id);
+    });}
+
+    @Transactional(readOnly=true)
+    public PageResponse<RefundView> refunds(String status,int page,int size){
+        page(page,size);if(!status.isBlank()&&!List.of("PENDING","COMPLETED","FAILED").contains(status))throw error(400,"BAD_STATUS","Trạng thái khoản hoàn không hợp lệ.");
+        String filter=status.isBlank()?"":" WHERE r.status=?";var args=new ArrayList<Object>();if(!status.isBlank())args.add(status);
+        long total=n(data.one("SELECT COUNT(*) n FROM refunds r"+filter,args.toArray()),"n");args.add(size);args.add((long)page*size);
+        var items=data.query("""
+            SELECT r.*,p.order_id,o.order_code,u.full_name customer_name,u.email customer_email FROM refunds r
+            JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=o.user_id
+            """+filter+" ORDER BY r.id DESC LIMIT ? OFFSET ?",args.toArray()).stream().map(r->new RefundView(id(r,"id"),id(r,"order_id"),(String)r.get("order_code"),
+                    (String)r.get("customer_name"),(String)r.get("customer_email"),id(r,"payment_id"),(BigDecimal)r.get("amount"),(String)r.get("status"),(String)r.get("reason"),(String)r.get("reference"),date(r.get("created_at")))).toList();
+        return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
+    }
+
+    private void linkCancellationRefund(long id,long orderId){
+        var refund=data.one("SELECT id,amount FROM refunds WHERE operation_key=?","cancel-"+orderId);
+        data.update("UPDATE after_sales_requests SET refund_id=?,refund_amount=? WHERE id=?",refund==null?null:n(refund,"id"),refund==null?BigDecimal.ZERO:refund.get("amount"),id);
+    }
+    private BigDecimal refundAmount(Map<String,Object> order,Map<String,Object> item,int quantity){
+        BigDecimal subtotal=(BigDecimal)order.get("subtotal"),net=subtotal.subtract((BigDecimal)order.get("discount_amount"));
+        if(subtotal.signum()<=0)return BigDecimal.ZERO;
+        BigDecimal prior=(BigDecimal)data.one("SELECT COALESCE(SUM(line_total),0) amount FROM order_items WHERE order_id=? AND id<?",order.get("id"),item.get("id")).get("amount");
+        BigDecimal entitlement=prior.add((BigDecimal)item.get("line_total")).multiply(net).divide(subtotal,0,RoundingMode.DOWN)
+                .subtract(prior.multiply(net).divide(subtotal,0,RoundingMode.DOWN));
+        var returns=data.returns(n(item,"id"),true);
+        long used=returns.stream().mapToLong(r->n(r,"quantity")).sum();
+        BigDecimal allocated=returns.stream().map(r->(BigDecimal)r.get("refund_amount")).reduce(BigDecimal.ZERO,BigDecimal::add);
+        BigDecimal available=entitlement.subtract(allocated).max(BigDecimal.ZERO);
+        return used+quantity==n(item,"quantity")?available:entitlement.multiply(BigDecimal.valueOf(quantity)).divide(BigDecimal.valueOf(n(item,"quantity")),0,RoundingMode.DOWN).min(available);
+    }
+    private void requireReturn(Map<String,Object> order,Map<String,Object> payment){if(!"COMPLETED".equals(order.get("status"))||payment==null||!SETTLED.contains(payment.get("status")))throw error(409,"RETURN_NOT_ALLOWED","Chỉ trả hàng từ đơn đã hoàn thành và đã thu tiền.");}
+    private Map<String,Object> order(long id,boolean lock){var row=data.one("SELECT * FROM orders WHERE id=?"+(lock?" FOR UPDATE":""),id);if(row==null)throw missing();return row;}
+    private Map<String,Object> payment(long id,boolean lock){return data.one("SELECT * FROM payments WHERE order_id=?"+(lock?" FOR UPDATE":""),id);}
+    private Map<String,Object> locked(long id){var row=data.one("SELECT * FROM after_sales_requests WHERE id=? FOR UPDATE",id);if(row==null)throw missing();return row;}
+    private void owner(Map<String,Object> order,long user){if(n(order,"user_id")!=user)throw missing();}
+    private void version(Map<String,Object> row,long expected){if(n(row,"version")!=expected)throw error(409,"STALE_REQUEST","Yêu cầu đã thay đổi. Vui lòng tải lại.");}
+    private void update(long id,String status,String note,long actor,boolean restock){data.update("UPDATE after_sales_requests SET status=?,staff_note=?,processed_by=?,restock_returned=?,version=version+1 WHERE id=?",status,note,actor,restock,id);event(id,actor,status,note);}
+    private void event(long id,long actor,String status,String note){data.update("INSERT INTO after_sales_events(request_id,actor_id,status,note) VALUES(?,?,?,?)",id,actor,status,note);data.update("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,change_summary) VALUES(?,?,?,?,?)",actor,"AFTER_SALES_"+status,"AFTER_SALES",Long.toString(id),pricing.encode(Map.of("note",note)));}
+    private View view(long id){var r=data.view(id);if(r==null)throw missing();var history=data.query("SELECT e.*,u.full_name actor_name FROM after_sales_events e JOIN users u ON u.id=e.actor_id WHERE request_id=? ORDER BY e.id",id).stream().map(e->new Event((String)e.get("status"),(String)e.get("note"),(String)e.get("actor_name"),date(e.get("occurred_at")))).toList();
+        return new View(id(r,"id"),(String)r.get("request_type"),id(r,"order_id"),(String)r.get("order_code"),(String)r.get("customer_name"),(String)r.get("customer_email"),id(r,"order_item_id"),(String)r.get("product_name"),(String)r.get("color_name"),(String)r.get("size_label"),(Integer)r.get("quantity"),(String)r.get("reason"),(String)r.get("status"),(BigDecimal)r.get("refund_amount"),id(r,"refund_id"),(String)r.get("refund_status"),(String)r.get("staff_note"),truth(r.get("restock_returned")),n(r,"version"),date(r.get("created_at")),history);}
+    private <T>T forRequest(long id,long actor,java.util.function.Supplier<T> work){var row=data.one("SELECT order_id FROM after_sales_requests WHERE id=?",id);if(row==null)throw missing();return write(n(row,"order_id"),actor,work);}
+    private <T>T write(long orderId,long actor,java.util.function.Supplier<T> work){
+        var location=data.one("SELECT user_id FROM orders WHERE id=?",orderId);if(location==null)throw missing();
+        for(int attempt=0;;attempt++)try{return transactions.execute(tx->{java.util.stream.LongStream.of(n(location,"user_id"),actor).distinct().sorted().forEach(u->data.one("SELECT id FROM users WHERE id=? FOR UPDATE",u));order(orderId,true);return work.get();});}
+        catch(org.springframework.dao.DataAccessException ex){boolean retry=ex instanceof org.springframework.dao.TransientDataAccessException;for(Throwable t=ex;t!=null;t=t.getCause())if(t instanceof java.sql.SQLException s&&s.getErrorCode()==1020)retry=true;if(!retry)throw ex;if(attempt>=2)throw error(409,"CONCURRENT_REQUEST","Dữ liệu đang được xử lý ở phiên khác. Vui lòng tải lại.");}
+    }
+    private void page(int page,int size){if(page<0||page>100000||size<1||size>50)throw error(400,"BAD_PAGE","Phân trang không hợp lệ.");}
+    private long n(Map<String,Object> row,String key){return ((Number)row.get(key)).longValue();}
+    private String id(Map<String,Object> row,String key){return row.get(key)==null?null:row.get(key).toString();}
+    private CatalogException missing(){return error(404,"AFTER_SALES_NOT_FOUND","Không tìm thấy yêu cầu hoặc đơn hàng.");}
+    private CatalogException error(int status,String code,String message){return new CatalogException(status,code,message);}
+}

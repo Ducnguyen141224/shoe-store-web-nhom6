@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { staffApi, type Staff, type StaffInput } from "@/services/staff";
 import { dateTime } from "@/services/order-api";
+import { ApiError } from "@/services/http";
 
 const empty: StaffInput = { fullName: "", email: "", phone: "", password: "", status: "ACTIVE" };
 export default function StaffAdminPage() {
@@ -19,13 +20,15 @@ export default function StaffAdminPage() {
   const resetPassword = useMutation({ mutationFn: () => staffApi.password(resetting!, password),
     onSuccess: async () => { setResetting(null); setPassword(""); setMessage("Đã đặt lại mật khẩu. Các phiên đăng nhập cũ của nhân viên đã bị thu hồi."); await refresh(); }, onError: refresh });
   const busy = save.isPending || remove.isPending || resetPassword.isPending;
+  const saveErrors = save.error instanceof ApiError ? save.error.fieldErrors : {};
+  const passwordError = resetPassword.error instanceof ApiError ? resetPassword.error.fieldErrors.password : undefined;
   const edit = (staff: Staff | null) => {
     save.reset(); remove.reset(); resetPassword.reset(); setMessage(""); setResetting(null); setPassword(""); setEditing(staff);
-    setValues(staff ? { ...empty, ...staff, phone: staff.phone ?? "" } : empty);
+    setValues(staff ? { ...empty, fullName: staff.fullName, email: staff.email, phone: staff.phone ?? "", status: staff.status } : empty);
   };
   return <section className="admin-management-page">
     <header className="admin-page-head"><Button disabled={busy} onClick={() => edit(null)}>Thêm nhân viên</Button></header>
-    <div className="admin-section p-5"><p>Nhân viên chỉ được xử lý đơn hàng và yêu cầu đổi hàng. Không có quyền quản lý tài khoản, sản phẩm, khuyến mãi hay đối soát/hoàn tiền.</p></div>
+    <div className="admin-section p-5"><p>Nhân viên được xử lý đơn hàng và yêu cầu hủy, đổi, trả hàng; theo dõi các khoản chờ hoàn tiền. Chỉ quản lý được quản lý tài khoản, sản phẩm, khuyến mãi và xác nhận thu/hoàn tiền.</p></div>
     <div className="order-filter-toolbar"><label className="field">Tìm nhân viên<input type="search" placeholder="Họ tên, email, số điện thoại" value={q} onChange={e => { setQ(e.target.value); setPage(0); }} /></label>
       <label className="field">Trạng thái<select value={status} onChange={e => { setStatus(e.target.value); setPage(0); }}><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="LOCKED">Đã khóa</option></select></label></div>
     {message && <p role="status">{message}</p>}
@@ -42,10 +45,10 @@ export default function StaffAdminPage() {
     {editing !== undefined && <form className="admin-form-section p-5 grid gap-4" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
       <h2 className="font-bold">{editing ? "Cập nhật nhân viên" : "Tạo tài khoản nhân viên"}</h2>
       <fieldset disabled={busy} className="admin-form-grid">
-        <label className="field">Họ tên<input required minLength={2} maxLength={160} value={values.fullName} onChange={e => setValues({ ...values, fullName: e.target.value })} /></label>
-        <label className="field">Email đăng nhập<input required type="email" maxLength={254} disabled={!!editing} autoComplete="off" value={values.email} onChange={e => setValues({ ...values, email: e.target.value })} /></label>
-        <label className="field">Số điện thoại<input type="tel" pattern="(0|\+84)[0-9]{9}" value={values.phone} onChange={e => setValues({ ...values, phone: e.target.value })} /></label>
-        {!editing && <label className="field">Mật khẩu ban đầu<input required type="password" minLength={8} maxLength={128} autoComplete="new-password" value={values.password} onChange={e => setValues({ ...values, password: e.target.value })} /></label>}
+        <label className="field">Họ tên<input required minLength={2} maxLength={160} value={values.fullName} aria-invalid={!!saveErrors.fullName} aria-describedby={saveErrors.fullName ? "staff-name-error" : undefined} onChange={e => setValues({ ...values, fullName: e.target.value })} />{saveErrors.fullName && <span id="staff-name-error" role="alert" className="text-[var(--danger)]">{saveErrors.fullName}</span>}</label>
+        <label className="field">Email đăng nhập<input required type="email" maxLength={254} disabled={!!editing} autoComplete="off" value={values.email} aria-invalid={!!saveErrors.email} aria-describedby={saveErrors.email ? "staff-email-error" : undefined} onChange={e => setValues({ ...values, email: e.target.value })} />{saveErrors.email && <span id="staff-email-error" role="alert" className="text-[var(--danger)]">{saveErrors.email}</span>}</label>
+        <label className="field">Số điện thoại<input type="tel" pattern="(0|\+84)[0-9]{9}" value={values.phone} aria-invalid={!!saveErrors.phone} aria-describedby={saveErrors.phone ? "staff-phone-error" : undefined} onChange={e => setValues({ ...values, phone: e.target.value })} />{saveErrors.phone && <span id="staff-phone-error" role="alert" className="text-[var(--danger)]">{saveErrors.phone}</span>}</label>
+        {!editing && <label className="field">Mật khẩu ban đầu<input required type="password" minLength={8} maxLength={128} autoComplete="new-password" value={values.password} aria-invalid={!!saveErrors.password} aria-describedby={saveErrors.password ? "staff-password-error" : undefined} onChange={e => setValues({ ...values, password: e.target.value })} />{saveErrors.password && <span id="staff-password-error" role="alert" className="text-[var(--danger)]">{saveErrors.password}</span>}</label>}
         {editing && <label className="field">Trạng thái<select value={values.status} onChange={e => setValues({ ...values, status: e.target.value as StaffInput["status"] })}><option value="ACTIVE">Hoạt động</option><option value="LOCKED">Đã khóa</option></select></label>}
       </fieldset>
       {save.error && <p role="alert">{save.error.message}</p>}
@@ -53,7 +56,7 @@ export default function StaffAdminPage() {
     </form>}
     {resetting && <form className="admin-form-section p-5 grid gap-4" onSubmit={e => { e.preventDefault(); resetPassword.mutate(); }}>
       <h2 className="font-bold">Đặt lại mật khẩu cho {resetting.fullName}</h2><p>Các phiên đăng nhập trước đó sẽ bị thu hồi. Nhân viên có thể đổi lại mật khẩu trong tài khoản cá nhân.</p>
-      <label className="field">Mật khẩu mới<input required type="password" minLength={8} maxLength={128} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} disabled={busy} /></label>
+      <label className="field">Mật khẩu mới<input required type="password" minLength={8} maxLength={128} autoComplete="new-password" value={password} aria-invalid={!!passwordError} aria-describedby={passwordError ? "staff-reset-password-error" : undefined} onChange={e => setPassword(e.target.value)} disabled={busy} />{passwordError && <span id="staff-reset-password-error" role="alert" className="text-[var(--danger)]">{passwordError}</span>}</label>
       {resetPassword.error && <p role="alert">{resetPassword.error.message}</p>}
       <div className="flex gap-3"><Button type="submit" disabled={busy}>Lưu mật khẩu</Button><Button variant="outline" disabled={busy} onClick={() => { setResetting(null); setPassword(""); }}>Hủy</Button></div>
     </form>}
