@@ -10,6 +10,7 @@ public final class OrderMutationRequest {
     public record Transition(@NotNull OrderStatus status, @Size(max=1000) String reason,
                              @NotNull @PositiveOrZero Long version) {}
     public record Cancel(@NotBlank @Size(max=1000) String reason,
-                         @NotNull @PositiveOrZero Long version) {}
+                         @NotNull @PositiveOrZero Long version,
+                         Boolean returnedStockReceived) {}
     public record Reorder(@NotBlank String previewToken, @PositiveOrZero long cartVersion) {}
 }

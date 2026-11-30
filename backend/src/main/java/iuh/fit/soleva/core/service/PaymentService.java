@@ -118,7 +118,21 @@ public class PaymentService {
             reject("Đã quá hạn QR. Xử lý đơn hết hạn rồi ghi nhận tiền đến muộn.");
         event(payment,"PAYMENT_RECEIVED",request.getReference().trim(),request.getConfirmedBy());
         payment.setStatus(PaymentStatus.PAID); payment.setConfirmedAt(now()); payment.setConfirmedBy(request.getConfirmedBy());
-        return paymentMapper.toPaymentResponse(paymentRepository.saveAndFlush(payment));
+        var saved=paymentRepository.saveAndFlush(payment);
+        notifyOrderPayment(payment,"PAID","Đã xác nhận thanh toán ("+request.getReference().trim()+").","payment-paid-"+payment.getId()+"-"+payment.getVersion());
+        return paymentMapper.toPaymentResponse(saved);
+    }
+
+    private void notifyOrderPayment(Payment payment,String status,String message,String eventKey) {
+        var order=data.one("SELECT user_id,order_code,recipient_name,recipient_email,total_amount FROM orders WHERE id=?",payment.getOrderId());
+        if(order==null || order.get("user_id")==null || order.get("recipient_email")==null) return;
+        data.update("""
+            INSERT IGNORE INTO email_outbox(event_key,user_id,template_code,recipient_email,payload)
+            VALUES(?,?,?,?,JSON_OBJECT('orderId',?,'orderCode',?,'fullName',?,'totalAmount',?,'status',?,'message',?))
+            """,eventKey,order.get("user_id"),"ORDER_UPDATED",order.get("recipient_email"),
+            String.valueOf(payment.getOrderId()),order.get("order_code"),
+            order.get("recipient_name")==null?"":order.get("recipient_name"),
+            payment.getAmount().toPlainString(),status,message);
     }
 
     @Transactional
@@ -226,6 +240,9 @@ public class PaymentService {
         payment.setStatus(complete.add(refund.getAmount()).compareTo(payment.getAmount())==0?PaymentStatus.REFUNDED:
                 pending||"CANCELLED".equals(locked.orderStatus())?PaymentStatus.REFUND_PENDING:PaymentStatus.PARTIALLY_REFUNDED);
         paymentRepository.saveAndFlush(payment);
+        if(payment.getStatus()==PaymentStatus.REFUNDED) {
+            notifyOrderPayment(payment,"REFUNDED","Đã hoàn tiền "+refund.getAmount().toPlainString()+" VND (chứng từ: "+reference.trim()+").","refund-completed-"+refundId);
+        }
         return paymentMapper.toRefundResponse(refund);
     }
 }

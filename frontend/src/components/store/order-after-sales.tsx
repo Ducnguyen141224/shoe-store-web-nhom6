@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { ActionNotice } from "@/components/ui/action-notice";
+import { CircleAlert } from "lucide-react";
+import { ApiError } from "@/services/http";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { afterSalesApi, requestStatuses, type RequestType } from "@/services/after-sales";
@@ -7,6 +10,15 @@ import { OrderStatusBadge, ProcessingTimeline } from "@/components/store/order-p
 
 export function OrderAfterSales({ order }: { order: OrderDetail }) {
   const client = useQueryClient();
+  const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
+  const noticeId = useRef(0);
+  const closeNotice = useCallback(() => setNotice(null), []);
+  const notify = useCallback((message: string, type: "success" | "error") => {
+    setNotice({ id: ++noticeId.current, message, type });
+  }, []);
+  const errorMessage = (error: Error) => error instanceof ApiError && error.code === "CANCEL_NOT_ALLOWED"
+    ? "Không thể hủy đơn: đơn đã chuyển sang giao hàng hoặc đã kết thúc. Nếu đang giao, bạn vui lòng liên hệ cửa hàng để được hỗ trợ."
+    : error.message;
   const [type, setType] = useState<RequestType | null>(null), [itemId, setItemId] = useState(""), [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState(""), [key, setKey] = useState(""), [message, setMessage] = useState(""), [page, setPage] = useState(0);
   const options = useQuery({ queryKey: ["after-sales", "options", order.id, order.version], queryFn: () => afterSalesApi.options(order.id), refetchInterval: 30000 });
@@ -17,17 +29,26 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
   const save = useMutation({ mutationFn: () => afterSalesApi.create({ requestKey: key, type: type!, orderId: order.id, reason: reason.trim(), ...(type === "RETURN" ? { orderItemId: itemId, quantity } : {}) }),
     onSuccess: async result => {
       setType(null); setReason("");
-      setMessage(result.type === "CANCEL" && result.status === "COMPLETED"
+      const resultMessage = result.type === "CANCEL" && result.status === "COMPLETED"
         ? "Đã hủy đơn hàng." + (result.refundId ? " Khoản tiền đã thanh toán đang chờ cửa hàng hoàn lại." : "")
-        : "Đã gửi yêu cầu. Cửa hàng sẽ xem xét và phản hồi tại đây.");
+        : "Đã gửi yêu cầu. Cửa hàng sẽ xem xét và phản hồi tại đây.";
+      setMessage(resultMessage);
+      notify(resultMessage, "success");
       await refresh();
-    }, onError: refresh });
-  const withdraw = useMutation({ mutationFn: afterSalesApi.withdraw, onSuccess: refresh, onError: refresh });
+    }, onError: async error => { notify(errorMessage(error), "error"); await refresh(); } });
+  const withdraw = useMutation({ mutationFn: afterSalesApi.withdraw,
+    onSuccess: async () => { notify("Đã rút yêu cầu đang chờ duyệt.", "success"); await refresh(); },
+    onError: async error => { notify(errorMessage(error), "error"); await refresh(); } });
   const line = options.data?.lines.find(item => item.id === itemId);
   const cancelImmediately = options.data?.cancellationEligible && !options.data.cancellationRequiresApproval;
   const start = (next: RequestType) => { save.reset(); setMessage(""); setType(next); setReason(""); setItemId(""); setQuantity(1); setKey(crypto.randomUUID()); };
   return <section className="order-detail-section grid gap-4" aria-label="Yêu cầu hủy và trả hàng">
+    {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}
     <h3 className="font-bold text-xl">Hủy đơn / Trả hàng và hoàn tiền</h3>
+    {order.status === "SHIPPING" && <div role="status" className="flex items-start gap-3 rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4">
+      <CircleAlert size={24} className="shrink-0 text-[var(--danger)]" aria-hidden="true" />
+      <div><strong className="block text-base">Đơn đang giao — không thể hủy trực tiếp</strong><p className="mt-1 text-sm leading-relaxed">Đơn đã được bàn giao cho đơn vị vận chuyển. Vui lòng liên hệ cửa hàng nếu bạn cần hỗ trợ. Cửa hàng chỉ hoàn kho khi đã nhận lại hàng giao không thành công.</p></div>
+    </div>}
     {options.isPending && <p role="status">Đang kiểm tra điều kiện gửi yêu cầu…</p>}
     {options.error && <p role="alert">{options.error.message} <Button variant="outline" onClick={() => void options.refetch()}>Thử lại</Button></p>}
     <div className="flex flex-wrap gap-3">
@@ -35,7 +56,14 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
       {options.data?.returnEligible && <Button variant="outline" disabled={save.isPending} onClick={() => start("RETURN")}>Trả sản phẩm / Hoàn tiền</Button>}
     </div>
     {options.data && !options.data.cancellationEligible && ["PENDING_CONFIRMATION", "CONFIRMED"].includes(order.status) && <p>{options.data.cancellationMessage}</p>}
-    {type && <form className="grid gap-3 border border-[var(--rule)] rounded-xl p-4" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
+    {type && <form className="grid gap-3 border border-[var(--rule)] rounded-xl p-4" onSubmit={e => {
+      e.preventDefault();
+      if (type === "CANCEL" && !options.data?.cancellationEligible) {
+        notify("Không thể hủy đơn ở trạng thái hiện tại. Vui lòng liên hệ cửa hàng để được hỗ trợ.", "error");
+        return;
+      }
+      save.mutate();
+    }}>
       <h4 className="font-bold">{type === "CANCEL" ? cancelImmediately ? "Hủy toàn bộ đơn hàng" : "Gửi yêu cầu hủy toàn bộ đơn" : "Chọn sản phẩm cần trả"}</h4>
       <p>{type === "CANCEL" ? options.data?.cancellationMessage : options.data?.returnMessage}</p>
       <fieldset className="grid gap-3" disabled={save.isPending}>
@@ -45,7 +73,7 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
         <label className="field">{type === "CANCEL" ? "Lý do hủy đơn" : "Lý do và tình trạng sản phẩm"}<textarea required maxLength={1000} rows={3} value={reason} onChange={e => setReason(e.target.value)} /></label>
         <div className="flex flex-wrap gap-3"><Button type="submit" disabled={!reason.trim() || type === "CANCEL" && !options.data?.cancellationEligible || type === "RETURN" && (!line || !Number.isInteger(quantity) || quantity < 1 || quantity > line.remainingQuantity)}>{type === "CANCEL" && cancelImmediately ? "Xác nhận hủy đơn" : "Gửi yêu cầu"}</Button><Button variant="outline" onClick={() => setType(null)}>Đóng</Button></div>
       </fieldset>
-      {save.error && <p role="alert">{save.error.message}</p>}
+      {save.error && <p role="alert">{errorMessage(save.error)}</p>}
     </form>}
     {message && <p className="order-guidance" role="status">{message}</p>}
     {history.isPending && <p role="status">Đang tải lịch sử yêu cầu…</p>}

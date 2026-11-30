@@ -1,0 +1,3 @@
+01 - SOLEVA - Sơ đồ lớp nghiệp vụ | type=ClassDiagram | shapes=19 | relationships=25
+02 - SOLEVA - Sơ đồ cơ sở dữ liệu | type=ERDiagram | shapes=19 | relationships=25
+Validated 19 native DBTable models, exact column names and SQL type declarations, 25 native foreign-key mappings.

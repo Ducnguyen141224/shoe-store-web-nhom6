@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, Info, RefreshCw, RotateCcw } from "lucide-react";
 import { OrderStatusBadge, ProcessingTimeline, QueuePagination, QueueStatusFilter } from "@/components/store/order-presentation";
 import { exchangesApi, exchangeStatuses, type Exchange } from "@/services/exchanges";
@@ -41,7 +41,8 @@ function ProcessExchange({ exchange, done }: { exchange: Exchange; done: () => v
 
 export default function ExchangesAdminPage() {
   const client = useQueryClient();
-  const [status, setStatus] = useState("REQUESTED"), [page, setPage] = useState(0);
+  const [params] = useSearchParams();
+  const [status, setStatus] = useState(() => params.get("status") ?? "REQUESTED"), [page, setPage] = useState(0);
   const query = useQuery({ queryKey: ["exchanges", "admin", status, page], queryFn: () => exchangesApi.list(true, undefined, status, page), refetchInterval: 30000 });
   const refresh = () => { void client.invalidateQueries({ queryKey: ["exchanges"] }); void client.invalidateQueries({ queryKey: ["catalog"] }); void client.invalidateQueries({ queryKey: ["cart"] }); };
   return <section className="ops-page">

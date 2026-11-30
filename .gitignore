@@ -55,3 +55,6 @@ assistant-private/
 # Downloaded official catalog photos and the ready-to-import archive stay local.
 /output/catalog-200/media/
 /output/catalog-200/*.zip
+
+# Visual Paradigm automatic local backups
+*.vpp.bak_*

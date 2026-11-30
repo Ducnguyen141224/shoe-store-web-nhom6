@@ -17,6 +17,19 @@ import static org.mockito.Mockito.*;
 
 class EmailWorkerTest {
     @Test
+    void pausedOutboxDoesNotClaimOrSendQueuedMail() {
+        EmailDeliveryStore store = mock(EmailDeliveryStore.class);
+        JavaMailSender mail = mock(JavaMailSender.class);
+        EmailWorker worker = new EmailWorker(store, mail, new ObjectMapper(),
+                mock(TokenPayloadCipher.class), "noreply@example.com");
+        org.springframework.test.util.ReflectionTestUtils.setField(worker, "outboxEnabled", false);
+
+        worker.deliver();
+
+        verifyNoInteractions(store, mail);
+    }
+
+    @Test
     void smtpFailureIsRecordedWithoutStoppingWorker() {
         EmailDeliveryStore store = mock(EmailDeliveryStore.class);
         JavaMailSender mail = mock(JavaMailSender.class);

@@ -36,6 +36,7 @@ public class AdminOrderController {
     @PostMapping("/{id}/cancel")
     public OrderWorkflowService.OrderView cancel(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
             @Valid @RequestBody OrderMutationRequest.Cancel request) {
-        return workflow.cancel(id,principal.getUserId(),true,request.reason(),request.version());
+        boolean returned = !Boolean.FALSE.equals(request.returnedStockReceived());
+        return workflow.cancel(id,principal.getUserId(),true,request.reason(),request.version(),returned);
     }
 }

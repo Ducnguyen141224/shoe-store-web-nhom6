@@ -12,17 +12,26 @@ export function OrderStatusBadge({ status, label, payment = false }: { status: s
 }
 
 export function orderNextStep({ order, payment, allowedActions }: OrderView, admin: boolean) {
-  if (order.status === "CANCELLED") return payment?.status === "REFUND_PENDING" ? "Đơn đã hủy · Đang chờ cửa hàng hoàn tiền" : "Đơn hàng đã hủy";
+  if (order.status === "CANCELLED") {
+    if (payment?.status === "REFUND_PENDING") return "Đơn đã hủy · Đang chờ cửa hàng hoàn tiền";
+    if (payment?.status === "REFUNDED") return "Đơn đã hủy · Đã hoàn tiền cho khách";
+    return "Đơn hàng đã hủy";
+  }
   if (order.status === "COMPLETED") return "Đơn hàng đã hoàn thành";
   if (admin) {
-    if (order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID") return "Cần đối soát thanh toán trước khi duyệt / giao hàng";
-    if (order.status === "PENDING_CONFIRMATION") return "Cần kiểm tra thông tin và xác nhận đơn";
-    if (order.status === "CONFIRMED") return "Chuẩn bị hàng và chuyển sang giao hàng";
-    if (order.status === "SHIPPING" && !allowedActions.includes("COMPLETED")) return "Cần xác nhận đã thu tiền trước khi hoàn thành";
-    return "Xác nhận hoàn thành sau khi khách đã nhận hàng";
+    if (order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID") return "Chờ khách chuyển khoản QR để đối soát trước khi duyệt giao hàng";
+    if (order.status === "PENDING_CONFIRMATION") return "Kiểm tra thông tin và duyệt xác nhận đơn";
+    if (order.status === "CONFIRMED") return "Đóng gói hàng và chuyển sang đang giao";
+    if (order.status === "SHIPPING" && !allowedActions.includes("COMPLETED")) return "Đang giao COD · Xác nhận đã thu tiền để hoàn thành, hoặc xử lý giao thất bại";
+    return "Xác nhận giao thành công hoặc ghi nhận giao thất bại nếu khách không nhận";
   }
-  if (order.status === "PENDING_CONFIRMATION") return "Cửa hàng đang chờ xác nhận đơn của bạn";
+  if (order.status === "PENDING_CONFIRMATION") {
+    return order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID"
+      ? "Vui lòng chuyển khoản QR trong thời hạn để xác nhận đơn"
+      : "Cửa hàng đang chờ xác nhận đơn của bạn";
+  }
   if (order.status === "CONFIRMED") return "Cửa hàng đang chuẩn bị hàng";
+  if (order.paymentMethod === "COD" && payment?.status === "UNPAID") return "Đang giao hàng · Chuẩn bị tiền mặt thanh toán khi nhận giày";
   return "Đơn hàng đang trên đường giao đến bạn";
 }
 

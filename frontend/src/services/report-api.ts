@@ -8,11 +8,12 @@ function getBaseUrl(): string {
 }
 
 export const reportApi = {
-  getDashboardSummary(days = 30, metric = "all"): Promise<DashboardSummary> {
+  getDashboardSummary(days = 30, metric = "all", range?: { startDate: string; endDate: string }): Promise<DashboardSummary> {
     const params = new URLSearchParams({
       days: String(days),
       metric,
     });
+    if (range) { params.set("startDate", range.startDate); params.set("endDate", range.endDate); }
     return apiClient<DashboardSummary>(`/reports/dashboard?${params.toString()}`);
   },
 

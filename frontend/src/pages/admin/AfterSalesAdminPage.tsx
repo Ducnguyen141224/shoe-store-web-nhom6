@@ -49,7 +49,8 @@ function RequestCard({ request, refresh }: { request: AfterSalesRequest; refresh
 
 function RequestQueue({ type }: { type: RequestType }) {
   const client = useQueryClient();
-  const [status, setStatus] = useState("REQUESTED"), [page, setPage] = useState(0);
+  const [params] = useSearchParams();
+  const [status, setStatus] = useState(() => params.get("status") ?? "REQUESTED"), [page, setPage] = useState(0);
   const query = useQuery({ queryKey: ["after-sales", "queue", type, status, page], queryFn: () => afterSalesApi.list(true, undefined, type, status, page), refetchInterval: 30000 });
   const refresh = () => { for (const key of ["after-sales", "orders", "payment", "refunds", "catalog", "exchanges", "exchange-options"]) void client.invalidateQueries({ queryKey: [key] }); };
   const labels = Object.fromEntries(Object.entries(requestStatuses).filter(([key]) => type === "RETURN" || key !== "APPROVED"));
@@ -67,7 +68,8 @@ function RequestQueue({ type }: { type: RequestType }) {
 function RefundQueue() {
   const { user } = useAuth();
   const client = useQueryClient();
-  const [status, setStatus] = useState("PENDING"), [page, setPage] = useState(0);
+  const [params] = useSearchParams();
+  const [status, setStatus] = useState(() => params.get("status") ?? "PENDING"), [page, setPage] = useState(0);
   const query = useQuery({ queryKey: ["after-sales", "refunds", status, page], queryFn: () => afterSalesApi.refunds(status, page), refetchInterval: 30000 });
   const refresh = () => { for (const key of ["after-sales", "orders", "payment", "refunds"]) void client.invalidateQueries({ queryKey: [key] }); };
   const labels = { PENDING: "Chờ hoàn tiền", COMPLETED: "Đã hoàn tiền", FAILED: "Thất bại" };
@@ -102,7 +104,7 @@ export default function AfterSalesAdminPage() {
   const tab = Object.hasOwn(tabs, value) ? value : "orders";
   return <section className="ops-page">
     <nav className="ops-tabs" aria-label="Nhóm xử lý đơn và yêu cầu khách hàng">{Object.entries(tabs).map(([key, { label, hint, Icon }]) => <button type="button" key={key} aria-pressed={tab === key} onClick={() => setParams({ tab: key })}><Icon size={21} aria-hidden="true" /><span><strong>{label}</strong><small>{hint}</small></span></button>)}</nav>
-    {tab === "orders" && <OrderWorkspace key={params.toString()} admin initialStatus="PENDING_CONFIRMATION" />}
+    {tab === "orders" && <OrderWorkspace key={params.toString()} admin initialStatus="" />}
     {tab === "cancel" && <RequestQueue key="cancel" type="CANCEL" />}
     {tab === "exchange" && <ExchangesAdminPage />}
     {tab === "return" && <RequestQueue key="return" type="RETURN" />}

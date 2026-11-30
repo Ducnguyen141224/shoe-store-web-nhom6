@@ -41,3 +41,39 @@ app.ai.history.poll-ms=3000
 # Optional when also receiving direct Push webhooks at POST /api/v1/webhooks/bankhook:
 # soleva.payment.bankhook.webhook-api-key=YOUR_WEBHOOK_API_KEY
 # soleva.payment.bankhook.webhook-secret=YOUR_WEBHOOK_HMAC_SECRET
+
+# Google Login: fill Client ID / Client Secret, then change enabled to true.
+# Google Cloud > Clients > Web application:
+#   Authorized JavaScript origins: http://localhost:5173
+#   Authorized redirect URIs: http://localhost:8080/login/oauth2/code/google
+# Use localhost consistently in the browser. For a Testing app, add test users in Audience.
+app.frontend-url=http://localhost:5173
+app.oauth.public-url=http://localhost:8080
+app.oauth.enabled=false
+app.oauth.google.client-id=
+app.oauth.google.client-secret=
+# Client ID format: 123456789-example.apps.googleusercontent.com
+# Client Secret: paste only the secret value, without quotes or any other text.
+
+# Gmail registration OTP: fill credentials and token-key, then enable mail.
+# Use a Google App Password, not the normal Gmail password.
+app.mail.enabled=false
+management.health.mail.enabled=false
+app.mail.from=your-email@gmail.com
+app.mail.token-key=
+spring.mail.host=smtp.gmail.com
+spring.mail.port=587
+spring.mail.username=your-email@gmail.com
+spring.mail.password=
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.starttls.enable=true
+spring.mail.properties.mail.smtp.starttls.required=true
+spring.mail.properties.mail.smtp.ssl.checkserveridentity=true
+
+# Generate token-key ONCE in PowerShell and paste the result above:
+# [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+# Keep that key unchanged across restarts so existing security tokens stay readable.
+
+# OTP is sent directly. false keeps queued order/welcome/security emails paused.
+# Change to true only when you also want the outbox worker to send queued email.
+app.mail.outbox-enabled=false
