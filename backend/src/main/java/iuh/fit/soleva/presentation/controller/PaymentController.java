@@ -1,16 +1,33 @@
 package iuh.fit.soleva.presentation.controller;
 import iuh.fit.soleva.core.dto.*;
+import iuh.fit.soleva.core.service.BankHookSyncService;
 import iuh.fit.soleva.core.service.PaymentService;
 import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
-@RestController @RequestMapping("/api/v1/payments") @RequiredArgsConstructor
+@RestController @RequestMapping("/api/v1/payments")
 public class PaymentController {
     private final PaymentService service;
+    private final BankHookSyncService bankHookSync;
+
+    public PaymentController(PaymentService service) {
+        this(service, null);
+    }
+
+    @Autowired
+    public PaymentController(PaymentService service, BankHookSyncService bankHookSync) {
+        this.service = service;
+        this.bankHookSync = bankHookSync;
+    }
+
+    @PostMapping("/sync-bankhook")
+    public BankHookDtos.SyncSummary syncBankHook() {
+        return bankHookSync == null ? new BankHookDtos.SyncSummary(0, 0, 0, 0, 0, 0) : bankHookSync.syncNow();
+    }
     @GetMapping("/methods") public java.util.Map<String,Boolean> methods() { return java.util.Map.of("cod",true,"bankQr",service.qrConfigured()); }
     @PostMapping public PaymentResponse create(@Valid @RequestBody CreatePaymentRequest r) { return service.createPayment(r); }
     @GetMapping("/order/{id}") public PaymentResponse byOrder(@PathVariable Long id,@AuthenticationPrincipal AccountPrincipal user) {

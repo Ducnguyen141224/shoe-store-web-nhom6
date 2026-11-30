@@ -23,3 +23,19 @@ app.ai.vector.dimensions=3072
 spring.data.mongodb.uri=mongodb://127.0.0.1:27017/soleva_chat?serverSelectionTimeoutMS=3000&connectTimeoutMS=3000&socketTimeoutMS=10000
 app.ai.history.enabled=true
 app.ai.history.poll-ms=3000
+
+# VietQR receiving bank account (keep in local profile so restarting backend never loses it).
+# soleva.payment.vietqr.bank-bin=970422
+# soleva.payment.vietqr.bank-name=MB Bank
+# soleva.payment.vietqr.account-number=YOUR_ACCOUNT_NUMBER
+# soleva.payment.vietqr.account-holder=YOUR_ACCOUNT_HOLDER
+
+# BankHook MB auto-reconciliation (Pull mode works from localhost without changing URLs).
+# soleva.payment.bankhook.sync-enabled=true
+# soleva.payment.bankhook.base-url=https://your-bankhook-endpoint
+# soleva.payment.bankhook.admin-api-key=YOUR_BANKHOOK_ADMIN_KEY
+# soleva.payment.bankhook.poll-ms=4000
+# soleva.payment.bankhook.auto-confirm-order=true
+# Optional when also receiving direct Push webhooks at POST /api/v1/webhooks/bankhook:
+# soleva.payment.bankhook.webhook-api-key=YOUR_WEBHOOK_API_KEY
+# soleva.payment.bankhook.webhook-secret=YOUR_WEBHOOK_HMAC_SECRET

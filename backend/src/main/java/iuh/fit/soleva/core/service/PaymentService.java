@@ -64,7 +64,7 @@ public class PaymentService {
         if(request.getAmount()==null || amount.compareTo(request.getAmount())!=0 || method!=request.getMethod())
             reject("Số tiền/phương thức phải khớp đơn hàng đã lưu.");
         var payment=Payment.builder().orderId(request.getOrderId()).amount(amount).currency("VND")
-            .method(method).status(PaymentStatus.UNPAID).reference(order.get("order_code")+"-R0")
+            .method(method).status(PaymentStatus.UNPAID).reference(order.get("order_code")+"R0")
             .dueAt(method==PaymentMethod.BANK_QR?now().plusMinutes(30):null).build();
         return paymentMapper.toPaymentResponse(paymentRepository.save(payment));
     }

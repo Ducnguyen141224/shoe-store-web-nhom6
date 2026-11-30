@@ -76,10 +76,12 @@ public class SecurityConfig {
                                          ObjectProvider<ClientRegistrationRepository> socialRegistrations,
                                          ObjectProvider<SocialOAuthHandler> socialHandlers) throws Exception {
         http.cors(cors -> { })
-                .csrf(config -> config.csrfTokenRepository(csrf))
+                .csrf(config -> config.csrfTokenRepository(csrf)
+                        .ignoringRequestMatchers("/api/v1/webhooks/bankhook"))
                 .securityContext(config -> config.securityContextRepository(context))
                 .authenticationProvider(provider)
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/bankhook").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auth/csrf", "/api/v1/auth/social-providers",
                                 "/api/v1/categories/**",

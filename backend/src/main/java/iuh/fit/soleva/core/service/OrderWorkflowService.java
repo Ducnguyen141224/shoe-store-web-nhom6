@@ -69,7 +69,7 @@ public class OrderWorkflowService {
             if (!quoted.fingerprint().equals(current.fingerprint()))
                 throw conflict("QUOTE_CHANGED", "Giá hoặc chính sách đã đổi. Hãy xác nhận báo giá mới.");
             Order order = new Order();
-            order.setOrderCode("SLV-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT));
+            order.setOrderCode(generateOrderCode());
             order.setUserId(userId);
             order.setRecipientName(request.recipientName().trim());
             order.setRecipientEmail(request.recipientEmail().trim());
@@ -117,7 +117,7 @@ public class OrderWorkflowService {
                 INSERT INTO payments(order_id,method,amount,reference,due_at)
                 VALUES(?,?,?,?,?)
                 """, order.getId(), order.getPaymentMethod().name(), order.getTotalAmount(),
-                    order.getOrderCode() + "-R0",
+                    order.getOrderCode() + "R0",
                     order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30) : null);
             history(order, null, order.getStatus(), userId, "Đặt hàng");
             outbox(order, "ORDER_CREATED", "created-" + order.getId());
@@ -203,7 +203,7 @@ public class OrderWorkflowService {
             int revision = ((Number)payment.get("payment_revision")).intValue() + 1;
             data.update("""
                 UPDATE payments SET amount=?, payment_revision=?, reference=?, due_at=?,version=version+1 WHERE order_id=?
-                """, order.getTotalAmount(), revision, order.getOrderCode() + "-R" + revision,
+                """, order.getTotalAmount(), revision, order.getOrderCode() + "R" + revision,
                     order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30) : null, id);
             touch(order);
             history(order, order.getStatus(), order.getStatus(), actor, "Sửa số lượng SKU " + target.getSkuSnapshot() + " thành " + quantity);
@@ -379,6 +379,18 @@ public class OrderWorkflowService {
         } else actions.add("REORDER");
         return new OrderView(mapper.toDetailResponse(order, items.findAllByOrder_IdOrderByIdAsc(order.getId())),
                 payment, data.query("SELECT from_status,to_status,reason,occurred_at FROM order_status_history WHERE order_id=? ORDER BY occurred_at,id", order.getId()), actions);
+    }
+
+    private static final char[] ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ".toCharArray();
+    private static final java.security.SecureRandom ORDER_CODE_RANDOM = new java.security.SecureRandom();
+
+    private String generateOrderCode() {
+        StringBuilder code = new StringBuilder(12);
+        code.append("SLV");
+        for (int i = 0; i < 9; i++) {
+            code.append(ORDER_CODE_ALPHABET[ORDER_CODE_RANDOM.nextInt(ORDER_CODE_ALPHABET.length)]);
+        }
+        return code.toString();
     }
 
     @Scheduled(fixedDelayString = "${soleva.orders.expiry-delay-ms:60000}")

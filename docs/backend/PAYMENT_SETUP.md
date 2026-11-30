@@ -41,7 +41,7 @@ Admin đối chiếu tiền thực nhận, nhập đúng số tiền và mã gia
 - QR nhận sau khi đơn đã hủy: dùng “Ghi nhận tiền đến sau khi hủy đơn”, tạo khoản chờ hoàn. Đơn vẫn CANCELLED, không trừ tồn lại.
 - Retry cùng chứng từ không thu/hoàn hai lần; dữ liệu đổi thì tải lại chi tiết để lấy version.
 
-Các nút này ghi nhận khoản đã thực sự nhận/hoàn, không phải lệnh chuyển tiền ngân hàng. Chưa có webhook tự đối soát hay lệnh hoàn tiền tự động.
+Các nút này ghi nhận khoản đã thực sự nhận/hoàn, không phải lệnh chuyển tiền ngân hàng. Nếu muốn bật đối soát QR tự động qua BankHook, cấu hình các thuộc tính `soleva.payment.vietqr.*` và `soleva.payment.bankhook.*` trong `application-local.properties` (xem `application-local.properties.example`) để dùng chế độ Pull (`sync-enabled=true`) hoặc Push Webhook có ký HMAC (`POST /api/v1/webhooks/bankhook`). Không cấu hình tên miền nội bộ hay URL cố định chứa thông tin riêng vào source công khai.
 
 ## Kiểm tra demo
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/services/http";
@@ -19,8 +19,16 @@ export function RefundReceipt({ refund, refresh }: { refund: Refund; refresh: ()
 }
 export function OrderPayment({ orderId, admin, cancelled }: { orderId: string; admin: boolean; cancelled: boolean }) {
   const client = useQueryClient(), [receipt, setReceipt] = useState(""), [amount, setAmount] = useState("");
-  const payment = useQuery({ queryKey: ["payment", orderId], queryFn: () => apiRequest<Payment>("/payments/order/" + orderId) });
+  const payment = useQuery({
+    queryKey: ["payment", orderId],
+    queryFn: () => apiRequest<Payment>("/payments/order/" + orderId),
+    refetchInterval: query => {
+      const current = query.state.data;
+      return current?.method === "BANK_QR" && current.status === "UNPAID" && !cancelled ? 3000 : false;
+    },
+  });
   const p = payment.data;
+  const prevStatus = useRef<string | undefined>(undefined);
   const refunds = useQuery({ queryKey: ["refunds", p?.id], queryFn: () => apiRequest<Refund[]>("/payments/" + p!.id + "/refunds"), enabled: !!p });
   const qr = useQuery({ queryKey: ["qr", p?.id, p?.version], queryFn: () => apiRequest<Qr>("/payments/" + p!.id + "/qr-info"), enabled: !!p && p.method === "BANK_QR" && p.status === "UNPAID" && !cancelled, retry: false });
   const refresh = () => {
@@ -28,6 +36,13 @@ export function OrderPayment({ orderId, admin, cancelled }: { orderId: string; a
     void client.invalidateQueries({ queryKey: ["refunds"] });
     void client.invalidateQueries({ queryKey: ["orders"] });
   };
+  useEffect(() => {
+    if (prevStatus.current === "UNPAID" && p?.status && p.status !== "UNPAID") {
+      void client.invalidateQueries({ queryKey: ["orders"] });
+      void client.invalidateQueries({ queryKey: ["refunds"] });
+    }
+    prevStatus.current = p?.status;
+  }, [client, p?.status]);
   const receive = useMutation({ mutationFn: () => json("/payments/" + p!.id + (cancelled ? "/late-receipt" : "/confirm"),
     { amount, reference: receipt.trim(), version: p!.version, expectedReference: p!.reference }), onSuccess: refresh, onError: refresh });
   if (payment.isPending) return <p role="status">Đang tải thanh toán…</p>;
@@ -45,6 +60,7 @@ export function OrderPayment({ orderId, admin, cancelled }: { orderId: string; a
       <img src={qr.data.qrImageUrl} alt="Mã QR chuyển khoản cho đơn hàng" width={220} height={270} referrerPolicy="no-referrer" />
       <div className="space-y-2"><p>{qr.data.bankName} · {qr.data.accountNumber}</p><p>Chủ tài khoản: {qr.data.accountHolder}</p>
         <p>Số tiền: <strong>{money(p.amount)}</strong></p><p>Nội dung: <strong className="break-all">{qr.data.transferContent}</strong></p><p>{qr.data.note}</p>
+        <p className="text-xs text-black/60">Hệ thống tự động kiểm tra giao dịch mỗi vài giây sau khi bạn chuyển khoản.</p>
         <Button variant="outline" onClick={() => void payment.refetch()}>Kiểm tra trạng thái thanh toán</Button></div>
     </div>}
     {canReceive && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); receive.mutate(); }}>
