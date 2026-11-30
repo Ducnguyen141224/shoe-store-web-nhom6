@@ -5,14 +5,8 @@ import { Link, useLocation } from "react-router-dom";
 
 import { useCart } from "@/components/store/cart-context";
 import { useAuth } from "@/components/store/auth-provider";
+import { useCategories } from "@/services/catalog";
 import "./store-header.css";
-
-const categoryLinks = [
-  ["Tất cả sản phẩm", "/san-pham", "Khám phá toàn bộ danh mục"],
-  ["Giày chạy bộ", "/san-pham?danh-muc=chay-bo", "Nhẹ, êm và linh hoạt"],
-  ["Giày thể thao", "/san-pham?danh-muc=the-thao", "Phom chắc cho chuyển động"],
-  ["Giày thời trang", "/san-pham?danh-muc=thoi-trang", "Tối giản, dễ phối hằng ngày"],
-] as const;
 
 const filterLinks = [
   ["Nam", "/san-pham?gioi-tinh=nam", "gioi-tinh", "nam"],
@@ -23,6 +17,17 @@ const filterLinks = [
 export function Header() {
   const { count } = useCart();
   const { user } = useAuth();
+  const categories = useCategories();
+  const categoryLinks = categories.data?.items.map(({ id, name }) => ({
+    id,
+    name,
+    to: `/san-pham?categoryId=${id}`,
+  })) ?? [];
+  const categoryStatus = !categoryLinks.length && (
+    <p className="nav-category-status" role="status">
+      {categories.isPending ? "Đang tải danh mục…" : categories.isError ? "Không tải được danh mục." : "Chưa có danh mục."}
+    </p>
+  );
   const { pathname, search } = useLocation();
   const [isProductsOpen, setIsProductsOpen] = useState(false);
   const productsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -53,9 +58,14 @@ export function Header() {
               </div>
               <nav className="drawer-nav" aria-label="Menu di động">
                 <Dialog.Close asChild><Link to="/">Trang chủ</Link></Dialog.Close>
-                <Dialog.Close asChild><Link to="/san-pham">Sản phẩm</Link></Dialog.Close>
                 <span className="drawer-nav-label">Danh mục sản phẩm</span>
-                {categoryLinks.slice(1).map(([label, href]) => <Dialog.Close asChild key={label}><Link className="drawer-category-link" to={href}>{label}</Link></Dialog.Close>)}
+                <Dialog.Close asChild><Link to="/san-pham">Tất cả sản phẩm</Link></Dialog.Close>
+                {categoryStatus}
+                {categoryLinks.map(({ id, name, to }) => (
+                  <Dialog.Close asChild key={id}>
+                    <Link className="drawer-category-link" to={to}>{name}</Link>
+                  </Dialog.Close>
+                ))}
                 {filterLinks.map(([label, href]) => <Dialog.Close asChild key={label}><Link to={href}>{label}</Link></Dialog.Close>)}
                 {(user?.role === "ADMIN" || user?.role === "STAFF") && <Dialog.Close asChild><Link to="/admin">{user.role === "STAFF" ? "Vận hành" : "Admin"}</Link></Dialog.Close>}
                 <Dialog.Close asChild><Link to="/tai-khoan">Tài khoản</Link></Dialog.Close>
@@ -97,13 +107,15 @@ export function Header() {
               <ChevronDown size={15} aria-hidden="true" />
             </button>
             <div id="products-submenu" className="nav-submenu" aria-label="Danh mục sản phẩm">
-              <div className="nav-submenu-head"><strong>Chọn danh mục</strong><span>Khám phá theo chuyển động</span></div>
-              {categoryLinks.map(([label, href, description]) => (
-                <Link to={href} onClick={closeProductsMenu} key={label}>
-                  <span><strong>{label}</strong><small>{description}</small></span>
-                  <ArrowRight size={17} aria-hidden="true" />
-                </Link>
-              ))}
+              <Link className="nav-submenu-link nav-submenu-all" to="/san-pham" onClick={closeProductsMenu}>
+                Tất cả sản phẩm <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+              {categoryStatus}
+              <div className="nav-submenu-categories">
+                {categoryLinks.map(({ id, name, to }) => (
+                  <Link className="nav-submenu-link" to={to} onClick={closeProductsMenu} key={id}>{name}</Link>
+                ))}
+              </div>
             </div>
           </div>
 
