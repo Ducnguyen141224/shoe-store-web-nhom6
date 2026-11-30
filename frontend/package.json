@@ -10,7 +10,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:assistant": "node --experimental-vm-modules --test tests/assistant-image.test.mjs",
-    "test:staff": "node --experimental-vm-modules --test tests/staff.test.mjs"
+    "test:staff": "node --experimental-vm-modules --test tests/staff.test.mjs",
+    "test:product-defaults": "node --experimental-vm-modules --test tests/product-defaults.test.mjs",
+    "test:refunds": "node --experimental-vm-modules --test tests/refunds.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "latest",

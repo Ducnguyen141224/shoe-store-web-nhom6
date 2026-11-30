@@ -6,9 +6,12 @@ import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/services/http";
 import { json } from "@/services/catalog";
 import { dateTime, money, parseUtcMs, paymentNames } from "@/services/order-api";
+import { RefundBankAccountForm, RefundBankDetails } from "@/components/store/refund-bank-account";
+import { useAuth } from "@/components/store/auth-provider";
+import type { RefundSummary } from "@/services/refunds";
 import { OrderStatusBadge } from "@/components/store/order-presentation";
 type Payment = { id: number; amount: string; method: "COD" | "BANK_QR"; status: string; version: number; reference: string; dueAt: string | null };
-type Refund = { id: number | string; amount: string; status: string; reason: string; reference: string | null };
+type Refund = RefundSummary;
 type Qr = { qrImageUrl: string; bankName: string; accountNumber: string; accountHolder: string; transferContent: string; note: string };
 type NoticeState = { id: number; message: string; type: "success" | "error" } | null;
 function formatCountdown(remainingMs: number) {
@@ -17,7 +20,7 @@ function formatCountdown(remainingMs: number) {
   const seconds = totalSeconds % 60;
   return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
 }
-export function RefundReceipt({ refund, refresh, onNotify }: { refund: Refund; refresh: () => void; onNotify?: (msg: string, type: "success" | "error") => void }) {
+export function RefundReceipt({ refund, refresh, onNotify, showBankDetails = true }: { refund: Refund; refresh: () => void; showBankDetails?: boolean; onNotify?: (msg: string, type: "success" | "error") => void }) {
   const [reference, setReference] = useState("");
   const [notice, setNotice] = useState<NoticeState>(null);
   const noticeId = useRef(0);
@@ -27,7 +30,7 @@ export function RefundReceipt({ refund, refresh, onNotify }: { refund: Refund; r
     else setNotice({ id: ++noticeId.current, message, type });
   };
   const mutation = useMutation({
-    mutationFn: () => json("/payments/refund/" + refund.id + "/confirm?reference=" + encodeURIComponent(reference.trim()), {}),
+    mutationFn: () => json("/payments/refund/" + refund.id + "/confirm?" + new URLSearchParams({ reference: reference.trim(), version: String(refund.version) }), {}),
     onSuccess: () => {
       setReference("");
       notify(`Đã xác nhận hoàn ${money(refund.amount)}.`, "success");
@@ -38,13 +41,14 @@ export function RefundReceipt({ refund, refresh, onNotify }: { refund: Refund; r
       refresh();
     }
   });
-  return <>{notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}<form className="order-action-form" onSubmit={e => { e.preventDefault(); mutation.mutate(); }}>
+  return <>{notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}{showBankDetails && <RefundBankDetails refund={refund} />}<form className="order-action-form" onSubmit={e => { e.preventDefault(); mutation.mutate(); }}>
     <label className="field flex-1">Mã chứng từ đã hoàn tiền<input required maxLength={140} placeholder="VD: FT-HOAN-12345" value={reference} onChange={e => setReference(e.target.value)} /></label>
-    <Button type="submit" disabled={mutation.isPending || !reference.trim()}>Xác nhận đã hoàn {money(refund.amount)}</Button>
+    <Button type="submit" disabled={mutation.isPending || !reference.trim() || !refund.bankAccount}>Xác nhận đã hoàn {money(refund.amount)}</Button>
     {mutation.error && <p role="alert">{mutation.error.message}</p>}
   </form></>;
 }
 export function OrderPayment({ orderId, admin, cancelled }: { orderId: string; admin: boolean; cancelled: boolean }) {
+  const { user } = useAuth();
   const client = useQueryClient(), [receipt, setReceipt] = useState(""), [amountDraft, setAmount] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -206,6 +210,6 @@ export function OrderPayment({ orderId, admin, cancelled }: { orderId: string; a
     {receive.error && <p role="alert">{receive.error.message}</p>}
     {refunds.error && <p role="alert">{refunds.error.message}</p>}
     {refunds.data?.map(r => <div key={r.id} className="border-t pt-3 grid gap-3"><p>Hoàn tiền #{r.id}: {money(r.amount)} · {r.status === "PENDING" ? "Chờ hoàn" : r.status === "COMPLETED" ? "Đã hoàn" : "Thất bại"}</p>
-      <p>{r.reason}</p>{r.reference && <p>Chứng từ: {r.reference}</p>}{admin && r.status === "PENDING" && <RefundReceipt refund={r} refresh={refresh} />}</div>)}
+      <p>{r.reason}</p>{r.reference && <p>Chứng từ: {r.reference}</p>}{admin && r.status === "PENDING" ? <RefundReceipt refund={r} refresh={refresh} /> : <RefundBankAccountForm key={r.id} refund={r} editable={user?.role === "CUSTOMER"} refresh={refresh} />}</div>)}
   </section>;
 }

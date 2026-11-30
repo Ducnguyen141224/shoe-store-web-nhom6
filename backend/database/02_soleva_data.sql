@@ -24,6 +24,10 @@ SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 USE soleva;
 
+-- Không đặt lại bộ đếm khi nạp dữ liệu mẫu lần nữa.
+INSERT INTO catalog_code_sequences(sequence_name, last_value) VALUES ('product', 0)
+ON DUPLICATE KEY UPDATE sequence_name=VALUES(sequence_name);
+
 DROP PROCEDURE IF EXISTS soleva_seed_all;
 DELIMITER ^^
 CREATE PROCEDURE soleva_seed_all()

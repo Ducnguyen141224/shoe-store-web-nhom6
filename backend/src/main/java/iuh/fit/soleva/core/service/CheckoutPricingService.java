@@ -27,6 +27,7 @@ public class CheckoutPricingService {
 
     public CheckoutQuote calculate(CheckoutCart cart, Long userId, boolean lock) {
         if (cart.lines.isEmpty()) throw conflict("EMPTY_CART", "Giỏ hàng trống.");
+        if (cart.lines.size()>100) throw conflict("CART_LIMIT", "Giỏ sau khi gộp có hơn 100 mẫu màu/size. Vui lòng xóa bớt trước khi thanh toán.");
         var lines = new ArrayList<CheckoutQuote.Line>();
         BigDecimal subtotal = BigDecimal.ZERO;
         for (var entry : cart.lines.stream().sorted(Comparator.comparingLong(CheckoutCart.Line::variantId)).toList()) {

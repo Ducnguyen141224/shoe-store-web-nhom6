@@ -3,6 +3,7 @@ package iuh.fit.soleva.presentation.controller;
 import iuh.fit.soleva.core.dto.*;
 import iuh.fit.soleva.core.entity.Product.LifecycleStatus;
 import iuh.fit.soleva.core.service.ProductService;
+import iuh.fit.soleva.core.service.ProductCodeService;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
 import jakarta.validation.constraints.*;
@@ -18,6 +19,13 @@ import org.springframework.web.bind.annotation.*;
 public class AdminProductController {
 
     private final ProductService service;
+    private final ProductCodeService codes;
+
+    @PostMapping("/code-reservations")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProductCodeResponse reserveCode() {
+        return codes.reserve();
+    }
 
     @GetMapping
     public PageResponse<ProductResponse> list(@Valid @ModelAttribute @ParameterObject ProductSearchRequest filter) {

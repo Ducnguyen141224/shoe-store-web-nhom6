@@ -102,8 +102,9 @@ class OrderWorkflowIntegrationTest {
         assertThat(workflow.detail(id(order),buyer,false).order().getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(payments.getPaymentByOrderId(id(order)).getStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
         long refund=((Number)data.one("SELECT id FROM refunds WHERE payment_id=?",p.getId()).get("id")).longValue();
-        payments.confirmRefund(refund,admin,"LATE-REFUND-DONE");
-        payments.confirmRefund(refund,admin,"LATE-REFUND-DONE");
+        long bankVersion=provideRefundAccount(refund);
+        payments.confirmRefund(refund,admin,"LATE-REFUND-DONE",bankVersion);
+        payments.confirmRefund(refund,admin,"LATE-REFUND-DONE",bankVersion);
         assertThat(payments.getPaymentByOrderId(id(order)).getStatus()).isEqualTo(PaymentStatus.REFUNDED);
         assertThat(count("payment_events")).isEqualTo(2);
     }
@@ -148,7 +149,7 @@ class OrderWorkflowIntegrationTest {
         var cancelled=workflow.cancel(id,buyer,false,"Hủy đơn kiểm thử",order.order().getVersion());
         assertThat(cancelled.payment().get("status")).isEqualTo("REFUND_PENDING");
         long refund=((Number)data.one("SELECT id FROM refunds WHERE payment_id=?",payment.getId()).get("id")).longValue();
-        payments.confirmRefund(refund,admin,"TEST-REFUND");
+        payments.confirmRefund(refund,admin,"TEST-REFUND",provideRefundAccount(refund));
         assertThat(workflow.detail(id,buyer,false).payment().get("status")).isEqualTo("REFUNDED");
     }
 
@@ -217,6 +218,10 @@ class OrderWorkflowIntegrationTest {
     long id(OrderWorkflowService.OrderView view) { return Long.parseLong(view.order().getId()); }
     int stock() { return ((Number)data.one("SELECT stock_quantity n FROM product_variants WHERE id=?",variant).get("n")).intValue(); }
     long count(String table) { return ((Number)data.one("SELECT COUNT(*) n FROM " + table).get("n")).longValue(); }
+    long provideRefundAccount(long refund) {
+        long version=((Number)data.one("SELECT version FROM refunds WHERE id=?",refund).get("version")).longValue();
+        return payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng kiểm thử","0000123456","KHACH KIEM THU",version)).getVersion();
+    }
 
     iuh.fit.soleva.core.dto.AssistantOrderRequest assistantSelection() {
         var row=data.variant(variant,false);

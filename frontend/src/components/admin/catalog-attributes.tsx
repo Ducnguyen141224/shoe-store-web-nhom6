@@ -2,10 +2,12 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { apiRequest } from "@/services/http";
 import { useAttributes, json, type Color, type ShoeSize } from "@/services/catalog";
 type Values = { code: string; name: string; hexValue: string; label: string; system: string; sortOrder: number; active: boolean };
 export function CatalogAttributes() {
+  const confirm = useConfirmation();
   const query = useAttributes(true), client = useQueryClient();
   const [kind, setKind] = useState<"colors" | "sizes">("colors"), [editing, setEditing] = useState<Color | ShoeSize | null>();
   const { register, handleSubmit, reset } = useForm<Values>();
@@ -18,7 +20,7 @@ export function CatalogAttributes() {
   return <details className="admin-section catalog-attributes"><summary className="font-bold">Quản lý màu sắc và kích cỡ</summary>
     <div className="grid gap-5 mt-4 md:grid-cols-2">{(["colors", "sizes"] as const).map(type => <section key={type}><h2 className="font-bold">{type === "colors" ? "Màu sắc" : "Kích cỡ"}</h2><Button variant="outline" onClick={() => edit(type, null)}>Thêm mới</Button>
       {query.data?.[type].map(row => <div className="flex flex-wrap justify-between gap-2 border-b py-2" key={row.id}><span>{"name" in row ? row.name : row.system + " " + row.label} · {row.active ? "Hoạt động" : "Ẩn"}</span>
-        <div className="flex gap-2"><Button variant="outline" onClick={() => edit(type, row)}>Sửa</Button><Button variant="danger" disabled={remove.isPending} onClick={() => { if (window.confirm("Xóa thuộc tính này?")) remove.mutate({ type, row }); }}>Xóa</Button></div></div>)}
+        <div className="flex gap-2"><Button variant="outline" onClick={() => edit(type, row)}>Sửa</Button><Button variant="danger" disabled={remove.isPending} onClick={async () => { if (await confirm({ title: type === "colors" ? "Xóa màu sắc?" : "Xóa kích cỡ?", description: `Bạn muốn xóa ${"name" in row ? row.name : row.system + " " + row.label}? Thuộc tính đang được sử dụng sẽ được hệ thống kiểm tra trước khi xóa.`, confirmLabel: "Xóa thuộc tính" })) remove.mutate({ type, row }); }}>Xóa</Button></div></div>)}
     </section>)}</div>
     {editing !== undefined && <form className="grid gap-3 my-5" onSubmit={handleSubmit(v => mutation.mutate(v))}>
       <h3 className="font-bold">{editing ? "Sửa" : "Thêm"} {kind === "colors" ? "màu" : "size"}</h3>

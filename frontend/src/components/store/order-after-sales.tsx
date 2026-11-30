@@ -98,6 +98,7 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
       {request.type === "RETURN" && <p>{request.productName} · {request.color} / Size {request.size} × {request.quantity}</p>}
       <p>Lý do: {request.reason}</p>{request.staffNote && <p>Ghi chú xử lý: {request.staffNote}</p>}
       {Number(request.refundAmount) > 0 && <p>Khoản hoàn: {money(request.refundAmount)} · {request.refundStatus === "COMPLETED" ? "Đã xác nhận hoàn tiền" : request.refundId ? "Chờ cửa hàng hoàn tiền" : "Dự kiến, chờ duyệt và kiểm tra"}</p>}
+      {request.refundId && request.refundStatus === "PENDING" && <a className="order-export-link" href={`#order-payment-${order.id}`}>Cung cấp tài khoản nhận hoàn →</a>}
       <details className="order-disclosure"><summary>Lịch sử xử lý · {request.history.length} cập nhật</summary><ProcessingTimeline events={request.history.map(event => ({ status: event.status, label: afterSalesStatusLabel(request.type, event.status), time: event.occurredAt, note: event.note }))} /></details>
       {request.status === "REQUESTED" && <Button variant="outline" disabled={withdraw.isPending} onClick={() => setWithdrawTarget(request)}>Rút yêu cầu</Button>}
     </article>)}

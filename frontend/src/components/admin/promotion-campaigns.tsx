@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { formatPrice } from "@/lib/format";
 import { promotionsApi, type Promotion } from "@/services/promotions";
 import "./promotion-campaigns.css";
@@ -14,6 +15,7 @@ const localTime = (iso: string) => {
 const statusLabels = { DISABLED: "Đã tắt", SCHEDULED: "Sắp diễn ra", EXPIRED: "Đã kết thúc", RUNNING: "Đang áp dụng" };
 
 export function PromotionCampaigns() {
+  const confirm = useConfirmation();
   const client = useQueryClient();
   const campaigns = useQuery({ queryKey: ["promotions"], queryFn: promotionsApi.list, refetchInterval: 60000 });
   const products = useQuery({ queryKey: ["catalog", "promotion-products"], queryFn: promotionsApi.products });
@@ -68,8 +70,8 @@ export function PromotionCampaigns() {
         <details><summary>Sản phẩm áp dụng</summary><ul>{promotion.productIds.map(id => <li key={id}>{products.data?.find(p => p.id === id)?.name ?? "Sản phẩm #" + id}</li>)}</ul></details>
       </div>
       <div className="promotion-actions"><Button variant="outline" disabled={pending} onClick={() => edit(promotion)}>Sửa / Bật tắt</Button>
-        <Button variant="outline" disabled={pending} onClick={() => {
-          if (window.confirm(`Xóa đợt ưu đãi “${promotion.name}”? Các đơn đã đặt không thay đổi.`)) {
+        <Button variant="outline" disabled={pending} onClick={async () => {
+          if (await confirm({ title: "Xóa đợt ưu đãi?", description: `Bạn muốn xóa đợt “${promotion.name}”? Giá của các đơn đã đặt được giữ nguyên.`, confirmLabel: "Xóa đợt ưu đãi" })) {
             if (editing?.id === promotion.id) setEditing(undefined);
             setMessage(""); remove.mutate(promotion);
           }

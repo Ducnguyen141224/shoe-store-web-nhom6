@@ -3,10 +3,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { DataTable } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { useCategories, json, type Category } from "@/services/catalog";
 import { apiRequest } from "@/services/http";
 type Values = { code: string; name: string; slug: string; description: string; active: boolean };
 export default function CategoriesAdminPage() {
+  const confirm = useConfirmation();
   const query = useCategories(true), client = useQueryClient();
   const [editing, setEditing] = useState<Category | null | undefined>(), [search, setSearch] = useState("");
   const { register, handleSubmit, reset } = useForm<Values>();
@@ -28,7 +30,7 @@ export default function CategoriesAdminPage() {
       { key: "status", label: "Trạng thái", render: c => c.active ? "Đang hiển thị" : "Đang ẩn" },
       { key: "actions", label: "Thao tác", render: c => <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => edit(c)}>Sửa</Button>
         <Button variant="outline" disabled={action.isPending} onClick={() => action.mutate({ category: c, remove: false })}>{c.active ? "Ẩn" : "Hiện"}</Button>
-        <Button variant="danger" disabled={action.isPending} onClick={() => { if (window.confirm("Xóa danh mục " + c.name + "?")) action.mutate({ category: c, remove: true }); }}>Xóa</Button></div> }
+        <Button variant="danger" disabled={action.isPending} onClick={async () => { if (await confirm({ title: "Xóa danh mục?", description: `Bạn muốn xóa danh mục “${c.name}”? Danh mục đang được sử dụng sẽ được hệ thống kiểm tra trước khi xóa.`, confirmLabel: "Xóa danh mục" })) action.mutate({ category: c, remove: true }); }}>Xóa</Button></div> }
     ]} /></section>
     {editing !== undefined && <form className="admin-form-section admin-form-grid" onSubmit={handleSubmit(v => save.mutate(v))}>
       <h2 className="admin-span font-bold">{editing ? "Sửa danh mục" : "Thêm danh mục"}</h2>

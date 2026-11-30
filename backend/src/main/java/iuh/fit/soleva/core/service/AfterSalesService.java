@@ -199,6 +199,10 @@ public class AfterSalesService {
 
     @Transactional(readOnly=true)
     public PageResponse<RefundView> refunds(String status,int page,int size){
+        return refunds(status,page,size,true);
+    }
+    @Transactional(readOnly=true)
+    public PageResponse<RefundView> refunds(String status,int page,int size,boolean includeBankAccount){
         page(page,size);if(!status.isBlank()&&!List.of("PENDING","COMPLETED","FAILED").contains(status))throw error(400,"BAD_STATUS","Trạng thái khoản hoàn không hợp lệ.");
         String filter=status.isBlank()?"":" WHERE r.status=?";var args=new ArrayList<Object>();if(!status.isBlank())args.add(status);
         long total=n(data.one("SELECT COUNT(*) n FROM refunds r"+filter,args.toArray()),"n");args.add(size);args.add((long)page*size);
@@ -206,7 +210,9 @@ public class AfterSalesService {
             SELECT r.*,p.order_id,o.order_code,u.full_name customer_name,u.email customer_email FROM refunds r
             JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=o.user_id
             """+filter+" ORDER BY r.id DESC LIMIT ? OFFSET ?",args.toArray()).stream().map(r->new RefundView(id(r,"id"),id(r,"order_id"),(String)r.get("order_code"),
-                    (String)r.get("customer_name"),(String)r.get("customer_email"),id(r,"payment_id"),(BigDecimal)r.get("amount"),(String)r.get("status"),(String)r.get("reason"),(String)r.get("reference"),date(r.get("created_at")))).toList();
+                    (String)r.get("customer_name"),(String)r.get("customer_email"),id(r,"payment_id"),(BigDecimal)r.get("amount"),(String)r.get("status"),(String)r.get("reason"),(String)r.get("reference"),date(r.get("created_at")),
+                    includeBankAccount && r.get("account_number")!=null ? new iuh.fit.soleva.core.dto.RefundBankAccountDtos.View((String)r.get("bank_name"),(String)r.get("account_number"),(String)r.get("account_holder"),date(r.get("bank_account_updated_at"))) : null,
+                    r.get("bank_name")!=null && r.get("account_number")!=null && r.get("account_holder")!=null,n(r,"version"))).toList();
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
 
