@@ -70,7 +70,7 @@ class OrderWorkflowIntegrationTest {
         var row=data.one("SELECT due_at FROM payments WHERE id=?",p.getId());
         assertThat(row.get("due_at")).isInstanceOf(java.time.LocalDateTime.class).isEqualTo(p.getDueAt());
         long seconds=java.time.Duration.between(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC),p.getDueAt()).getSeconds();
-        assertThat(seconds).isBetween(1790L,1800L);
+        assertThat(seconds).isBetween(890L,900L);
         var owner=new AccountPrincipal(buyer,"buyer@example.invalid","unused","CUSTOMER","ACTIVE",0);
         var response=mvc.perform(get("/api/v1/me/orders/"+id(order)).with(user(owner))).andExpect(status().isOk()).andReturn();
         String deadline=json.readTree(response.getResponse().getContentAsString()).path("payment").path("due_at").asText();

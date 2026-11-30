@@ -15,7 +15,6 @@ public class ProductDetailService {
     private final ProductService products;
     private final ProductVariantService variants;
     private final ProductImageService images;
-    private final ProductReviewService reviews;
     private final iuh.fit.soleva.core.repository.VariantRepository variantRepository;
 
     public Detail detail(Long productId, Long colorId, Long sizeId) {
@@ -35,7 +34,7 @@ public class ProductDetailService {
         ImageView primary = gallery.stream().filter(ImageView::primaryImage).findFirst().orElse(null);
         var selectedGallery = gallery.stream().filter(i -> i.colorId() == null || i.colorId().equals(selected)).toList();
         return new Detail(product, primary, selectedGallery, colors, options, selected, availableSizes, selectedVariant,
-                selectedVariant != null && selectedVariant.available(), reviews.summary(productId));
+                selectedVariant != null && selectedVariant.available());
     }
 
     public Detail detailBySlug(String slug, Long colorId, Long sizeId) {

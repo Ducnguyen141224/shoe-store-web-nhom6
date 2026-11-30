@@ -1,15 +1,12 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, ChevronUp, Mail, Search, UserPlus } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { ChevronDown, ChevronUp, Mail, Search } from "lucide-react";
 import { useState } from "react";
-import { z } from "zod";
 
 import { AdminSelect } from "@/components/admin/admin-select";
 import { DataTable } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
 import {
-  deleteCustomer, inviteCustomer, listCustomers, sendCustomerPasswordReset,
+  deleteCustomer, listCustomers, sendCustomerPasswordReset,
   setCustomerStatus, updateCustomer,
 } from "@/services/customers";
 import { ApiError } from "@/services/http";
@@ -18,20 +15,11 @@ import type { Customer } from "@/types/customer";
 import type { CustomerGroup } from "@/types/auth";
 
 const phonePattern = /^(0|\+84)[0-9]{9}$/;
-const inviteSchema = z.object({
-  fullName: z.string().trim().min(2, "Vui lòng nhập họ và tên."),
-  email: z.email("Email chưa đúng định dạng."),
-  phone: z.string().refine((value) => !value || phonePattern.test(value), "Số điện thoại chưa hợp lệ."),
-  address: z.string(),
-  dateOfBirth: z.string(),
-});
-type InviteValues = z.infer<typeof inviteSchema>;
 
 const statusOptions = [
   { value: "ALL", label: "Tất cả trạng thái" },
   { value: "ACTIVE", label: "Hoạt động" },
   { value: "LOCKED", label: "Tạm khóa" },
-  { value: "INVITED", label: "Chờ nhận lời mời" },
 ];
 const groupOptions = [
   { value: "NEW", label: "Mới" },
@@ -40,7 +28,7 @@ const groupOptions = [
 ];
 
 function statusLabel(status: Customer["status"]) {
-  return status === "ACTIVE" ? "Hoạt động" : status === "LOCKED" ? "Tạm khóa" : "Chờ nhận lời mời";
+  return status === "ACTIVE" ? "Hoạt động" : status === "LOCKED" ? "Tạm khóa" : "Chưa kích hoạt";
 }
 
 function money(value: string) {
@@ -151,11 +139,6 @@ export default function CustomersAdminPage() {
   const [status, setStatus] = useState("ALL");
   const [page, setPage] = useState(0);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [group, setGroup] = useState<CustomerGroup>("NEW");
-  const [notice, setNotice] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const form = useForm<InviteValues>({ resolver: zodResolver(inviteSchema),
-    defaultValues: { fullName: "", email: "", phone: "", address: "", dateOfBirth: "" } });
   const customers = useQuery({
     queryKey: ["admin", "customers", query, status, page],
     queryFn: () => listCustomers(query, status === "ALL" ? "" : status, page),
@@ -163,21 +146,6 @@ export default function CustomersAdminPage() {
   });
   const rows = customers.data?.items ?? [];
   const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["admin", "customers"] }); };
-
-  const submitInvite = async (values: InviteValues) => {
-    setActionError(null); setNotice(null);
-    try {
-      await inviteCustomer({
-        fullName: values.fullName.trim(), email: values.email,
-        phone: values.phone || undefined, address: values.address || undefined,
-        dateOfBirth: values.dateOfBirth || undefined, customerGroup: group,
-      });
-      form.reset(); setGroup("NEW"); refresh();
-      setNotice("Đã tạo lời mời và xếp email vào hàng đợi.");
-    } catch (cause) {
-      setActionError(cause instanceof ApiError ? cause.message : "Không tạo được lời mời.");
-    }
-  };
 
   const columns = [
     { key: "name", label: "Khách hàng", render: (row: Customer) => <span><strong className="block">{row.fullName}</strong><small>{row.email}</small></span> },
@@ -195,11 +163,7 @@ export default function CustomersAdminPage() {
   ];
 
   return <div className="admin-management-page admin-customers-page">
-    <header className="admin-page-head"><a href="#them-khach-hang" className="admin-primary-action">
-      <UserPlus size={16} aria-hidden="true" /> Thêm khách hàng
-    </a><a className="admin-primary-action" href={reportApi.getCustomersCsvUrl(query,status==="ALL"?"":status)}>Xuất CSV theo bộ lọc</a></header>
-    {notice && <p className="auth-success" role="status"><CheckCircle2 size={16} aria-hidden="true" /> {notice}</p>}
-    {actionError && <p className="field-error" role="alert">{actionError}</p>}
+    <header className="admin-page-head"><a className="admin-primary-action" href={reportApi.getCustomersCsvUrl(query,status==="ALL"?"":status)}>Xuất CSV theo bộ lọc</a></header>
     <section className="admin-section">
       <div className="admin-toolbar admin-customer-filters">
         <label className="admin-filter-search flex-1 min-w-[240px]">
@@ -232,42 +196,6 @@ export default function CustomersAdminPage() {
             onClick={() => setPage(page + 1)}>Sau</Button>
         </div>}
       </>}
-    </section>
-    <section id="them-khach-hang" className="admin-form-section">
-      <div className="panel-head"><div><h2>Mời khách hàng mới</h2>
-        <p>Khách sẽ nhận liên kết đặt mật khẩu qua email.</p></div></div>
-      <form className="admin-product-form" onSubmit={form.handleSubmit(submitInvite)} noValidate>
-        <fieldset><legend>Thông tin cá nhân</legend><div className="admin-form-grid">
-          <div className="field"><label htmlFor="invite-name">Họ và tên *</label>
-            <input id="invite-name" required {...form.register("fullName")} />
-            {form.formState.errors.fullName && <span className="field-error">{form.formState.errors.fullName.message}</span>}
-          </div>
-          <div className="field"><label htmlFor="invite-email">Email *</label>
-            <input id="invite-email" type="email" required {...form.register("email")} />
-            {form.formState.errors.email && <span className="field-error">{form.formState.errors.email.message}</span>}
-          </div>
-          <div className="field"><label htmlFor="invite-phone">Số điện thoại</label>
-            <input id="invite-phone" type="tel" {...form.register("phone")} />
-            {form.formState.errors.phone && <span className="field-error">{form.formState.errors.phone.message}</span>}
-          </div>
-          <div className="field"><label htmlFor="invite-dob">Ngày sinh</label>
-            <input id="invite-dob" type="date" {...form.register("dateOfBirth")} />
-          </div>
-          <div className="field admin-span"><label htmlFor="invite-address">Địa chỉ</label>
-            <input id="invite-address" {...form.register("address")} />
-          </div>
-          <div className="field"><label htmlFor="invite-group">Nhóm khách hàng</label>
-            <AdminSelect id="invite-group" value={group}
-              onValueChange={(value) => setGroup(value as CustomerGroup)} options={groupOptions} />
-          </div>
-        </div></fieldset>
-        <div className="admin-form-actions">
-          <Button type="button" variant="outline" onClick={() => form.reset()}>Xóa form</Button>
-          <Button type="submit" variant="cobalt" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting ? "Đang tạo..." : "Gửi lời mời"}
-          </Button>
-        </div>
-      </form>
     </section>
   </div>;
 }

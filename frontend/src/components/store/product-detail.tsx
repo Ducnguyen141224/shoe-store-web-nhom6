@@ -1,10 +1,8 @@
 import { Check, Heart, Minus, Plus, ShoppingBag } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { useCart } from "@/components/store/cart-context";
 import { ProductMedia } from "@/components/store/product-media";
-import { ProductReviews } from "@/components/store/product-reviews";
 import { Button } from "@/components/ui/button";
 import { ActionNotice } from "@/components/ui/action-notice";
 import { formatPrice } from "@/lib/format";
@@ -91,7 +89,7 @@ export function ProductDetail({ product }: { product: Product }) {
             <span style={{ background: color.value }} />{selectedColor === color.name && <Check size={13} aria-hidden="true" />}</button>)}</div>
         </div>
         <div className="variant-group">
-          <div className="variant-head"><strong>Chọn size</strong><Link className="size-guide" to="/chinh-sach/size-guide">Hướng dẫn size</Link></div>
+          <div className="variant-head"><strong>Chọn size</strong></div>
           <div className="size-options" ref={sizeOptions} tabIndex={-1} role="group" aria-label="Chọn size" aria-describedby={messageError ? "product-purchase-message" : undefined}>{product.sizes.map(size => {
             const available = product.variants?.some(v => v.color.name === selectedColor && Number(v.size.label) === size && v.available);
             return <button type="button" key={size} disabled={!available} aria-label={`Size ${size}${available ? "" : " đã hết hàng"}`} aria-pressed={selectedSize === size}
@@ -113,10 +111,9 @@ export function ProductDetail({ product }: { product: Product }) {
         <div className="product-accordions">
           <details open><summary>Mô tả</summary><p>{product.description}</p></details>
           <details><summary>Chất liệu</summary><p>{product.material}</p></details>
-          <details><summary>Giao hàng và đổi trả</summary><Link to="/chinh-sach/shipping">Xem chính sách giao hàng</Link> · <Link to="/chinh-sach/returns">Đổi trả</Link></details>
+          <details><summary>Giao hàng và đổi trả</summary><p>Miễn phí giao hàng cho đơn đủ điều kiện. Hỗ trợ đổi size/màu và trả hàng trong vòng 14 ngày từ khi đơn hoàn thành.</p></details>
         </div>
       </section>
     </div>
-    <ProductReviews product={product} />
   </>;
 }

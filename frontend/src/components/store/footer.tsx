@@ -2,9 +2,8 @@ import { Link } from "react-router-dom";
 
 const columns = [
   ["Mua sắm", [["Sản phẩm", "/san-pham"], ["Giày nam", "/san-pham?gioi-tinh=nam"], ["Giày nữ", "/san-pham?gioi-tinh=nu"], ["Sản phẩm mới", "/san-pham?sap-xep=moi"]]],
-  ["Hỗ trợ", [["Liên hệ", "/lien-he"], ["Hướng dẫn size", "/chinh-sach/size-guide"], ["Đổi trả", "/chinh-sach/returns"], ["Giao hàng", "/chinh-sach/shipping"]]],
-  ["SOLEVA", [["Giới thiệu", "/chinh-sach/about"], ["Bảo mật", "/chinh-sach/privacy"], ["Điều khoản", "/chinh-sach/terms"]]],
-  ["Tài khoản", [["Hồ sơ", "/tai-khoan"], ["Đơn hàng", "/tai-khoan/don-hang"], ["Yêu thích", "/yeu-thich"]]],
+  ["Hỗ trợ", [["Giỏ hàng", "/gio-hang"], ["Đơn hàng", "/tai-khoan/don-hang"], ["Yêu thích", "/yeu-thich"]]],
+  ["Tài khoản", [["Hồ sơ", "/tai-khoan"], ["Đổi mật khẩu", "/tai-khoan/mat-khau"], ["Đổi email", "/tai-khoan/email"]]],
 ] as const;
 
 export function Footer() {

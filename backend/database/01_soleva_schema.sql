@@ -1,6 +1,7 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 41 bảng nghiệp vụ (gộp V1..V13).
--- Đã gồm promotions và promotion_products; database mới không cần chạy riêng migration V9.
+-- File 1/2: Tạo database `soleva` và toàn bộ 41 bảng (gộp V1..V13).
+-- Đã gồm đổi hàng, hủy/trả hàng, hoàn tiền, giỏ tài khoản và các bảng hỗ trợ AI.
+-- Đã tổng hợp cấu trúc cuối cùng V1..V13; database mới chỉ chạy file 01 rồi file 02.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
 --   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/01_soleva_schema.sql
@@ -362,7 +363,7 @@ CREATE TABLE inventory_movements (
   CONSTRAINT fk_inventory_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
   CONSTRAINT fk_inventory_actor FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT ck_inventory_delta CHECK (delta_quantity <> 0),
-  CONSTRAINT ck_inventory_reason CHECK (reason IN ('INITIAL','ADJUSTMENT','ORDER_PLACED','ORDER_ITEM_EDIT','ORDER_CANCELLED','EXCHANGE_OUT','EXCHANGE_RETURN'))
+  CONSTRAINT ck_inventory_reason CHECK (reason IN ('INITIAL','ADJUSTMENT','ORDER_PLACED','ORDER_ITEM_EDIT','ORDER_CANCELLED','EXCHANGE_OUT','EXCHANGE_RETURN','RETURN_RECEIVED'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE coupon_redemptions (
@@ -407,7 +408,7 @@ CREATE TABLE payments (
   CONSTRAINT fk_payments_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
   CONSTRAINT fk_payments_confirmer FOREIGN KEY (confirmed_by) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT ck_payments_method CHECK (method IN ('COD','BANK_QR')),
-  CONSTRAINT ck_payments_status CHECK (status IN ('UNPAID','PAID','REFUND_PENDING','REFUNDED','CANCELLED')),
+  CONSTRAINT ck_payments_status CHECK (status IN ('UNPAID','PAID','REFUND_PENDING','PARTIALLY_REFUNDED','REFUNDED','CANCELLED')),
   CONSTRAINT ck_payments_amount CHECK (amount >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -627,7 +628,7 @@ CREATE TABLE assistant_catalog_sync_jobs (
 
 -- V9: Khuyến mãi sản phẩm theo đợt.
 -- Additive migration: preserve existing catalog, carts and order price snapshots.
-CREATE TABLE IF NOT EXISTS promotions (
+CREATE TABLE promotions (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(160) NOT NULL,
     discount_type VARCHAR(16) NOT NULL,
@@ -639,7 +640,7 @@ CREATE TABLE IF NOT EXISTS promotions (
     INDEX idx_promotions_active_time (active, starts_at, ends_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS promotion_products (
+CREATE TABLE promotion_products (
     promotion_id BIGINT NOT NULL,
     product_id BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (promotion_id, product_id),
@@ -649,7 +650,7 @@ CREATE TABLE IF NOT EXISTS promotion_products (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- V10: Requests, processing history and auditable stock movements for exchanges.
-CREATE TABLE IF NOT EXISTS exchange_requests (
+CREATE TABLE exchange_requests (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   request_key CHAR(36) NOT NULL,
   user_id BIGINT UNSIGNED NOT NULL,
@@ -662,6 +663,7 @@ CREATE TABLE IF NOT EXISTS exchange_requests (
   staff_note VARCHAR(1000) NULL,
   processed_by BIGINT UNSIGNED NULL,
   restock_returned BOOLEAN NOT NULL DEFAULT FALSE,
+  reserve_expires_at DATETIME(6) NULL,
   version BIGINT NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
@@ -669,6 +671,7 @@ CREATE TABLE IF NOT EXISTS exchange_requests (
   KEY ix_exchange_user (user_id,created_at),
   KEY ix_exchange_status (status,created_at),
   KEY ix_exchange_item (order_item_id,status),
+  KEY ix_exchange_approved_expiry (status,reserve_expires_at),
   CONSTRAINT fk_exchange_user FOREIGN KEY(user_id) REFERENCES users(id),
   CONSTRAINT fk_exchange_order FOREIGN KEY(order_id) REFERENCES orders(id),
   CONSTRAINT fk_exchange_item FOREIGN KEY(order_item_id) REFERENCES order_items(id),
@@ -678,7 +681,7 @@ CREATE TABLE IF NOT EXISTS exchange_requests (
   CONSTRAINT ck_exchange_status CHECK(status IN ('REQUESTED','APPROVED','REJECTED','COMPLETED','CANCELLED'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS exchange_events (
+CREATE TABLE exchange_events (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   exchange_id BIGINT UNSIGNED NOT NULL,
   actor_id BIGINT UNSIGNED NOT NULL,
@@ -691,15 +694,13 @@ CREATE TABLE IF NOT EXISTS exchange_events (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- V11: purchase state per conversation and durable export to MongoDB.
-CREATE TABLE IF NOT EXISTS assistant_chat_accounts (
+CREATE TABLE assistant_chat_accounts (
     user_id BIGINT NOT NULL PRIMARY KEY,
     conversation_id CHAR(36) NOT NULL,
     revision BIGINT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-INSERT IGNORE INTO assistant_chat_accounts(user_id,conversation_id,revision)
-SELECT user_id,conversation_id,revision FROM assistant_conversations;
 
-CREATE TABLE IF NOT EXISTS assistant_history_outbox (
+CREATE TABLE assistant_history_outbox (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT NOT NULL,
     conversation_id CHAR(36) NOT NULL,
@@ -712,13 +713,8 @@ CREATE TABLE IF NOT EXISTS assistant_history_outbox (
     INDEX ix_history_due(delivered_at,next_attempt_at,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Export the surviving legacy window once. Messages already removed by old versions cannot be recovered.
-INSERT INTO assistant_history_outbox(user_id,conversation_id,revision,payload_json,created_at,next_attempt_at)
-SELECT c.user_id,c.conversation_id,c.revision,c.state_json,c.updated_at,UTC_TIMESTAMP(6)
-FROM assistant_conversations c
-WHERE NOT EXISTS (SELECT 1 FROM assistant_history_outbox o WHERE o.conversation_id=c.conversation_id);
 -- Durable selections only; Guest carts and signed checkout quotes stay in HttpSession.
-CREATE TABLE IF NOT EXISTS account_carts (
+CREATE TABLE account_carts (
     user_id BIGINT UNSIGNED NOT NULL,
     state_json LONGTEXT NOT NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -728,7 +724,7 @@ CREATE TABLE IF NOT EXISTS account_carts (
     CONSTRAINT ck_account_cart_json CHECK (JSON_VALID(state_json))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- Additive upgrade: requests to cancel an order or return selected purchased units.
-CREATE TABLE IF NOT EXISTS after_sales_requests (
+CREATE TABLE after_sales_requests (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   request_key CHAR(36) NOT NULL,
   request_type VARCHAR(12) NOT NULL,
@@ -765,7 +761,7 @@ CREATE TABLE IF NOT EXISTS after_sales_requests (
     OR (request_type='RETURN' AND order_item_id IS NOT NULL AND quantity BETWEEN 1 AND 999))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS after_sales_events (
+CREATE TABLE after_sales_events (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   request_id BIGINT UNSIGNED NOT NULL,
   actor_id BIGINT UNSIGNED NOT NULL,
@@ -776,10 +772,3 @@ CREATE TABLE IF NOT EXISTS after_sales_events (
   CONSTRAINT fk_after_sales_event_request FOREIGN KEY(request_id) REFERENCES after_sales_requests(id),
   CONSTRAINT fk_after_sales_event_actor FOREIGN KEY(actor_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-ALTER TABLE inventory_movements DROP CONSTRAINT IF EXISTS ck_inventory_reason;
-ALTER TABLE inventory_movements ADD CONSTRAINT ck_inventory_reason CHECK
- (reason IN ('INITIAL','ADJUSTMENT','ORDER_PLACED','ORDER_ITEM_EDIT','ORDER_CANCELLED','EXCHANGE_OUT','EXCHANGE_RETURN','RETURN_RECEIVED'));
-ALTER TABLE payments DROP CONSTRAINT IF EXISTS ck_payments_status;
-ALTER TABLE payments ADD CONSTRAINT ck_payments_status CHECK
- (status IN ('UNPAID','PAID','REFUND_PENDING','PARTIALLY_REFUNDED','REFUNDED','CANCELLED'));

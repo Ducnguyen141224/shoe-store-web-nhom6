@@ -7,6 +7,7 @@ import iuh.fit.soleva.core.model.*;
 import iuh.fit.soleva.core.repository.*;
 import iuh.fit.soleva.infrastructure.mapper.OrderMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,6 +28,13 @@ public class OrderWorkflowService {
     private final OrderMapper mapper;
     private final TransactionTemplate tx;
     private final ObjectMapper json;
+
+    @Value("${soleva.payment.vietqr.expire-minutes:15}")
+    private long qrExpireMinutes = 15;
+
+    private long qrExpireMinutes() {
+        return qrExpireMinutes > 0 ? qrExpireMinutes : 15;
+    }
 
     public record OrderView(OrderDetailResponse order, Map<String,Object> payment,
                             List<Map<String,Object>> history, List<String> allowedActions) {}
@@ -69,7 +77,7 @@ public class OrderWorkflowService {
             if (!quoted.fingerprint().equals(current.fingerprint()))
                 throw conflict("QUOTE_CHANGED", "Giá hoặc chính sách đã đổi. Hãy xác nhận báo giá mới.");
             Order order = new Order();
-            order.setOrderCode("SLV-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT));
+            order.setOrderCode(generateOrderCode());
             order.setUserId(userId);
             order.setRecipientName(request.recipientName().trim());
             order.setRecipientEmail(request.recipientEmail().trim());
@@ -117,8 +125,8 @@ public class OrderWorkflowService {
                 INSERT INTO payments(order_id,method,amount,reference,due_at)
                 VALUES(?,?,?,?,?)
                 """, order.getId(), order.getPaymentMethod().name(), order.getTotalAmount(),
-                    order.getOrderCode() + "-R0",
-                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30) : null);
+                    order.getOrderCode() + "R0",
+                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(qrExpireMinutes()) : null);
             history(order, null, order.getStatus(), userId, "Đặt hàng");
             outbox(order, "ORDER_CREATED", "created-" + order.getId());
             for (String requestKey : List.of(key, cartKey))
@@ -203,8 +211,8 @@ public class OrderWorkflowService {
             int revision = ((Number)payment.get("payment_revision")).intValue() + 1;
             data.update("""
                 UPDATE payments SET amount=?, payment_revision=?, reference=?, due_at=?,version=version+1 WHERE order_id=?
-                """, order.getTotalAmount(), revision, order.getOrderCode() + "-R" + revision,
-                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30) : null, id);
+                """, order.getTotalAmount(), revision, order.getOrderCode() + "R" + revision,
+                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(qrExpireMinutes()) : null, id);
             touch(order);
             history(order, order.getStatus(), order.getStatus(), actor, "Sửa số lượng SKU " + target.getSkuSnapshot() + " thành " + quantity);
             outbox(order, "ORDER_UPDATED", "edit-" + id + "-" + order.getVersion());
@@ -217,7 +225,7 @@ public class OrderWorkflowService {
             Order order = owned(id, actor, true, true);
             checkVersion(order, version);
             var payment = payment(order, true);
-            if (next == OrderStatus.CANCELLED) return cancelInside(order, payment, reason, actor, true);
+            if (next == OrderStatus.CANCELLED) return cancelInside(order, payment, reason, actor, true, true);
             if(data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED' FOR UPDATE",id)!=null)
                 throw conflict("CANCELLATION_PENDING","Đơn có yêu cầu hủy chờ duyệt. Hãy xử lý tại Hủy / Đổi / Trả trước.");
             OrderStatus before = order.getStatus();
@@ -228,29 +236,36 @@ public class OrderWorkflowService {
             if (order.getPaymentMethod() == PaymentMethod.BANK_QR && !"PAID".equals(payment.get("status")))
                 throw conflict("PAYMENT_REQUIRED", "Đơn QR cần xác nhận thanh toán trước khi xử lý tiếp.");
             if (next == OrderStatus.COMPLETED && !"PAID".equals(payment.get("status")))
-                throw conflict("PAYMENT_REQUIRED", "Thành cần xác nhận thu COD trước khi hoàn thành đơn.");
+                throw conflict("PAYMENT_REQUIRED", "Cần xác nhận đã thu COD trước khi hoàn thành đơn.");
             order.setStatus(next);
             touch(order);
             history(order, before, next, actor, reason);
-            outbox(order, "ORDER_UPDATED", "transition-" + id + "-" + order.getVersion());
+            outbox(order, "ORDER_UPDATED", "transition-" + id + "-" + order.getVersion(), reason, (String) payment.get("status"));
             return view(order, true);
         });
     }
 
     public OrderView cancel(long id, long userId, boolean admin, String reason, long version) {
+        return cancel(id, userId, admin, reason, version, true);
+    }
+
+    public OrderView cancel(long id, long userId, boolean admin, String reason, long version, boolean returnedStockReceived) {
         return orderTransaction(id, userId, s -> {
             Order order = owned(id, userId, admin, true);
             if (order.getStatus() == OrderStatus.CANCELLED) return view(order, admin);
             checkVersion(order, version);
-            return cancelInside(order, payment(order, true), reason, userId, admin);
+            return cancelInside(order, payment(order, true), reason, userId, admin, returnedStockReceived);
         });
     }
 
-    private OrderView cancelInside(Order order, Map<String,Object> payment, String reason, Long actor, boolean admin) {
+    private OrderView cancelInside(Order order, Map<String,Object> payment, String reason, Long actor, boolean admin, boolean returnedStockReceived) {
         if (reason == null || reason.isBlank() || reason.length() > 1000)
             throw conflict("REASON_REQUIRED", "Cần lý do hủy tối đa 1000 ký tự.");
-        if (order.getStatus() != OrderStatus.PENDING_CONFIRMATION && !(admin && order.getStatus() == OrderStatus.CONFIRMED))
+        if (order.getStatus() != OrderStatus.PENDING_CONFIRMATION
+                && !(admin && (order.getStatus() == OrderStatus.CONFIRMED || order.getStatus() == OrderStatus.SHIPPING)))
             throw conflict("ORDER_NOT_CANCELLABLE", "Đơn không còn được phép hủy.");
+        if (order.getStatus() == OrderStatus.SHIPPING && !returnedStockReceived)
+            throw conflict("GOODS_NOT_RECEIVED", "Cần xác nhận đã nhận lại hàng hoàn về kho trước khi hủy đơn đang giao.");
         OrderStatus before = order.getStatus();
         var lines = items.findAllByOrder_IdOrderByIdAsc(order.getId());
         lockVariants(lines);
@@ -264,17 +279,20 @@ public class OrderWorkflowService {
             int reversed = data.update("UPDATE coupon_redemptions SET status='REVERSED',reversed_at=UTC_TIMESTAMP(6) WHERE order_id=? AND status='USED'", order.getId());
             if (reversed == 1) data.update("UPDATE coupons SET redemption_count=GREATEST(0,redemption_count-1),version=version+1 WHERE id=?", order.getCouponId());
         }
+        String nextPaymentStatus = (String) payment.get("status");
         if ("PAID".equals(payment.get("status"))) {
             data.update("INSERT INTO refunds(payment_id,operation_key,amount,reason) VALUES(?,?,?,?)",
                     payment.get("id"), "cancel-" + order.getId(), payment.get("amount"), reason);
             data.update("UPDATE payments SET status='REFUND_PENDING',version=version+1 WHERE id=?", payment.get("id"));
+            nextPaymentStatus = "REFUND_PENDING";
         } else if ("UNPAID".equals(payment.get("status"))) {
             data.update("UPDATE payments SET status='CANCELLED',version=version+1 WHERE id=?", payment.get("id"));
+            nextPaymentStatus = "CANCELLED";
         }
         order.setStatus(OrderStatus.CANCELLED);
         touch(order);
         history(order, before, order.getStatus(), actor, reason);
-        outbox(order, "ORDER_CANCELLED", "cancel-" + order.getId());
+        outbox(order, "ORDER_CANCELLED", "cancel-" + order.getId(), reason, nextPaymentStatus);
         return view(order, admin);
     }
 
@@ -358,17 +376,26 @@ public class OrderWorkflowService {
                         "from",before == null ? "" : before.name(),"to",after.name(),"version",order.getVersion())));
     }
     private void outbox(Order order, String template, String key) {
+        outbox(order, template, key, null, null);
+    }
+    private void outbox(Order order, String template, String key, String reason, String paymentStatus) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderId", order.getId().toString());
+        payload.put("orderCode", order.getOrderCode());
+        payload.put("fullName", order.getRecipientName() == null ? "" : order.getRecipientName());
+        payload.put("totalAmount", order.getTotalAmount().toPlainString());
+        payload.put("status", order.getStatus().name());
+        if (reason != null && !reason.isBlank()) payload.put("reason", reason);
+        if (paymentStatus != null && !paymentStatus.isBlank()) payload.put("paymentStatus", paymentStatus);
         data.update("INSERT INTO email_outbox(event_key,user_id,template_code,recipient_email,payload) VALUES(?,?,?,?,?)",
-                key, order.getUserId(), template, order.getRecipientEmail(), pricing.encode(Map.of(
-                        "orderId", order.getId().toString(), "orderCode", order.getOrderCode(), "fullName", order.getRecipientName() == null ? "" : order.getRecipientName(),
-                        "totalAmount", order.getTotalAmount().toPlainString(), "status", order.getStatus())));
+                key, order.getUserId(), template, order.getRecipientEmail(), pricing.encode(payload));
     }
     private OrderView view(Order order, boolean admin) {
         var payment = data.one("SELECT status,method,amount,reference,due_at FROM payments WHERE order_id=?", order.getId());
         if (payment != null && payment.get("amount") != null) payment.put("amount", payment.get("amount").toString());
         var actions = new ArrayList<String>();
         String paid = payment == null ? "MISSING" : (String)payment.get("status");
-        if (admin && List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED).contains(order.getStatus()))
+        if (admin && List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED,OrderStatus.SHIPPING).contains(order.getStatus()))
             actions.add("CANCEL");
         if (!admin && List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED).contains(order.getStatus())) actions.add("REQUEST_CANCEL");
         if (admin) {
@@ -381,7 +408,19 @@ public class OrderWorkflowService {
                 payment, data.query("SELECT from_status,to_status,reason,occurred_at FROM order_status_history WHERE order_id=? ORDER BY occurred_at,id", order.getId()), actions);
     }
 
-    @Scheduled(fixedDelayString = "${soleva.orders.expiry-delay-ms:60000}")
+    private static final char[] ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ".toCharArray();
+    private static final java.security.SecureRandom ORDER_CODE_RANDOM = new java.security.SecureRandom();
+
+    private String generateOrderCode() {
+        StringBuilder code = new StringBuilder(12);
+        code.append("SLV");
+        for (int i = 0; i < 9; i++) {
+            code.append(ORDER_CODE_ALPHABET[ORDER_CODE_RANDOM.nextInt(ORDER_CODE_ALPHABET.length)]);
+        }
+        return code.toString();
+    }
+
+    @Scheduled(fixedDelayString = "${soleva.orders.expiry-delay-ms:3000}")
     public void expireQrOrders() {
         var due = data.query("""
             SELECT o.id FROM orders o JOIN payments p ON p.order_id=o.id
@@ -395,7 +434,7 @@ public class OrderWorkflowService {
                 if ("UNPAID".equals(pay.get("status")) && pay.get("due_at") != null
                         && date(pay.get("due_at")).isBefore(LocalDateTime.now(ZoneOffset.UTC))
                         && List.of(OrderStatus.PENDING_CONFIRMATION, OrderStatus.CONFIRMED).contains(order.getStatus()))
-                    cancelInside(order, pay, "Hết hạn thanh toán QR", null, true);
+                    cancelInside(order, pay, "Thanh toán không thành công: hết hạn chuyển khoản QR", null, true, true);
                 return null;
             });
         }

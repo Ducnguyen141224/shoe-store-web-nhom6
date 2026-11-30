@@ -33,7 +33,7 @@ function restoreAttempt(userId: string | undefined): Attempt | null {
 }
 
 export function CheckoutForm() {
-  const { clear, version: cartVersion } = useCart();
+  const { clear, version: cartVersion, count: cartCount } = useCart();
   const { user } = useAuth();
   const methods = useQuery({ queryKey: ["payment-methods"], queryFn: () => api<{ cod: boolean; bankQr: boolean }>("/payments/methods") });
   const navigate = useNavigate();
@@ -74,7 +74,7 @@ export function CheckoutForm() {
     <p>Kiểm tra thông tin nhận hàng và tổng tiền trước khi đặt. <Link to="/tai-khoan/don-hang">Xem đơn đã đặt</Link></p>
     {restored && <p role="status">Có yêu cầu đặt hàng chưa nhận được kết quả. Bạn có thể gửi lại cùng yêu cầu để kiểm tra, hoặc xem danh sách đơn hàng.</p>}
     <CartReview onQuote={setQuote} locked={submit.isPending || attempted} />
-    <form onSubmit={handleSubmit(values => submit.mutate(values))} className="checkout-address-form">
+    <form id="checkout-address" onSubmit={handleSubmit(values => submit.mutate(values))} className="checkout-address-form scroll-mt-28">
       <fieldset disabled={submit.isPending || attempted} className="grid gap-4 md:grid-cols-2">
         <legend className="font-bold mb-3">Thông tin nhận hàng</legend>
         {([
@@ -90,6 +90,7 @@ export function CheckoutForm() {
         </select></label>
       </fieldset>
       {methods.error && <p role="alert">Không tải được các phương thức thanh toán: {methods.error.message}</p>}
+      {cartCount > 0 && !attempted && (!quote || quote.cartVersion !== cartVersion) && <p role="status" className="text-sm">Bấm “Xác nhận báo giá hiện tại” trong phần tóm tắt đơn hàng để mở nút đặt hàng.</p>}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" variant="cobalt" disabled={submit.isPending || !attempted && (!quote || quote.cartVersion !== cartVersion)}>
           {submit.isPending ? "Đang đặt hàng…" : attempted ? "Gửi lại cùng yêu cầu đặt hàng" : "Xác nhận đặt hàng"}

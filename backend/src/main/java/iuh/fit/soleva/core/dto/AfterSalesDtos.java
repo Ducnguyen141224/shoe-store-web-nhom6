@@ -11,8 +11,10 @@ public final class AfterSalesDtos {
                          @NotNull @Positive Long orderId,@Positive Long orderItemId,
                          @Min(1) @Max(999) Integer quantity,@NotBlank @Size(max=1000) String reason) {}
     public record Decision(@NotNull @Pattern(regexp="APPROVED|REJECTED|COMPLETED") String status,
-                           @NotBlank @Size(max=1000) String note,boolean receivedReturned,boolean restockReturned,
+                           @Size(max=1000) String note,boolean receivedReturned,boolean restockReturned,
                            @NotNull @PositiveOrZero Long version) {}
+    public record QuickComplete(@Size(max=1000) String note,boolean receivedReturned,boolean restockReturned,
+                                @NotNull @PositiveOrZero Long version) {}
     public record Withdraw(@NotNull @PositiveOrZero Long version) {}
     public record Line(String id,String productName,String color,String size,int remainingQuantity) {}
     public record Options(boolean cancellationEligible,boolean cancellationRequiresApproval,String cancellationMessage,boolean returnEligible,
@@ -25,4 +27,6 @@ public final class AfterSalesDtos {
     public record RefundView(String id,String orderId,String orderCode,String customerName,String customerEmail,
                              String paymentId,BigDecimal amount,String status,String reason,String reference,
                              LocalDateTime createdAt) {}
+    public record PendingCounts(long orders,long cancel,long exchange,long returns,long refunds,
+                                Map<String,Map<String,Long>> statusCounts) {}
 }

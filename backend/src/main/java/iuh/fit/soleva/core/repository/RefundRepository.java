@@ -27,4 +27,13 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
 
     @Query(value = "SELECT COALESCE(SUM(r.amount), 0) FROM refunds r JOIN payments p ON p.id = r.payment_id JOIN orders o ON o.id = p.order_id WHERE r.status = 'COMPLETED' AND o.status = 'COMPLETED'", nativeQuery = true)
     BigDecimal sumTotalRefunded();
+    @Query(value = """
+        SELECT COALESCE(SUM(r.amount),0) FROM refunds r
+        JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id
+        WHERE r.status='COMPLETED' AND o.status='COMPLETED'
+          AND o.ordered_at>=:start AND o.ordered_at<:end
+        """, nativeQuery = true)
+    BigDecimal sumRefundedForOrdersBetween(
+            @org.springframework.data.repository.query.Param("start") String start,
+            @org.springframework.data.repository.query.Param("end") String end);
 }

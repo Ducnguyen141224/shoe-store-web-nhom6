@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/store/auth-provider";
-import { acceptInvitation, resetPassword } from "@/services/auth";
+import { resetPassword } from "@/services/auth";
 import { ApiError } from "@/services/http";
 
 const schema = z.object({
@@ -17,22 +17,20 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-export default function PasswordActionPage({ mode }: { mode: "reset" | "invite" }) {
+export default function PasswordActionPage() {
   const [params] = useSearchParams();
   const token = params.get("token");
   const navigate = useNavigate();
   const auth = useAuth();
   const form = useForm<Values>({ resolver: zodResolver(schema) });
   const [error, setError] = useState<string | null>(null);
-  const title = mode === "reset" ? "Đặt mật khẩu SOLEVA" : "Chấp nhận lời mời";
 
   const submit = async (values: Values) => {
     if (!token) return;
     setError(null);
     try {
-      if (mode === "reset") await resetPassword(token, values.password, values.confirmPassword);
-      else await acceptInvitation(token, values.password, values.confirmPassword);
-      if (mode === "reset") auth.clearUser({ message: "Mật khẩu đã được lưu. Vui lòng đăng nhập.", returnTo: "/" });
+      await resetPassword(token, values.password, values.confirmPassword);
+      auth.clearUser({ message: "Mật khẩu đã được lưu. Vui lòng đăng nhập.", returnTo: "/" });
       navigate("/dang-nhap", { replace: true,
         state: { message: "Mật khẩu đã được lưu. Vui lòng đăng nhập." } });
     } catch (cause) {
@@ -41,7 +39,7 @@ export default function PasswordActionPage({ mode }: { mode: "reset" | "invite" 
   };
 
   return <section className="shell auth-form page-block max-w-xl">
-    <h1>{title}</h1>
+    <h1>Đặt mật khẩu SOLEVA</h1>
     {!token ? <p role="alert">Liên kết thiếu mã xác nhận.</p> : <>
       {error && <p className="field-error" role="alert">{error}</p>}
       <form onSubmit={form.handleSubmit(submit)} noValidate>

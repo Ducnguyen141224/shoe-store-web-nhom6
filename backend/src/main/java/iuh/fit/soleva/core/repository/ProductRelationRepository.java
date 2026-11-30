@@ -19,7 +19,6 @@ public class ProductRelationRepository {
     private final JdbcTemplate jdbc;
     private final VariantRepository variants;
     private final ProductImageRepository images;
-    private final ProductReviewRepository reviews;
 
     public boolean hasActiveVariant(Long productId) {
         return variants.countUsableVariants(productId) > 0;
@@ -30,8 +29,6 @@ public class ProductRelationRepository {
     }
 
     public boolean hasOrderItems(Long productId) {
-        // Review cũng là bằng chứng mua hàng, tiếp tục bảo vệ ngay cả khi module đơn lưu trữ dữ liệu cũ.
-        if (reviews.existsByProductId(productId)) return true;
         if (!tableExists("order_items")) {
             return false;
         }

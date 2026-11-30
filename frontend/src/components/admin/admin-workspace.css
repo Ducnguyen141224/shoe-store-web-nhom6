@@ -104,6 +104,9 @@ html[data-admin-theme='dark'] :where(.admin-shell, .admin-product-dialog, .admin
 .admin-topbar-cta { margin-right: 4px; }
 .admin-notification-trigger { position: relative; }
 .admin-notification-trigger i { position: absolute; top: 9px; right: 10px; height: 6px; width: 6px; border-radius: 50%; background: var(--admin-coral); box-shadow: 0 0 0 2px var(--admin-panel); }
+.admin-bell-badge { position: absolute; top: 2px; right: 2px; min-width: 17px; height: 17px; padding-inline: 4px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--admin-coral); color: #fff; font-size: 10px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--admin-panel); }
+.admin-nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding-inline: 6px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--admin-coral); color: #fff; font-size: 10px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.admin-shell[data-collapsed='true'] .admin-nav-badge { display: none; }
 .admin-user { cursor: default; gap: 10px; }
 .admin-user > span.admin-avatar { height: 38px; width: 38px; border-radius: 50%; background: #f6dbd3; color: #76392d; font-size: 11px; box-shadow: 0 0 0 3px var(--admin-panel); }
 .admin-user strong { font-size: 11px; font-weight: 700; }

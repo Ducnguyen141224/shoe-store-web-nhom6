@@ -24,11 +24,6 @@ public class CustomerAdminController {
     @GetMapping("/{id}")
     public CustomerView get(@PathVariable long id) { return customers.get(id); }
 
-    @PostMapping
-    public ResponseEntity<CustomerView> invite(@Valid @RequestBody InviteCustomerRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(customers.invite(request));
-    }
-
     @PatchMapping("/{id}")
     public CustomerView update(@PathVariable long id, @Valid @RequestBody CustomerUpdateRequest request) {
         return customers.update(id, request);

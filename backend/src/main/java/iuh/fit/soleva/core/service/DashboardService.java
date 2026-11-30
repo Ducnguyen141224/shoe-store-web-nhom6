@@ -40,40 +40,47 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardSummaryResponse getDashboardSummary(int days, String metric) {
-        if (days < 1 || days > 365) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT",
-                    "Tham số 'days' phải nằm trong khoảng 1 đến 365.");
-        }
-        log.info("Lấy số liệu Dashboard cho {} ngày gần nhất, tiêu chí metric [{}]", days, metric);
+        return getDashboardSummary(days, metric, null, null);
+    }
 
-        // 1. Tính doanh thu thực tế (đơn COMPLETED - hoàn tiền COMPLETED)
-        BigDecimal completedOrdersRev = orderRepository.sumCompletedOrdersRevenue();
-        BigDecimal totalRefunded = refundRepository.sumTotalRefunded();
-        BigDecimal netRevenue = completedOrdersRev.subtract(totalRefunded);
-        if (netRevenue.compareTo(BigDecimal.ZERO) < 0) {
-            netRevenue = BigDecimal.ZERO;
+    @Transactional(readOnly = true)
+    public DashboardSummaryResponse getDashboardSummary(int days, String metric, LocalDate from, LocalDate to) {
+        if (days < 1 || days > 365 || !List.of("all", "completed").contains(metric)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "Khoảng thời gian phải từ 1 đến 365 ngày; bộ lọc trạng thái không hợp lệ.");
         }
-
-        // 2. Thống kê tổng số lượng
-        long totalOrders = orderRepository.count();
+        if ((from == null) != (to == null)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "Vui lòng nhập đủ từ ngày và đến ngày.");
+        }
+        LocalDate today = LocalDate.now(VIETNAM_ZONE);
+        LocalDate startDate = from == null ? today.minusDays(days - 1L) : from;
+        LocalDate endDate = to == null ? today : to;
+        long rangeDays = java.time.temporal.ChronoUnit.DAYS.between(startDate, endDate) + 1;
+        if (rangeDays < 1 || rangeDays > 365) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "Đến ngày phải từ ngày bắt đầu trở đi; tối đa 365 ngày.");
+        }
+        days = (int) rangeDays;
+        LocalDateTime startDateTime = startDate.atStartOfDay().minusHours(7);
+        LocalDateTime endDateTime = endDate.plusDays(1).atStartOfDay().minusHours(7);
+        List<Order> ordersInRange = orderRepository.findOrdersBetween(startDateTime, endDateTime)
+                .stream().filter(o -> o.getOrderedAt().isBefore(endDateTime)).toList();
+        BigDecimal completedOrdersRev = ordersInRange.stream()
+                .filter(o -> o.getStatus() == iuh.fit.soleva.core.entity.OrderStatus.COMPLETED)
+                .map(Order::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        String sqlStart = startDateTime.toString().replace('T', ' ');
+        String sqlEnd = endDateTime.toString().replace('T', ' ');
+        BigDecimal totalRefunded = refundRepository.sumRefundedForOrdersBetween(sqlStart, sqlEnd);
+        BigDecimal netRevenue = completedOrdersRev.subtract(totalRefunded).max(BigDecimal.ZERO);
+        BigDecimal cashCollected = paymentRepository.sumCollectedBetween("COD", sqlStart, sqlEnd);
+        BigDecimal transferCollected = paymentRepository.sumCollectedBetween("BANK_QR", sqlStart, sqlEnd);
+        long totalOrders = ordersInRange.size();
         long totalProducts = productRepository.count();
         long totalStock = productVariantRepository.sumTotalStock();
         long lowStockCount = productVariantRepository.findLowStockVariants(15).size();
-
-        // 3. Giá trị đơn trung bình (AOV)
-        long activeOrdersCount = orderRepository.countActiveOrders();
-        BigDecimal activeOrdersTotal = orderRepository.sumActiveOrdersTotal();
-        BigDecimal aov = activeOrdersCount > 0
-                ? activeOrdersTotal.divide(BigDecimal.valueOf(activeOrdersCount), 0, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
-
-        // 4. Biểu đồ doanh thu theo ngày
-        LocalDate today = LocalDate.now(VIETNAM_ZONE);
-        LocalDate startDate = today.minusDays(days - 1L);
-        LocalDateTime startDateTime = startDate.atStartOfDay(VIETNAM_ZONE).withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalDateTime();
-        LocalDateTime endDateTime = today.plusDays(1).atStartOfDay(VIETNAM_ZONE).withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalDateTime();
-
-        List<Order> ordersInRange = orderRepository.findOrdersBetween(startDateTime, endDateTime);
+        var activeOrders = ordersInRange.stream()
+                .filter(o -> o.getStatus() != iuh.fit.soleva.core.entity.OrderStatus.CANCELLED).toList();
+        BigDecimal aov = activeOrders.isEmpty() ? BigDecimal.ZERO : activeOrders.stream()
+                .map(Order::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add)
+                .divide(BigDecimal.valueOf(activeOrders.size()), 0, RoundingMode.HALF_UP);
 
         // Khởi tạo các mốc ngày liên tục
         Map<LocalDate, BigDecimal> dailyRevenueMap = new LinkedHashMap<>();
@@ -113,15 +120,15 @@ public class DashboardService {
 
         // 5. Thống kê theo trạng thái đơn hàng
         Map<String, Long> statusCounts = new HashMap<>();
-        statusCounts.put("Chờ xác nhận", orderRepository.countByStatus("PENDING_CONFIRMATION"));
-        statusCounts.put("Đã xác nhận", orderRepository.countByStatus("CONFIRMED"));
-        statusCounts.put("Đang giao hàng", orderRepository.countByStatus("SHIPPING"));
-        statusCounts.put("Hoàn thành", orderRepository.countByStatus("COMPLETED"));
-        statusCounts.put("Đã hủy", orderRepository.countByStatus("CANCELLED"));
+        statusCounts.put("Chờ xác nhận", ordersInRange.stream().filter(o -> o.getStatus().name().equals("PENDING_CONFIRMATION")).count());
+        statusCounts.put("Đã xác nhận", ordersInRange.stream().filter(o -> o.getStatus().name().equals("CONFIRMED")).count());
+        statusCounts.put("Đang giao hàng", ordersInRange.stream().filter(o -> o.getStatus().name().equals("SHIPPING")).count());
+        statusCounts.put("Hoàn thành", ordersInRange.stream().filter(o -> o.getStatus().name().equals("COMPLETED")).count());
+        statusCounts.put("Đã hủy", ordersInRange.stream().filter(o -> o.getStatus().name().equals("CANCELLED")).count());
         statusCounts.put("Đang xử lý", statusCounts.get("Đã xác nhận") + statusCounts.get("Đang giao hàng"));
 
         // 6. Top 5 sản phẩm bán chạy nhất
-        List<Object[]> topProductsRaw = orderItemRepository.findTopSellingProducts(PageRequest.of(0, 5));
+        List<Object[]> topProductsRaw = orderItemRepository.findTopSellingProductsBetween(startDateTime, endDateTime, PageRequest.of(0, 5));
         List<TopProductItem> topProducts = new ArrayList<>();
         for (Object[] row : topProductsRaw) {
             String code = (String) row[0];
@@ -137,7 +144,7 @@ public class DashboardService {
         }
 
         // 7. Đơn hàng mới nhất (5 đơn)
-        List<Order> recentOrdersList = orderRepository.findRecentOrders(PageRequest.of(0, 5));
+        List<Order> recentOrdersList = ordersInRange.stream().limit(5).toList();
         List<RecentOrderItem> recentOrders = new ArrayList<>();
         for (Order o : recentOrdersList) {
             String statusDisplay;
@@ -161,6 +168,8 @@ public class DashboardService {
         }
 
         return DashboardSummaryResponse.builder()
+                .startDate(startDate.toString()).endDate(endDate.toString()).days(days)
+                .cashCollected(cashCollected).transferCollected(transferCollected)
                 .totalRevenue(netRevenue)
                 .totalOrders(totalOrders)
                 .totalProducts(totalProducts)

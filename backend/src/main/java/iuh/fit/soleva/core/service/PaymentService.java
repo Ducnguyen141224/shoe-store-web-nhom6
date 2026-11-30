@@ -27,6 +27,9 @@ public class PaymentService {
     @Value("${soleva.payment.vietqr.bank-name:}") private String bankName;
     @Value("${soleva.payment.vietqr.account-number:}") private String accountNumber;
     @Value("${soleva.payment.vietqr.account-holder:}") private String accountHolder;
+    @Value("${soleva.payment.vietqr.expire-minutes:15}") private long qrExpireMinutes = 15;
+
+    private long qrExpireMinutes() { return qrExpireMinutes > 0 ? qrExpireMinutes : 15; }
 
     private static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
     private static void reject(String message) { throw new InvalidPaymentStateException(message); }
@@ -64,8 +67,8 @@ public class PaymentService {
         if(request.getAmount()==null || amount.compareTo(request.getAmount())!=0 || method!=request.getMethod())
             reject("Số tiền/phương thức phải khớp đơn hàng đã lưu.");
         var payment=Payment.builder().orderId(request.getOrderId()).amount(amount).currency("VND")
-            .method(method).status(PaymentStatus.UNPAID).reference(order.get("order_code")+"-R0")
-            .dueAt(method==PaymentMethod.BANK_QR?now().plusMinutes(30):null).build();
+            .method(method).status(PaymentStatus.UNPAID).reference(order.get("order_code")+"R0")
+            .dueAt(method==PaymentMethod.BANK_QR?now().plusMinutes(qrExpireMinutes()):null).build();
         return paymentMapper.toPaymentResponse(paymentRepository.save(payment));
     }
 
@@ -115,7 +118,21 @@ public class PaymentService {
             reject("Đã quá hạn QR. Xử lý đơn hết hạn rồi ghi nhận tiền đến muộn.");
         event(payment,"PAYMENT_RECEIVED",request.getReference().trim(),request.getConfirmedBy());
         payment.setStatus(PaymentStatus.PAID); payment.setConfirmedAt(now()); payment.setConfirmedBy(request.getConfirmedBy());
-        return paymentMapper.toPaymentResponse(paymentRepository.saveAndFlush(payment));
+        var saved=paymentRepository.saveAndFlush(payment);
+        notifyOrderPayment(payment,"PAID","Đã xác nhận thanh toán ("+request.getReference().trim()+").","payment-paid-"+payment.getId()+"-"+payment.getVersion());
+        return paymentMapper.toPaymentResponse(saved);
+    }
+
+    private void notifyOrderPayment(Payment payment,String status,String message,String eventKey) {
+        var order=data.one("SELECT user_id,order_code,recipient_name,recipient_email,total_amount FROM orders WHERE id=?",payment.getOrderId());
+        if(order==null || order.get("user_id")==null || order.get("recipient_email")==null) return;
+        data.update("""
+            INSERT IGNORE INTO email_outbox(event_key,user_id,template_code,recipient_email,payload)
+            VALUES(?,?,?,?,JSON_OBJECT('orderId',?,'orderCode',?,'fullName',?,'totalAmount',?,'status',?,'message',?))
+            """,eventKey,order.get("user_id"),"ORDER_UPDATED",order.get("recipient_email"),
+            String.valueOf(payment.getOrderId()),order.get("order_code"),
+            order.get("recipient_name")==null?"":order.get("recipient_name"),
+            payment.getAmount().toPlainString(),status,message);
     }
 
     @Transactional
@@ -158,8 +175,10 @@ public class PaymentService {
     }
     @Transactional(readOnly=true) public QrPaymentInfoResponse generateQrPaymentInfo(Long id) {
         var p=paymentRepository.findById(id).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy thanh toán."));
-        if(p.getMethod()!=PaymentMethod.BANK_QR || p.getStatus()!=PaymentStatus.UNPAID || p.getDueAt()!=null && !p.getDueAt().isAfter(now()))
+        if(p.getMethod()!=PaymentMethod.BANK_QR || p.getStatus()!=PaymentStatus.UNPAID)
             reject("QR không còn khả dụng.");
+        if(p.getDueAt()!=null && !p.getDueAt().isAfter(now()))
+            reject("Thanh toán không thành công: mã QR đã hết hạn.");
         if(!qrConfigured())
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,"QR_NOT_CONFIGURED","Chưa cấu hình tài khoản nhận chuyển khoản. Vui lòng chọn COD hoặc liên hệ cửa hàng.");
         String content=p.getReference();
@@ -221,6 +240,9 @@ public class PaymentService {
         payment.setStatus(complete.add(refund.getAmount()).compareTo(payment.getAmount())==0?PaymentStatus.REFUNDED:
                 pending||"CANCELLED".equals(locked.orderStatus())?PaymentStatus.REFUND_PENDING:PaymentStatus.PARTIALLY_REFUNDED);
         paymentRepository.saveAndFlush(payment);
+        if(payment.getStatus()==PaymentStatus.REFUNDED) {
+            notifyOrderPayment(payment,"REFUNDED","Đã hoàn tiền "+refund.getAmount().toPlainString()+" VND (chứng từ: "+reference.trim()+").","refund-completed-"+refundId);
+        }
         return paymentMapper.toRefundResponse(refund);
     }
 }
