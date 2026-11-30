@@ -60,18 +60,6 @@ html { scrollbar-color: var(--graphite) var(--surface); scrollbar-width: thin; }
 .nav-dropdown { position: relative; display: flex; height: 100%; align-items: center; }
 .nav-menu-trigger svg { transition: transform .25s cubic-bezier(.16,1,.3,1); }
 .nav-dropdown[data-open='true'] .nav-menu-trigger svg { transform: rotate(180deg); }
-.nav-submenu { position: absolute; top: calc(100% - 1px); left: 50%; width: 340px; visibility: hidden; border: 1px solid var(--rule); border-radius: 0 0 8px 8px; padding: 10px; transform: translate(-50%, -8px) scale(.98); transform-origin: top; background: #fff; box-shadow: 0 22px 50px rgb(16 17 20 / .14); opacity: 0; transition: visibility .2s ease, opacity .2s ease, transform .28s cubic-bezier(.16,1,.3,1); }
-.nav-dropdown[data-open='true'] .nav-submenu { visibility: visible; transform: translate(-50%, 0) scale(1); opacity: 1; }
-.nav-submenu-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--rule); padding: 9px 10px 12px; }
-.nav-submenu-head strong { font-size: 12px; }
-.nav-submenu-head span { color: var(--muted); font-size: 10px; font-weight: 600; }
-.nav-submenu > a { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-radius: 6px; padding: 11px 10px; white-space: normal; transition: color .2s ease, background-color .2s ease; }
-.nav-submenu > a > span { display: grid; gap: 1px; }
-.nav-submenu > a strong { font-size: 13px; }
-.nav-submenu > a small { color: var(--muted); font-size: 11px; font-weight: 500; }
-.nav-submenu > a svg { flex: 0 0 auto; color: var(--muted); transition: color .2s ease, transform .25s cubic-bezier(.16,1,.3,1); }
-.nav-submenu > a:hover, .nav-submenu > a:focus-visible { background: var(--surface); color: var(--cobalt); }
-.nav-submenu > a:hover svg, .nav-submenu > a:focus-visible svg { transform: translateX(3px); color: var(--cobalt); }
 .header-actions a, .icon-button { transition: color .2s ease, background-color .2s ease, transform .15s ease; }
 .header-actions { display: flex; align-items: center; gap: 4px; }
 .icon-button { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--carbon); cursor: pointer; }
