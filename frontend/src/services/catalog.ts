@@ -16,8 +16,7 @@ export type Variant = { variantId: number; version: number; sku: string; color: 
 export type CatalogImage = { id: number; version: number; colorId: number | null; url: string | null; contentType: string;
   byteSize: number; width: number; height: number; altText: string; position: number; primaryImage: boolean; mediaKind: string; spriteIndex: number | null };
 export type Detail = { product: CatalogProduct; primaryImage: CatalogImage | null; gallery: CatalogImage[]; colors: Color[];
-  variants: Variant[]; selectedColorId: number | null; availableSizes: ShoeSize[]; selectedVariant: Variant | null; canAddToCart: boolean;
-  reviews: { count: number; averageRating: number } };
+  variants: Variant[]; selectedColorId: number | null; availableSizes: ShoeSize[]; selectedVariant: Variant | null; canAddToCart: boolean };
 export const json = <T>(path: string, body: unknown, method = "POST") => apiRequest<T>(path, { method, body: JSON.stringify(body) });
 export function updateVariant(variantId: number, patch: {
   active: boolean;

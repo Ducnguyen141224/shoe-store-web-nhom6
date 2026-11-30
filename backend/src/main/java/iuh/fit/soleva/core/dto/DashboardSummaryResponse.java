@@ -12,6 +12,12 @@ import java.util.Map;
 @AllArgsConstructor
 @Builder
 public class DashboardSummaryResponse {
+    private String startDate;
+    private String endDate;
+    private int days;
+    private BigDecimal cashCollected;
+    private BigDecimal transferCollected;
+
 
     /** Doanh thu thực tế = tổng tiền đơn hàng COMPLETED - tổng tiền hoàn COMPLETED */
     private BigDecimal totalRevenue;

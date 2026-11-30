@@ -119,18 +119,6 @@ public class AccountService {
     }
 
     @Transactional
-    public void acceptInvitation(ResetPasswordRequest request) {
-        requireMatchingPasswords(request.password(), request.confirmPassword());
-        PasswordActionToken token = tokens.consume(request.token(), "ACCEPT_INVITATION");
-        UserAccount user = token.getUser();
-        if (!"INVITED".equals(user.getStatus())) throw new ApiException(HttpStatus.BAD_REQUEST,
-                "INVITATION_UNAVAILABLE", "Lời mời không còn hiệu lực.");
-        user.setPasswordHash(passwords.encode(request.password()));
-        user.setStatus("ACTIVE");
-        user.setSecurityVersion(user.getSecurityVersion() + 1);
-    }
-
-    @Transactional
     public void beginEmailChange(Long id, String newEmail) {
         UserAccount user = requireUser(id);
         String normalized = normalizeEmail(newEmail);
@@ -159,10 +147,6 @@ public class AccountService {
         if (!"ACTIVE".equals(user.getStatus())) throw new ApiException(HttpStatus.CONFLICT,
                 "ACCOUNT_UNAVAILABLE", "Chỉ gửi khôi phục cho tài khoản đang hoạt động.");
         tokens.issue(user, "RESET_PASSWORD", null, user.getEmail(), Duration.ofMinutes(30));
-    }
-
-    public void sendInvitation(UserAccount user) {
-        tokens.issue(user, "ACCEPT_INVITATION", null, user.getEmail(), Duration.ofHours(72));
     }
 
     private static void requireMatchingPasswords(String password, String confirmation) {

@@ -56,12 +56,5 @@ public final class StoreDtos {
     public record CouponResponse(String id, String code, String discountType, String discountValue,
             String maximumDiscount, String minimumSubtotal, Instant startsAt, Instant expiresAt,
             Integer usageLimit, Integer perUserLimit, int usedCount, boolean active, long version) { }
-    public record ContactRequest(@NotBlank @Size(max=120) String fullName,
-            @NotBlank @Email @Size(max=254) String email,
-            @NotBlank @Size(max=160) String subject,
-            @NotBlank @Size(max=4000) String message) { }
-    public record ContactResponse(String id, String fullName, String email, String subject, String message,
-            String status, Instant createdAt) { }
-    public record ContactStatus(@NotBlank @Pattern(regexp="NEW|IN_PROGRESS|RESOLVED") String status) { }
     public record MessageResponse(String message) { }
 }

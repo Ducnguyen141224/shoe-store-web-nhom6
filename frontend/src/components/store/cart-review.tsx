@@ -24,8 +24,10 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
   const [quote, setQuote] = useState<Quote>();
   const [error, setError] = useState("");
   const calculate = useMutation({ mutationFn: () => api<Quote>("/checkout/quote"),
-    onSuccess: value => { setQuote(value); onQuote?.(value); }, onError: () => onQuote?.(undefined) });
-  const changed = () => { setQuote(undefined); onQuote?.(undefined); setError(""); };
+    onMutate: () => { setQuote(undefined); onQuote?.(undefined); },
+    onSuccess: value => { setQuote(value); onQuote?.(value); },
+    onError: () => { setQuote(undefined); onQuote?.(undefined); } });
+  const changed = () => { setQuote(undefined); onQuote?.(undefined); setError(""); calculate.reset(); };
   const act = async (operation: () => Promise<void>) => {
     changed();
     try { await operation(); } catch (e) { setError(e instanceof Error ? e.message : "Không cập nhật được giỏ."); }
@@ -70,7 +72,7 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
         </div>
       </article>)}
       <Link className="purchase-back-link" to="/san-pham"><ArrowLeft size={17} aria-hidden="true" /> Tiếp tục mua sắm</Link>
-      {(error || calculate.error) && <p role="alert" className="cart-feedback">{error || calculate.error?.message}</p>}
+      {error && <p role="alert" className="cart-feedback">{error}</p>}
     </div>
     <aside className="order-summary" aria-label="Tóm tắt giỏ hàng">
       <h2>Tóm tắt đơn hàng</h2>
@@ -87,10 +89,19 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
         <div className="summary-total"><dt>Tổng cộng</dt><dd>{money(cart.total)}</dd></div>
       </dl>
       {cart.problem && <p className="cart-feedback" role="alert">{cart.problem}</p>}
-      {onQuote ? <Button className="w-full" variant="cobalt" disabled={disabled || !cart.checkoutAllowed} onClick={() => calculate.mutate()}>{calculate.isPending ? "Đang kiểm tra…" : "Xác nhận báo giá hiện tại"}</Button>
+      {onQuote ? <Button className="w-full" variant="cobalt" disabled={disabled || !cart.checkoutAllowed} onClick={() => calculate.mutate()}>{calculate.isPending ? "Đang kiểm tra giá và tồn kho…" : quote?.cartVersion === cart.version ? "Cập nhật lại báo giá" : "Xác nhận báo giá hiện tại"}</Button>
         : cart.checkoutAllowed ? <Link className={buttonVariants({ variant: "cobalt", className: "w-full" })} to="/thanh-toan">Tiến hành thanh toán <ArrowRight size={17} aria-hidden="true" /></Link>
         : <Button className="w-full" disabled>Chưa thể thanh toán</Button>}
-      {quote?.cartVersion === cart.version && <p className="summary-footnote" role="status">Báo giá được xác nhận đến {new Date(quote.expiresAt).toLocaleTimeString("vi-VN")}.</p>}
+      <div aria-live="polite" aria-atomic="true">
+        {quote?.cartVersion === cart.version && <div className="mt-4 rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 text-sm leading-relaxed">
+          <p className="flex items-center gap-2 font-bold"><ShieldCheck size={18} aria-hidden="true" />Đã xác nhận báo giá</p>
+          <p className="mt-2">Tổng thanh toán: <strong>{money(quote.totalAmount)}</strong>.</p>
+          <p>Báo giá có hiệu lực đến {new Date(quote.expiresAt).toLocaleTimeString("vi-VN")}.</p>
+          <p className="mt-2">Chưa tạo đơn hàng. Hãy điền thông tin nhận hàng rồi bấm <strong>“Xác nhận đặt hàng”</strong>.</p>
+          <a href="#checkout-address" className="mt-3 inline-flex min-h-11 items-center gap-2 font-bold underline underline-offset-4">Tiếp tục điền thông tin nhận hàng <ArrowRight size={16} aria-hidden="true" /></a>
+        </div>}
+      </div>
+      {calculate.error && <p role="alert" className="cart-feedback mt-3">Chưa xác nhận được báo giá: {calculate.error.message}</p>}
       {!user && <p className="summary-footnote">Bạn có thể thêm, sửa, xóa sản phẩm và áp dụng mã ngay. Chỉ cần đăng nhập khi thanh toán; giỏ hàng sẽ được giữ nguyên trong phiên này.</p>}
       <p className="secure-note"><ShieldCheck size={15} aria-hidden="true" /> Tổng tiền được kiểm tra lại trước khi đặt hàng.</p>
     </aside>

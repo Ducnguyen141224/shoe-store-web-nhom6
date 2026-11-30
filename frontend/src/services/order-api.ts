@@ -49,6 +49,7 @@ export type ReorderPreview = {
 export const money = (value: string | number) => new Intl.NumberFormat("vi-VN", {
   style: "currency", currency: "VND", maximumFractionDigits: 0
 }).format(BigInt(value));
-export const dateTime = (value: string) => new Date(
+export const parseUtcMs = (value: string) => Date.parse(
   /Z$|[+-]\d\d:\d\d$/.test(value) ? value : value.replace(" ", "T") + "Z"
-).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+);
+export const dateTime = (value: string) => new Date(parseUtcMs(value)).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });

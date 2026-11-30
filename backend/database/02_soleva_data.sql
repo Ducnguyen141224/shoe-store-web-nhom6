@@ -1,9 +1,9 @@
 -- SOLEVA / MariaDB 10.6+
 -- File 2/2: Dữ liệu khởi tạo đầy đủ (chạy SAU 01_soleva_schema.sql).
--- V10: Creates the STAFF role after base seed; staff accounts are created by admin.
+-- Có đủ vai trò CUSTOMER, ADMIN, STAFF; tài khoản nhân viên được quản trị viên tạo.
 -- Hai bảng promotions và promotion_products đã được tạo trong file 01; ưu đãi theo đợt do admin thiết lập.
 -- Bao gồm:
---   1. Dữ liệu nền & vận hành cửa hàng: 2 vai trò, 18 tài khoản (mật khẩu Soleva@123), 7 mã giảm giá,
+--   1. Dữ liệu nền & vận hành cửa hàng: 3 vai trò, 18 tài khoản (mật khẩu Soleva@123), 7 mã giảm giá,
 --      32 sản phẩm nền (540 biến thể), 60 đơn hàng mẫu, đánh giá, wishlist, trang nội dung.
 --   2. Bộ catalog 200 mẫu giày dép Biti's chính thức (BT-*): 200 sản phẩm, 393 ảnh theo màu (media_kind = 'FILE'),
 --      2.261 biến thể và tồn kho demo (5 đôi/biến thể còn hàng nguồn = 6.470 đôi trên 1.294 SKU).

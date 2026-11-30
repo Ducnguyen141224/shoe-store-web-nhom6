@@ -24,6 +24,7 @@ export function AssistantInsights() {
     queryFn: () => apiRequest<InteractionSummary>("/admin/assistant/tracking?days=" + days), retry: false });
   const index = useMutation({ mutationFn: () => apiRequest<{ queuedProducts: number; status: "QUEUED" }>("/admin/assistant/index", { method: "POST" }),
     onSuccess: () => { void status.refetch(); } });
+  const topProducts = tracking.data?.topProducts.slice(0, 5) ?? [];
   const connection = status.data;
   const sync = connection?.catalogSync;
   const queue = sync?.queue;
@@ -99,14 +100,14 @@ export function AssistantInsights() {
       <p className="ai-insights-count-note"><Info size={14} aria-hidden="true" />Đếm lượt tương tác; một tài khoản có thể có nhiều lượt. Đây không phải số khách duy nhất hay tỷ lệ chuyển đổi.</p>
 
       <div className="ai-insights-table-heading"><h3>Tương tác theo sản phẩm</h3>
-        <span>{tracking.data ? tracking.data.topProducts.length + " mục nổi bật" : tracking.isPending ? "Đang tải dữ liệu" : "Dữ liệu chưa sẵn sàng"}</span></div>
+        <span>{tracking.data ? topProducts.length + " mục nổi bật" : tracking.isPending ? "Đang tải dữ liệu" : "Dữ liệu chưa sẵn sàng"}</span></div>
       {tracking.isPending && <p className="ai-insights-empty" role="status">Đang tải tương tác sản phẩm…</p>}
       {tracking.error && <p className="ai-insights-feedback" data-tone="error" role="alert">Chưa đọc được tương tác. Kiểm tra migration V6 và kết nối backend. {tracking.error.message}</p>}
-      {tracking.data && (tracking.data.topProducts.length ? <div className="ai-insights-table-scroll" role="region" aria-label="Bảng tương tác sản phẩm" tabIndex={0}>
+      {tracking.data && (topProducts.length ? <div className="ai-insights-table-scroll" role="region" aria-label="Bảng tương tác sản phẩm" tabIndex={0}>
         <table className="ai-insights-table">
-          <caption className="sr-only">Tối đa 15 nhóm sản phẩm và loại tương tác có nhiều lượt nhất trong {days} ngày.</caption>
+          <caption className="sr-only">Tối đa 5 nhóm sản phẩm và loại tương tác có nhiều lượt nhất trong {days} ngày.</caption>
           <thead><tr><th scope="col">Sản phẩm</th><th scope="col">Tương tác</th><th scope="col">Số lượt</th></tr></thead>
-          <tbody>{tracking.data.topProducts.map((row, position) => {
+          <tbody>{topProducts.map((row, position) => {
             const Icon = metrics.find(metric => metric.type === row.eventType)?.icon ?? MousePointer2;
             return <tr key={row.productId + "-" + row.eventType}>
               <th scope="row"><div className="ai-insights-product"><span aria-hidden="true">{String(position + 1).padStart(2, "0")}</span>{row.productName}</div></th>

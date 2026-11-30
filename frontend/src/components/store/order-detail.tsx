@@ -1,15 +1,38 @@
-import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button";
+import { ActionNotice } from "@/components/ui/action-notice";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ProductMedia } from "@/components/store/product-media";
 import { OrderPayment } from "@/components/store/order-payment";
 import { useAuth } from "@/components/store/auth-provider";
 import { OrderExchanges } from "@/components/store/order-exchanges";
 import { OrderAfterSales } from "@/components/store/order-after-sales";
 import { OrderProgress, OrderStatusBadge, orderNextStep, ProcessingTimeline } from "@/components/store/order-presentation";
+import { afterSalesApi, afterSalesStatusLabel } from "@/services/after-sales";
+import { exchangesApi, exchangeStatuses } from "@/services/exchanges";
 import { apiResourceUrl } from "@/services/http";
-import { money, dateTime, send, statusNames, paymentNames, type OrderView, type OrderItem, type ReorderPreview } from "@/services/order-api";
+import { money, dateTime, send, statusNames, paymentNames, type OrderStatus, type OrderView, type OrderItem, type ReorderPreview } from "@/services/order-api";
+
+function AdminOrderRequests({ orderId }: { orderId: string }) {
+  const exchanges = useQuery({ queryKey: ["exchanges", "admin", "order", orderId], queryFn: () => exchangesApi.list(true, orderId, "", 0) });
+  const afterSales = useQuery({ queryKey: ["after-sales", "admin", "order", orderId], queryFn: () => afterSalesApi.list(true, orderId, "", "", 0) });
+  const exList = exchanges.data?.items ?? [];
+  const asList = afterSales.data?.items ?? [];
+  if (!exList.length && !asList.length) return null;
+  return <section className="order-detail-section grid gap-3" aria-label="Yêu cầu đổi trả và hủy của đơn">
+    <h3 className="font-bold">Yêu cầu Hủy / Đổi / Trả liên quan ({exList.length + asList.length})</h3>
+    {asList.map(req => <div key={`as-${req.id}`} className="ops-card-actions border-t border-[var(--order-border)] pt-2">
+      <span><strong>{req.type === "CANCEL" ? "Yêu cầu hủy" : "Yêu cầu trả hàng"} #{req.id}</strong> · <OrderStatusBadge status={req.status} label={afterSalesStatusLabel(req.type, req.status)} /></span>
+      <Link className="order-export-link" to={`/admin/hau-mai?tab=${req.type === "CANCEL" ? "cancel" : "return"}&orderId=${encodeURIComponent(orderId)}`}>Mở xử lý tại tab {req.type === "CANCEL" ? "Yêu cầu hủy" : "Trả hàng"} →</Link>
+    </div>)}
+    {exList.map(ex => <div key={`ex-${ex.id}`} className="ops-card-actions border-t border-[var(--order-border)] pt-2">
+      <span><strong>Yêu cầu đổi hàng #{ex.id}</strong> ({ex.originalSize} → {ex.replacementSize}) · <OrderStatusBadge status={ex.status} label={exchangeStatuses[ex.status]} /></span>
+      <Link className="order-export-link" to={`/admin/hau-mai?tab=exchange&orderId=${encodeURIComponent(orderId)}`}>Mở xử lý tại tab Đổi hàng →</Link>
+    </div>)}
+  </section>;
+}
 
 function QuantityEditor({ item, version, orderId, changed }: { item: OrderItem; version: number; orderId: string; changed: () => void }) {
   const [quantity, setQuantity] = useState(item.quantity);
@@ -25,41 +48,139 @@ function QuantityEditor({ item, version, orderId, changed }: { item: OrderItem; 
   </form>;
 }
 
-export function OrderDetail({ view, admin = false, standalone = false }: { view: OrderView; admin?: boolean; standalone?: boolean }) {
+export function OrderDetail({ view, admin = false, standalone = false, onTransitioned }: {
+  view: OrderView;
+  admin?: boolean;
+  standalone?: boolean;
+  onTransitioned?: (nextStatus: OrderStatus, orderId: string, orderCode: string, message: string) => void;
+}) {
   const { user } = useAuth();
   const Heading = standalone ? "h2" : "h3";
   const { order, payment, allowedActions } = view;
   const client = useQueryClient();
   const [reason, setReason] = useState("");
+  const [returnedStockReceived, setReturnedStockReceived] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const cancelTrigger = useRef<HTMLButtonElement | null>(null);
   const [preview, setPreview] = useState<ReorderPreview>();
   const [reordered, setReordered] = useState(false);
-  const changed = () => { void client.invalidateQueries({ queryKey: ["orders"] }); void client.invalidateQueries({ queryKey: ["payment", order.id] }); void client.invalidateQueries({ queryKey: ["refunds"] }); };
+  const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
+  const noticeId = useRef(0);
+  const closeNotice = useCallback(() => setNotice(null), []);
+  const notify = (message: string, type: "success" | "error") => setNotice({ id: ++noticeId.current, message, type });
+  const changed = () => {
+    void client.invalidateQueries({ queryKey: ["orders"] });
+    void client.invalidateQueries({ queryKey: ["payment", order.id] });
+    void client.invalidateQueries({ queryKey: ["refunds"] });
+    void client.invalidateQueries({ queryKey: ["after-sales"] });
+    void client.invalidateQueries({ queryKey: ["exchanges"] });
+  };
   const action = useMutation({
-    mutationFn: ({ path, body }: { path: string; body: unknown }) => send(path, body),
-    onSuccess: changed,
-    onError: changed
+    mutationFn: ({ path, body }: { path: string; body: unknown; successMessage: string; nextStatus?: OrderStatus }) => send(path, body),
+    onSuccess: (_data, variables) => {
+      setConfirmCancel(false);
+      setReason("");
+      setReturnedStockReceived(false);
+      if (variables.nextStatus && onTransitioned) {
+        onTransitioned(variables.nextStatus, order.id, order.orderCode, variables.successMessage);
+      } else {
+        notify(variables.successMessage, "success");
+      }
+      changed();
+    },
+    onError: error => {
+      setConfirmCancel(false);
+      notify(error.message, "error");
+      changed();
+    }
   });
   const previewMutation = useMutation({
     mutationFn: () => send<ReorderPreview>("/me/orders/" + order.id + "/reorder-preview", {}),
-    onSuccess: value => { setPreview(value); setReordered(false); }
+    onSuccess: value => { setPreview(value); setReordered(false); },
+    onError: error => notify(error.message, "error")
   });
   const reorder = useMutation({
     mutationFn: () => send("/me/orders/" + order.id + "/reorder", { previewToken: preview?.previewToken, cartVersion: preview?.cartVersion }),
-    onSuccess: () => { setPreview(undefined); setReordered(true); void client.invalidateQueries({ queryKey: ["cart"] }); }
+    onSuccess: () => { setPreview(undefined); setReordered(true); notify("Đã thêm sản phẩm vào giỏ hàng.", "success"); void client.invalidateQueries({ queryKey: ["cart"] }); },
+    onError: error => notify(error.message, "error")
   });
   const path = (admin ? "/admin/orders/" : "/me/orders/") + order.id;
   const actionLabels: Record<string, string> = { CONFIRMED: "Duyệt và xác nhận đơn", SHIPPING: "Bắt đầu giao hàng", COMPLETED: "Xác nhận giao thành công" };
+  const isShipping = order.status === "SHIPPING";
+  const waitingCodCollection = isShipping && payment?.status === "UNPAID" && order.paymentMethod === "COD";
+  const failurePresets = order.paymentMethod === "COD"
+    ? ["Khách từ chối nhận hàng COD", "Khách không thanh toán tiền mặt khi giao", "Không liên lạc được với khách sau nhiều lần giao"]
+    : ["Khách từ chối nhận hàng", "Không liên lạc được với khách khi giao hàng", "Địa chỉ giao không chính xác / hoàn hàng"];
+  const jumpToPayment = () => {
+    document.getElementById(`order-payment-${order.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => document.getElementById(`payment-receipt-${order.id}`)?.focus(), 250);
+  };
   return <section className="order-detail grid gap-5 border-t border-[var(--rule)] pt-5" aria-label={"Chi tiết " + order.orderCode}>
+    {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}
+    <Dialog.Root open={confirmCancel} onOpenChange={open => { if (!action.isPending) setConfirmCancel(open); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="admin-product-dialog-overlay" />
+        <Dialog.Content role="alertdialog" className="admin-product-dialog order-confirm-dialog"
+          onInteractOutside={event => event.preventDefault()}
+          onCloseAutoFocus={event => { event.preventDefault(); cancelTrigger.current?.focus(); }}>
+          <div className="order-confirm-copy">
+            <span className="order-confirm-eyebrow">XÁC NHẬN XỬ LÝ ĐƠN HÀNG</span>
+            <Dialog.Title>{isShipping ? "Xác nhận giao hàng thất bại?" : "Bạn muốn hủy đơn hàng này?"}</Dialog.Title>
+            <Dialog.Description>{isShipping
+              ? "Chỉ tiếp tục khi cửa hàng đã nhận lại đầy đủ hàng hoàn."
+              : "Đơn hàng sẽ được hủy và số lượng sản phẩm được trả về kho."}</Dialog.Description>
+            <dl className="order-confirm-summary">
+              <div><dt>Mã đơn hàng</dt><dd>{order.orderCode}</dd></div>
+              <div><dt>Lý do</dt><dd>{reason}</dd></div>
+            </dl>
+            <p className="order-confirm-effect">{payment?.status === "PAID"
+              ? `Hệ thống sẽ hủy đơn${isShipping ? ", hoàn lại tồn kho" : ""} và tạo yêu cầu hoàn ${money(order.totalAmount)} cho khách. Tiền chưa được chuyển trả tự động.`
+              : order.paymentMethod === "COD"
+                ? "Hệ thống sẽ hủy đơn, hoàn lại tồn kho và đóng khoản COD chưa thu. Không phát sinh hoàn tiền."
+                : "Hệ thống sẽ hủy đơn, hoàn lại tồn kho và đóng yêu cầu thanh toán chưa hoàn tất."}</p>
+          </div>
+          <div className="order-confirm-actions">
+            <Dialog.Close asChild><button type="button" className={buttonVariants({ variant: "outline" })} disabled={action.isPending}>Quay lại</button></Dialog.Close>
+            <Button variant="danger" disabled={action.isPending} onClick={() => action.mutate({
+              path: path + "/cancel",
+              body: { reason: reason.trim(), version: order.version, returnedStockReceived: isShipping ? returnedStockReceived : true },
+              nextStatus: "CANCELLED",
+              successMessage: isShipping
+                ? `Đã ghi nhận giao thất bại cho ${order.orderCode}, hoàn tồn kho${payment?.status === "PAID" ? " và tạo khoản chờ hoàn tiền" : ""}.`
+                : `Đã hủy đơn ${order.orderCode}.`
+            })}>{action.isPending ? "Đang xử lý…" : isShipping ? "Giao thất bại và hoàn kho" : "Xác nhận hủy đơn"}</Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
     <OrderProgress status={order.status} />
     {admin && <section className="order-action-panel" aria-label="Thao tác xử lý đơn">
       <h3>Bước xử lý tiếp theo</h3><p>{orderNextStep(view, true)}</p>
-      <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels).map(status => <Button key={status} disabled={action.isPending} onClick={() => action.mutate({ path: path + "/transitions", body: { status, version: order.version, reason: "" } })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
+      <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels).map(status => <Button key={status} disabled={action.isPending} onClick={() => action.mutate({
+        path: path + "/transitions",
+        body: { status, version: order.version, reason: "" },
+        nextStatus: status as OrderStatus,
+        successMessage: `Đã cập nhật đơn ${order.orderCode} sang "${statusNames[status as keyof typeof statusNames] ?? status}".`
+      })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
+        {waitingCodCollection && (user?.role === "ADMIN"
+          ? <Button type="button" variant="outline" onClick={jumpToPayment}>Xác nhận đã thu COD ({money(order.totalAmount)})</Button>
+          : <span className="text-xs font-medium text-[var(--order-warning)]">Cần Quản trị viên đối soát thu COD trước khi chốt hoàn thành.</span>)}
         <a className="order-export-link" href={`#order-payment-${order.id}`}>Xem thanh toán / hoàn tiền</a></div>
-      {allowedActions.includes("CANCEL") && <details className="order-disclosure"><summary>Hủy đơn hàng này</summary><form onSubmit={e => {
-        e.preventDefault(); if (window.confirm("Hủy đơn này và trả lại tồn kho? Nếu đã thu tiền, hệ thống sẽ lập khoản chờ hoàn.")) action.mutate({ path: path + "/cancel", body: { reason, version: order.version } });
-      }} className="order-action-form">
-        <label className="field flex-1">Lý do hủy<input required maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
-        <Button type="submit" variant="danger" disabled={action.isPending || !reason.trim()}>Xác nhận hủy đơn</Button>
+      {allowedActions.includes("CANCEL") && <details className="order-disclosure"><summary>{isShipping ? "Giao thất bại / Khách không nhận hàng" : "Hủy đơn hàng này"}</summary><form onSubmit={e => {
+        e.preventDefault();
+        if (isShipping && !returnedStockReceived) return;
+        cancelTrigger.current = e.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]');
+        setConfirmCancel(true);
+      }} className="order-action-form grid gap-3">
+        {isShipping && <>
+          <p className="order-guidance">{payment?.status === "PAID"
+            ? `Đơn BANK_QR đã thanh toán ${money(order.totalAmount)}. Khi chốt giao thất bại & nhận hàng hoàn, hệ thống sẽ trả tồn kho và tự động tạo khoản chờ hoàn tiền.`
+            : "Đơn COD chưa thu tiền. Khi chốt giao thất bại & nhận hàng hoàn, hệ thống sẽ hủy đơn, hủy thanh toán COD và trả tồn kho."}</p>
+          <div className="order-reason-chips" aria-label="Gợi ý lý do giao thất bại">{failurePresets.map(preset => <button type="button" key={preset} onClick={() => setReason(preset)}>{preset}</button>)}</div>
+          <label className="flex items-start gap-2 text-sm font-medium cursor-pointer"><input type="checkbox" checked={returnedStockReceived} onChange={e => setReturnedStockReceived(e.target.checked)} className="mt-1 size-4 accent-[var(--cobalt)]" /><span>Xác nhận đã nhận lại đủ hàng hoàn về kho (nhập lại tồn kho)</span></label>
+        </>}
+        <label className="field flex-1">{isShipping ? "Lý do giao thất bại / khách không nhận" : "Lý do hủy"}<input required maxLength={1000} placeholder={isShipping ? "Chọn gợi ý trên hoặc nhập lý do cụ thể…" : "Nhập lý do hủy…"} value={reason} onChange={e => setReason(e.target.value)} /></label>
+        <Button type="submit" variant="danger" disabled={action.isPending || !reason.trim() || (isShipping && !returnedStockReceived)}>{isShipping ? "Xác nhận giao thất bại & hoàn kho" : "Xác nhận hủy đơn"}</Button>
       </form></details>}
       {action.error && <p role="alert">{action.error.message}</p>}
     </section>}
@@ -88,9 +209,14 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
     <div className="order-guidance"><span>Đặt lúc {dateTime(order.orderedAt)} · {order.paymentMethod === "COD" ? "Thanh toán khi nhận hàng" : "Chuyển khoản QR"}</span>
       {payment && <OrderStatusBadge status={payment.status} label={paymentNames[payment.status] ?? payment.status} />}</div>
     {order.paymentMethod === "BANK_QR" && payment && <p>Mã tham chiếu: {payment.reference}. Số tiền: {money(payment.amount)}.
-      {payment.due_at && <> Hạn thanh toán: {dateTime(payment.due_at)}.</>} Theo dõi hướng dẫn từ bộ phận thanh toán; đơn chỉ được xác nhận sau khi đối soát.</p>}
+      {payment.due_at && <> Hạn thanh toán: {dateTime(payment.due_at)}.</>} {order.status === "CANCELLED"
+        ? (payment.status === "REFUND_PENDING" ? "Tiền chuyển khoản đến sau khi hủy đơn đang chờ hoàn lại." : "Thanh toán không thành công; đơn hàng đã hủy.")
+        : payment.status === "PAID"
+          ? "Thanh toán đã được đối soát thành công."
+          : "Theo dõi hướng dẫn thanh toán bên dưới; đơn chỉ được xác nhận sau khi đối soát."}</p>}
     {view.history.length > 0 && <details className="order-detail-section order-disclosure" open={!admin}><summary>Lịch sử đơn hàng · {view.history.length} cập nhật</summary><ProcessingTimeline events={view.history.map(event => ({ status: event.to_status, label: statusNames[event.to_status], time: event.occurred_at, note: event.reason }))} /></details>}
     <div id={`order-payment-${order.id}`}><OrderPayment orderId={order.id} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} /></div>
+    {admin && <AdminOrderRequests orderId={order.id} />}
     {!admin && user?.role === "CUSTOMER" && <OrderExchanges order={order} />}
     {!admin && user?.role === "CUSTOMER" && <OrderAfterSales order={order} />}
     {!admin && allowedActions.includes("REORDER") && <Button variant="outline" disabled={previewMutation.isPending}

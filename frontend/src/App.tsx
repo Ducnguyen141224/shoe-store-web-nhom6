@@ -29,16 +29,11 @@ const AfterSalesAdminPage = lazy(() => import("@/pages/admin/AfterSalesAdminPage
 const DashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
 const ProductsAdminPage = lazy(() => import("@/pages/admin/ProductsAdminPage"));
 const WishlistPage = lazy(() => import("@/pages/WishlistPage"));
-const ContactPage = lazy(() => import("@/pages/ContactPage"));
-const ContentPage = lazy(() => import("@/pages/ContentPage"));
 const CouponsAdminPage = lazy(() => import("@/pages/admin/CouponsAdminPage"));
-const ContactsAdminPage = lazy(() => import("@/pages/admin/ContactsAdminPage"));
-const ContentAdminPage = lazy(() => import("@/pages/admin/ContentAdminPage"));
-const ReviewsAdminPage = lazy(() => import("@/pages/admin/ReviewsAdminPage"));
 const SneakerMascotChatbot = lazy(() => import("@/components/store/soleva-assistant"));
 const authRoutes = new Set([
   "/dang-nhap", "/dang-ky", "/xac-thuc-dang-ky",
-  "/quen-mat-khau", "/dat-lai-mat-khau", "/chap-nhan-loi-moi",
+  "/quen-mat-khau", "/dat-lai-mat-khau",
 ]);
 
 function StoreLayout() {
@@ -111,16 +106,13 @@ export function App() {
           <Route path="san-pham/:slug" element={<ProductDetailPage />} />
           <Route path="gio-hang" element={<CartPage />} />
           <Route path="yeu-thich" element={<WishlistPage />} />
-          <Route path="lien-he" element={<ContactPage />} />
-          <Route path="chinh-sach/:slug" element={<ContentPage />} />
           <Route path="thanh-toan" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
           <Route path="dat-hang-thanh-cong" element={<RequireAuth><OrderSuccessPage /></RequireAuth>} />
           <Route path="dang-nhap" element={<AuthPage />} />
           <Route path="dang-ky" element={<AuthPage />} />
           <Route path="xac-thuc-dang-ky" element={<VerifyRegistrationPage />} />
           <Route path="quen-mat-khau" element={<ForgotPasswordPage />} />
-          <Route path="dat-lai-mat-khau" element={<PasswordActionPage mode="reset" />} />
-          <Route path="chap-nhan-loi-moi" element={<PasswordActionPage mode="invite" />} />
+          <Route path="dat-lai-mat-khau" element={<PasswordActionPage />} />
           <Route path="tai-khoan" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="tai-khoan/don-hang" element={<RequireAuth><OrdersPage /></RequireAuth>} />
           <Route path="tai-khoan/mat-khau" element={<RequireAuth><AccountSecurityPage key="password" mode="password" /></RequireAuth>} />
@@ -138,9 +130,6 @@ export function App() {
           <Route path="doi-hang" element={<Navigate to="/admin/hau-mai?tab=exchange" replace />} />
           <Route path="don-hang" element={<LegacyAdminOrdersRedirect />} />
           <Route path="khuyen-mai" element={<CouponsAdminPage />} />
-          <Route path="lien-he" element={<ContactsAdminPage />} />
-          <Route path="noi-dung" element={<ContentAdminPage />} />
-          <Route path="danh-gia" element={<ReviewsAdminPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

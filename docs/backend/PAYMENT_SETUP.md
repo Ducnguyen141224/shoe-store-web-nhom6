@@ -20,12 +20,13 @@ Khách chọn thanh toán khi nhận hàng. Admin vào Đơn hàng → Chi tiế
 
 | Biến | Nội dung |
 |---|---|
-| VIETQR_BANK_BIN | BIN 6 chữ số của ngân hàng nhận |
-| VIETQR_BANK_NAME | Tên ngân hàng |
-| VIETQR_ACCOUNT_NUMBER | Số tài khoản nhận của nhóm/cửa hàng |
+| VIETQR_BANK_BIN | BIN 6 chữ số của ngân hàng nhận (mặc định `970422`) |
+| VIETQR_BANK_NAME | Tên ngân hàng (mặc định `MB Bank`) |
+| VIETQR_ACCOUNT_NUMBER | Số tài khoản nhận tiền |
 | VIETQR_ACCOUNT_HOLDER | Tên chủ tài khoản |
+| VIETQR_EXPIRE_MINUTES | Thời hạn mã QR theo phút (mặc định `15`; quá hạn hệ thống tự hủy đơn chưa thanh toán) |
 
-Không đưa tài khoản giả vào cấu hình chạy thật. Chưa cấu hình hợp lệ thì checkout chỉ hiện COD và API QR trả QR_NOT_CONFIGURED.
+Nếu chưa cấu hình hợp lệ thì checkout chỉ hiện COD và API QR trả `QR_NOT_CONFIGURED`. Khi hết hạn QR, job định kỳ (`soleva.orders.expiry-delay-ms`, mặc định `3000` ms) tự động đánh dấu thanh toán không thành công (`CANCELLED`), hủy đơn hàng và hoàn tồn kho.
 
 Sau đặt đơn, khách xem QR/số tiền/tài khoản/nội dung/hạn trong trang thành công hoặc chi tiết đơn. Khi Admin sửa số lượng đơn chưa trả tiền, lấy lại mã theo revision hiện tại.
 
@@ -41,7 +42,7 @@ Admin đối chiếu tiền thực nhận, nhập đúng số tiền và mã gia
 - QR nhận sau khi đơn đã hủy: dùng “Ghi nhận tiền đến sau khi hủy đơn”, tạo khoản chờ hoàn. Đơn vẫn CANCELLED, không trừ tồn lại.
 - Retry cùng chứng từ không thu/hoàn hai lần; dữ liệu đổi thì tải lại chi tiết để lấy version.
 
-Các nút này ghi nhận khoản đã thực sự nhận/hoàn, không phải lệnh chuyển tiền ngân hàng. Chưa có webhook tự đối soát hay lệnh hoàn tiền tự động.
+Các nút này ghi nhận khoản đã thực sự nhận/hoàn, không phải lệnh chuyển tiền ngân hàng. Nếu muốn bật đối soát QR tự động qua BankHook, cấu hình các thuộc tính `soleva.payment.vietqr.*` và `soleva.payment.bankhook.*` trong `application-local.properties` (xem `application-local.properties.example`) để dùng chế độ Pull (`sync-enabled=true`) hoặc Push Webhook có ký HMAC (`POST /api/v1/webhooks/bankhook`). Không cấu hình tên miền nội bộ hay URL cố định chứa thông tin riêng vào source công khai.
 
 ## Kiểm tra demo
 

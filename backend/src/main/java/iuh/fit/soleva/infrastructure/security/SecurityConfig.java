@@ -76,25 +76,25 @@ public class SecurityConfig {
                                          ObjectProvider<ClientRegistrationRepository> socialRegistrations,
                                          ObjectProvider<SocialOAuthHandler> socialHandlers) throws Exception {
         http.cors(cors -> { })
-                .csrf(config -> config.csrfTokenRepository(csrf))
+                .csrf(config -> config.csrfTokenRepository(csrf)
+                        .ignoringRequestMatchers("/api/v1/webhooks/bankhook"))
                 .securityContext(config -> config.securityContextRepository(context))
                 .authenticationProvider(provider)
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/bankhook").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auth/csrf", "/api/v1/auth/social-providers",
                                 "/api/v1/categories/**",
                                 "/api/v1/catalog/**", "/api/v1/products/**", "/api/v1/variants/**",
-                                "/api/v1/store/**", "/api/v1/pages/**", "/api/v1/catalog-attributes/**", "/api/v1/media/**",
+                                "/api/v1/store/**", "/api/v1/catalog-attributes/**", "/api/v1/media/**",
                                 "/api/v1/checkout/variants/**", "/api/v1/checkout/csrf").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/actuator/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register", "/api/v1/auth/register/verify",
                                 "/api/v1/auth/register/resend", "/api/v1/auth/login",
-                                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
-                                "/api/v1/auth/accept-invitation").permitAll()
-                        .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/wishlist/**", "/api/v1/contact-messages").permitAll()
-                        .requestMatchers(HttpMethod.POST,"/api/v1/products/*/reviews").hasRole("CUSTOMER")
+                                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password").permitAll()
+                        .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/wishlist/**").permitAll()
                         .requestMatchers(HttpMethod.GET,"/api/v1/payments/**").authenticated()
                         .requestMatchers("/api/v1/payments/**", "/api/v1/inventory/**", "/api/v1/reports/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/orders", "/api/v1/admin/orders/**",

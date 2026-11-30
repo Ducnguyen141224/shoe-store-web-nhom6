@@ -23,9 +23,8 @@ export type PageResponse<T> = {
   totalPages: number;
 };
 
-export type InviteCustomerRequest = {
+export type CustomerUpdateInput = {
   fullName: string;
-  email: string;
   phone?: string;
   address?: string;
   dateOfBirth?: string;

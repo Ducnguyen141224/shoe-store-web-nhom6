@@ -38,4 +38,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
      */
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.status = iuh.fit.soleva.core.entity.PaymentStatus.PAID AND p.confirmedAt >= :start AND p.confirmedAt <= :end")
     BigDecimal sumRevenueBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+    @Query(value = """
+        SELECT COALESCE(SUM(amount),0) FROM payments
+        WHERE method=:method AND confirmed_at>=:start AND confirmed_at<:end
+          AND status IN ('PAID','REFUND_PENDING','PARTIALLY_REFUNDED','REFUNDED')
+        """, nativeQuery = true)
+    BigDecimal sumCollectedBetween(@Param("method") String method,
+            @Param("start") String start, @Param("end") String end);
 }

@@ -1,0 +1,4 @@
+01 - SOLEVA V2 - Sơ đồ lớp nghiệp vụ | type=ClassDiagram | shapes=19 | relationships=25
+02 - SOLEVA V2 - ERD - Bảng và thuộc tính | type=ERDiagram | shapes=19 | relationships=25
+Validated 19 native DBTable models, exact column names and SQL type declarations, 25 native foreign-key mappings.
+ERD column display is SHOW_ALL on every table; visible business attributes: 111.

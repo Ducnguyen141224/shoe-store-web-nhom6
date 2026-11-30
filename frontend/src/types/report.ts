@@ -22,6 +22,11 @@ export interface RecentOrderItem {
 }
 
 export interface DashboardSummary {
+  startDate: string;
+  endDate: string;
+  days: number;
+  cashCollected: number | string;
+  transferCollected: number | string;
   totalRevenue: number;
   totalOrders: number;
   totalProducts: number;
