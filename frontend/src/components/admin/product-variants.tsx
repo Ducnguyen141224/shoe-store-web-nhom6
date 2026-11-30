@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { apiRequest } from "@/services/http";
 import { dateTime } from "@/services/order-api";
-import { json, useAttributes, type Variant, type CatalogProduct } from "@/services/catalog";
+import { json, updateVariant, useAttributes, type Attributes, type Variant, type CatalogProduct } from "@/services/catalog";
 import { nextVariantOptions, suggestedSku } from "@/lib/product-defaults";
 type Stock = { id: number; version: number; stockQuantity: number };
 function StockEditor({ variant, productId, refresh }: { variant: Variant; productId: number; refresh: () => void }) {
@@ -33,8 +33,63 @@ function StockEditor({ variant, productId, refresh }: { variant: Variant; produc
     {history.data?.map((m, i) => <p key={m.id ?? i}>{dateTime(m.occurredAt)} · {m.deltaQuantity > 0 ? "+" : ""}{m.deltaQuantity} · {m.reason}</p>)}
   </details>;
 }
+function VariantEditor({ variant, attributes, refresh, productId }: {
+  variant: Variant;
+  attributes?: Attributes;
+  refresh: () => Promise<unknown>;
+  productId: number;
+}) {
+  const { register, handleSubmit, formState } = useForm({
+    values: {
+      sku: variant.sku,
+      colorId: String(variant.color.id),
+      sizeId: String(variant.size.id),
+    },
+  });
+  const mutation = useMutation({
+    mutationKey: ["admin-product-write", productId],
+    mutationFn: (values: { sku: string; colorId: string; sizeId: string }) =>
+      updateVariant(variant.variantId, {
+        version: variant.version,
+        active: variant.active,
+        details: { sku: values.sku, colorId: Number(values.colorId), sizeId: Number(values.sizeId) },
+      }),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+  const colors = attributes?.colors.filter(c => c.active || c.id === variant.color.id) ?? [variant.color];
+  const sizes = attributes?.sizes.filter(s => s.active || s.id === variant.size.id) ?? [variant.size];
+
+  return <div className="grid gap-6 p-4 md:grid-cols-2">
+    <section>
+      <h4 className="font-semibold">Thông tin biến thể</h4>
+      <p>Chỉ sửa được SKU, màu và size khi biến thể chưa có trong đơn hàng.</p>
+      <form className="grid gap-2 py-3" onSubmit={handleSubmit(values => mutation.mutate(values))}>
+        <label className="field">SKU
+          <input required maxLength={100} pattern={"[A-Za-z0-9_\\-]+"} {...register("sku")} />
+        </label>
+        <label className="field">Màu
+          <select required {...register("colorId")}>
+            {colors.map(c => <option key={c.id} value={c.id}>{c.name}{c.active ? "" : " (đã ẩn)"}</option>)}
+          </select>
+        </label>
+        <label className="field">Size
+          <select required {...register("sizeId")}>
+            {sizes.map(s => <option key={s.id} value={s.id}>{s.system} {s.label}{s.active ? "" : " (đã ẩn)"}</option>)}
+          </select>
+        </label>
+        <Button type="submit" disabled={mutation.isPending || !formState.isDirty}>Lưu thông tin</Button>
+      </form>
+      {mutation.error && <p role="alert">{mutation.error.message}</p>}
+      {mutation.isSuccess && <p role="status">Đã cập nhật thông tin biến thể.</p>}
+    </section>
+    <StockEditor variant={variant} productId={productId} refresh={refresh} />
+  </div>;
+}
+
 export function ProductVariants({ product, saved, setup = false }: { product: CatalogProduct; saved: (p: CatalogProduct) => void; setup?: boolean }) {
   const confirm = useConfirmation();
+  const [editingId, setEditingId] = useState<number | null>(null);
   const client = useQueryClient(), attrs = useAttributes(true);
   const query = useQuery({ queryKey: ["admin-variants", product.id], queryFn: () => apiRequest<Variant[]>("/admin/products/" + product.id + "/variants") });
   const { register, handleSubmit, reset, resetField, setValue, getFieldState, control, formState: { dirtyFields } } = useForm<{ colorId: string; sizeId: string; sku: string; initialStock: string }>({ defaultValues: { colorId: "", sizeId: "", sku: "", initialStock: "0" } });
@@ -63,13 +118,14 @@ export function ProductVariants({ product, saved, setup = false }: { product: Ca
     reset({ ...next, sku: "", initialStock: "0" });
   }, onError: refresh });
   const action = useMutation({ mutationKey: ["admin-product-write", product.id], mutationFn: ({ v, remove }: { v: Variant; remove: boolean }) => remove ? apiRequest("/admin/variants/" + v.variantId + "?version=" + v.version, { method: "DELETE" }) : json("/admin/variants/" + v.variantId, { version: v.version, active: !v.active }, "PATCH"), onSuccess: refresh, onError: refresh });
+  const rows = (query.data ?? []).map(variant => ({ ...variant, _expanded: editingId === variant.variantId ? <VariantEditor variant={variant} productId={product.id} attributes={attrs.data} refresh={refresh} /> : null }));
   return <section className="grid gap-4"><h3 className="font-bold text-lg">{setup ? "Các mẫu màu và size" : "Biến thể và tồn kho"}</h3>
     {setup && <p className="catalog-setup-note">Mỗi màu và size là một mẫu riêng. SKU là mã riêng của mẫu đó; bạn có thể thêm nhiều mẫu trước khi tiếp tục.</p>}
     {query.isPending && <p role="status">Đang tải biến thể…</p>}{(query.error || attrs.error) && <p role="alert">{(query.error || attrs.error)?.message}</p>}
-    <DataTable rows={query.data ?? []} getKey={v => v.variantId} columns={[
+    <DataTable rows={rows} getKey={v => v.variantId} columns={[
       { key: "sku", label: "SKU", render: v => v.sku }, { key: "option", label: "Màu / Size", render: v => v.color.name + " / " + v.size.label },
-      { key: "stock", label: "Tồn kho", render: v => <>{v.availableQuantity}<StockEditor key={v.variantId} variant={v} productId={product.id} refresh={refresh} /></> },
-      { key: "active", label: "Thao tác", render: v => <div className="flex flex-wrap gap-2"><Button disabled={action.isPending} onClick={() => action.mutate({ v, remove: false })}>{v.active ? "Ngừng bán" : "Kích hoạt"}</Button><Button variant="danger" disabled={action.isPending} onClick={async () => { if (await confirm({ title: "Xóa biến thể sản phẩm?", description: `Bạn muốn xóa biến thể ${v.sku}? Biến thể có dữ liệu liên quan sẽ được hệ thống kiểm tra trước khi xóa.`, confirmLabel: "Xóa biến thể" })) action.mutate({ v, remove: true }); }}>Xóa</Button></div> }
+      { key: "stock", label: "Tồn kho", render: v => v.availableQuantity },
+      { key: "active", label: "Thao tác", render: v => <div className="flex flex-wrap gap-2"><Button variant="outline" aria-expanded={editingId === v.variantId} onClick={() => setEditingId(id => id === v.variantId ? null : v.variantId)}>{editingId === v.variantId ? "Đóng chỉnh sửa" : "Sửa"}</Button><Button disabled={action.isPending} onClick={() => action.mutate({ v, remove: false })}>{v.active ? "Ngừng bán" : "Kích hoạt"}</Button><Button variant="danger" disabled={action.isPending} onClick={async () => { if (await confirm({ title: "Xóa biến thể sản phẩm?", description: `Bạn muốn xóa biến thể ${v.sku}? Biến thể có dữ liệu liên quan sẽ được hệ thống kiểm tra trước khi xóa.`, confirmLabel: "Xóa biến thể" })) action.mutate({ v, remove: true }); }}>Xóa</Button></div> }
     ]} />
     <form className="grid gap-3 md:grid-cols-2" onSubmit={handleSubmit(v => create.mutate(v))}>
       <label className="field">Màu<select required {...register("colorId")}><option value="">Chọn màu</option>{attrs.data?.colors.filter(c => c.active).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
