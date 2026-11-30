@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { staffApi, type Staff, type StaffInput } from "@/services/staff";
 import { dateTime } from "@/services/order-api";
 import { ApiError } from "@/services/http";
 
 const empty: StaffInput = { fullName: "", email: "", phone: "", password: "", status: "ACTIVE" };
 export default function StaffAdminPage() {
+  const confirm = useConfirmation();
   const client = useQueryClient();
   const [q, setQ] = useState(""), [status, setStatus] = useState(""), [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Staff | null | undefined>();
@@ -40,7 +42,7 @@ export default function StaffAdminPage() {
       <div><h2 className="font-bold">{staff.fullName}</h2><p>{staff.email} · {staff.phone || "Chưa có số điện thoại"}</p><p>{staff.status === "ACTIVE" ? "Hoạt động" : "Đã khóa"} · Tạo lúc {dateTime(staff.createdAt)}</p></div>
       <div className="flex flex-wrap gap-2 items-start"><Button variant="outline" disabled={busy} onClick={() => edit(staff)}>Sửa / Khóa</Button>
         <Button variant="outline" disabled={busy} onClick={() => { resetPassword.reset(); setEditing(undefined); setResetting(staff); setPassword(""); setMessage(""); }}>Đặt lại mật khẩu</Button>
-        <Button variant="danger" disabled={busy} onClick={() => { if (window.confirm(`Xóa nhân viên ${staff.fullName}? Tài khoản có lịch sử xử lý chỉ được khóa.`)) remove.mutate(staff); }}>Xóa</Button></div>
+        <Button variant="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Xóa tài khoản nhân viên?", description: `Bạn muốn xóa tài khoản của ${staff.fullName}? Tài khoản có lịch sử xử lý chỉ được khóa để giữ lại lịch sử.`, confirmLabel: "Xóa nhân viên" })) remove.mutate(staff); }}>Xóa</Button></div>
     </article>)}</div>
     {editing !== undefined && <form className="admin-form-section p-5 grid gap-4" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
       <h2 className="font-bold">{editing ? "Cập nhật nhân viên" : "Tạo tài khoản nhân viên"}</h2>

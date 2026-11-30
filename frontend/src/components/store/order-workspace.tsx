@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowDownToLine, ChevronDown, ChevronUp, PackageOpen, RefreshCw, Search } from "lucide-react";
@@ -18,7 +18,7 @@ export function OrderWorkspace({ admin = false, initialStatus = "", statusCounts
   const [date, setDate] = useState(params.get("date") ?? "");
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [follow, setFollow] = useState<{ id: string; code: string; status: OrderStatus } | null>(null);
+
   const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);
@@ -26,7 +26,7 @@ export function OrderWorkspace({ admin = false, initialStatus = "", statusCounts
     setStatus(nextStatus);
     setPage(0);
     setExpanded(orderId);
-    setFollow({ id: orderId, code: orderCode, status: nextStatus });
+    setQ(orderCode);
     setNotice({ id: ++noticeId.current, message, type: "success" });
   }, []);
   const query = useQuery({
@@ -34,19 +34,7 @@ export function OrderWorkspace({ admin = false, initialStatus = "", statusCounts
     queryFn: () => api<OrderPage>((admin ? "/admin/orders" : "/me/orders") + "?" + new URLSearchParams({ q, status, date, page: String(page), size: "10" })),
     retry: false, placeholderData: keepPreviousData, refetchInterval: 30000,
   });
-  useEffect(() => {
-    if (!follow || query.isFetching || query.isPlaceholderData || !query.data || status !== follow.status) return;
-    if (query.data.content.some(v => v.order.id === follow.id)) {
-      setFollow(null);
-      return;
-    }
-    if (!q && query.data.totalElements > query.data.size) {
-      setQ(follow.code);
-    } else {
-      setFollow(null);
-    }
-  }, [follow, query.data, query.isFetching, status, q]);
-  const changeStatus = (value: string) => { setFollow(null); setStatus(value); setPage(0); setExpanded(null); };
+  const changeStatus = (value: string) => { setStatus(value); setPage(0); setExpanded(null); };
   return <section className={`order-workspace ${admin ? "admin-orders-page" : "account-content"}`}>
     {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}
     <header className="order-workspace-heading"><div><h1>{admin ? "Theo dõi và xử lý đơn hàng" : "Đơn hàng của tôi"}</h1><p>{admin ? "Ưu tiên đơn chờ xác nhận. Mở từng đơn để kiểm tra và xử lý bước tiếp theo." : "Theo dõi giao hàng, thanh toán và các yêu cầu của bạn tại một nơi."}</p></div>

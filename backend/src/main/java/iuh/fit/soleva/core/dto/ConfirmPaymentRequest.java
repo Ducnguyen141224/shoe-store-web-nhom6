@@ -9,7 +9,7 @@ import lombok.*;
 @AllArgsConstructor
 @Builder
 public class ConfirmPaymentRequest {
-    @jakarta.validation.constraints.NotNull
+    /** Optional legacy field; if provided, must match the stored payment amount. */
     @jakarta.validation.constraints.DecimalMin("1")
     @jakarta.validation.constraints.Digits(integer=19,fraction=0)
     private java.math.BigDecimal amount;
@@ -17,11 +17,11 @@ public class ConfirmPaymentRequest {
     private Long version;
     @NotBlank private String expectedReference;
 
-    /** Mã tham chiếu giao dịch đối soát (mã chuyển khoản ngân hàng hoặc biên lai COD) */
-    @NotBlank(message = "Mã tham chiếu giao dịch không được để trống")
+    /** Optional external receipt. A missing receipt uses a stable internal confirmation key. */
+    @jakarta.validation.constraints.Size(max = 140)
     private String reference;
 
-    /** FK → users.id của Admin/Shipper đã xác nhận */
+    /** Admin thực hiện, được controller lấy từ phiên đăng nhập. */
     private Long confirmedBy;
 
     private String note;

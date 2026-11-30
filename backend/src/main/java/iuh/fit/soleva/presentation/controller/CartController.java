@@ -21,7 +21,7 @@ public class CartController {
  private List<OrderSessionController.Line> lines(CheckoutCart c) { return c.lines.stream().map(l->new OrderSessionController.Line(l.variantId(),l.quantity())).toList(); }
  @PutMapping("/items/{id}") public OrderSessionController.CartResponse put(HttpSession session,@PathVariable long id,@Valid @RequestBody QuantityRequest request,@AuthenticationPrincipal UserIdPrincipal user) {
    return carts.access(session,user==null?null:user.getUserId(),c -> { var lines=new ArrayList<>(lines(c)); lines.removeIf(l->l.variantId()==id); lines.add(new OrderSessionController.Line(id,request.quantity()));
-     if(lines.size()>100) throw CheckoutPricingService.conflict("CART_LIMIT","Giỏ tối đa 100 biến thể.");
+     if(lines.size()>100 && lines.size()>c.lines.size()) throw CheckoutPricingService.conflict("CART_LIMIT","Giỏ tối đa 100 biến thể.");
      return update(c,request.expectedCartVersion(),lines,c.couponCode); });
  }
  @DeleteMapping("/items/{id}") public OrderSessionController.CartResponse remove(HttpSession session,@PathVariable long id,@RequestParam long expectedCartVersion,@AuthenticationPrincipal UserIdPrincipal user) {

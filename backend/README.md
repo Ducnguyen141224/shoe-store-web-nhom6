@@ -59,11 +59,17 @@ Mở `backend/pom.xml` và chọn mở dưới dạng project Maven, hoặc liê
 
 ## Giỏ khách vãng lai và khuyến mãi theo đợt
 
-Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã giảm giá trong HttpSession. Khi đăng nhập, giỏ tài khoản có sản phẩm được khôi phục; nếu giỏ tài khoản trống mới nhận sản phẩm, số lượng và mã giảm giá từ giỏ Guest. Giỏ đã đăng nhập được lưu theo tài khoản trong database, giữ lại sau đăng xuất/hết phiên. Trang `/thanh-toan` và API tạo đơn/báo giá đặt hàng yêu cầu đăng nhập. Giá, tồn và hạn mức mã giảm giá luôn được kiểm tra lại trước khi đặt đơn.
+Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã giảm giá trong HttpSession. Khi đăng nhập, giỏ tài khoản trống nhận giỏ Guest; nếu đã có sản phẩm thì gộp cả hai, cộng số lượng cùng variantId và giữ các dòng khác. Chỉ gộp một lần, không chuyển giỏ của tài khoản trước khi đổi tài khoản. Giỏ đã đăng nhập được lưu theo tài khoản trong database, giữ lại sau đăng xuất/hết phiên. Trang `/thanh-toan` và API tạo đơn/báo giá đặt hàng yêu cầu đăng nhập. Giá, tồn và hạn mức mã giảm giá luôn được kiểm tra lại trước khi đặt đơn.
 
 Admin vào **Khuyến mãi → Ưu đãi theo đợt** để thêm, sửa, bật/tắt hoặc xóa đợt, chọn sản phẩm và thời gian hiệu lực. Có thể giảm phần trăm (1–99%) hoặc số tiền trên mỗi sản phẩm. Nếu nhiều đợt trùng nhau, áp dụng giá thấp nhất, không cộng dồn các đợt. Mã giảm giá đơn hàng hiện có vẫn áp dụng riêng trên tiền hàng sau ưu đãi sản phẩm. Đơn đã tạo giữ giá chụp tại thời điểm đặt hàng; sửa/xóa ưu đãi không sửa các đơn cũ.
 
-Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V13, gồm 41 bảng với khuyến mãi, đổi hàng và hậu mãi; file 02 tạo thêm quyền STAFF. Không chạy riêng các migration đã hợp nhất cho database mới. Admin tạo ưu đãi và tài khoản nhân viên từ giao diện quản trị.
+Database mới chỉ cần chạy hai file chính theo thứ tự: `database/01_soleva_schema.sql` rồi `database/02_soleva_data.sql`. File 01 đã gộp V1..V15, gồm 42 bảng với khuyến mãi, đổi hàng, hậu mãi, thông tin ngân hàng nhận hoàn và bộ đếm mã sản phẩm; file 02 tạo thêm quyền STAFF. Không chạy riêng các migration đã hợp nhất cho database mới. Admin tạo ưu đãi và tài khoản nhân viên từ giao diện quản trị.
+
+Luồng thêm sản phẩm gồm **Thông tin → Màu, size và tồn kho → Ảnh và mở bán**. `POST /api/v1/admin/products/code-reservations` (ADMIN, có CSRF) trả `201 {"code":"SVL-000001"}` và giữ một số mã mới mà không tạo sản phẩm nháp. Bộ đếm khóa trong transaction để nhiều quản lý nhận mã khác nhau, tiếp tục sau mã `SVL-*` dạng số đã có. Đóng form có thể bỏ qua số; không đặt lại bộ đếm khi xóa sản phẩm. Mã tùy nhập vẫn được kiểm tra trùng như trước. Giao diện gợi ý danh mục đang lọc, SKU theo màu/size, mẫu tiếp theo chưa có và mô tả từ thông tin đã nhập; người dùng có thể sửa các gợi ý. Giá và tồn thực tế do quản lý xác nhận.
+
+Database đang có dữ liệu và Flyway tắt: chạy riêng `src/main/resources/db/migration/V16__catalog_code_sequences.sql` trên schema `soleva`, sau đó khởi động lại backend. Script chỉ tạo bộ đếm, có thể chạy lại mà không đặt lại số đã cấp; không import lại file 01/02. Nếu Flyway đang bật, để Flyway áp dụng V16.
+
+Biểu mẫu tài khoản nhận hoàn dùng migration `V17__refund_bank_accounts.sql`. Máy đang có dữ liệu và Flyway tắt chạy riêng V17 rồi khởi động lại backend; không import lại schema nền. Khách mở **Tài khoản → Đơn hàng → Xem chi tiết → Thanh toán và hoàn tiền** khi có khoản PENDING để nhập ngân hàng, số tài khoản và tên chủ tài khoản. Chỉ chủ đơn được sửa khi khoản còn chờ; ADMIN đọc trong mục Hoàn tiền, STAFF chỉ xem trạng thái đã cung cấp. Mỗi khoản hoàn giữ thông tin riêng, có version để chặn sửa/xác nhận từ dữ liệu cũ. Xem contract ở [PAYMENT_SETUP.md](../docs/backend/PAYMENT_SETUP.md).
 
 Database đã có dữ liệu và thiếu hai bảng khuyến mãi: chạy `src/main/resources/db/migration/V9__product_promotions.sql` trên schema `soleva` trước khi chạy backend mới. Không import lại schema nền vào database đang sử dụng. Nếu đã quản lý Flyway thì áp dụng V9 qua luồng migration hiện có; cấu hình mặc định của dự án vẫn tắt Flyway.
 
@@ -98,7 +104,7 @@ Kiểm tra tích hợp `AfterSalesIntegrationTest` chỉ bật khi `soleva.test.
 
 ## Cấu hình MariaDB
 
-Giỏ tài khoản lưu trong `account_carts`: nếu giỏ đã có sản phẩm thì được ưu tiên khi đăng nhập; chỉ nhận giỏ Guest khi giỏ tài khoản trống. Giá/tồn và báo giá vẫn kiểm tra lại. Máy đang dùng V11 chạy `src/main/resources/db/migration/V12__account_carts.sql` một lần nếu Flyway tắt; không import lại schema. Migration V10 của nhân viên/đổi hàng và V11 của lịch sử chat được giữ nguyên.
+Giỏ tài khoản lưu trong `account_carts`: đăng nhập thường hoặc Google đều gộp giỏ Guest với giỏ đã lưu. Cùng variantId cộng số lượng; khác màu/size giữ thành dòng riêng. Khi cả hai giỏ có sản phẩm, giữ mã giảm giá của giỏ tài khoản nếu đã chọn, nếu chưa có thì nhận mã của Guest; không cộng dồn hai mã. Giỏ tài khoản trống nhận mã của giỏ Guest. Giá/tồn và báo giá được kiểm tra lại. Nếu gộp vượt tồn hoặc giới hạn 999 sản phẩm mỗi dòng/100 biến thể, giữ các lựa chọn và chặn thanh toán để khách giảm số lượng hoặc xóa bớt; không âm thầm cắt số lượng. Đăng nhập lại không gộp lặp và đổi tài khoản không mang theo giỏ tài khoản trước. Máy đang dùng V11 chạy `src/main/resources/db/migration/V12__account_carts.sql` một lần nếu Flyway tắt; không import lại schema. Migration V10 của nhân viên/đổi hàng và V11 của lịch sử chat được giữ nguyên.
 
 `application.properties` không lưu mật khẩu hoặc địa chỉ production. Trước khi chạy backend, đặt các biến môi trường sau:
 
@@ -113,7 +119,7 @@ Giỏ tài khoản lưu trong `account_carts`: nếu giỏ đã có sản phẩm
 | `DB_CONNECTION_TIMEOUT_MS` | Không | `30000` | Thời gian chờ lấy kết nối |
 | `FLYWAY_ENABLED` | Không | `false` | Chỉ bật sau khi đã baseline schema MariaDB có sẵn và bổ sung migration |
 
-Hai file SQL MariaDB hợp nhất nằm trong `database/`: `01_soleva_schema.sql` (tạo database `soleva` và đủ 41 bảng, chạy **một lần vào database trống**) và `02_soleva_data.sql` (nạp toàn bộ dữ liệu cửa hàng mẫu, 200 mẫu Biti's `BT-*` và tồn kho demo, an toàn khi chạy lặp lại). Để tải 393 ảnh thật vào `uploads/catalog/theo-danh-muc/`, chạy `node backend/scripts/build-real-catalog.mjs --materialize` rồi `.\output\catalog-200\install-images.ps1 -ProjectRoot .`. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../docs/TEAM_SETUP.md).
+Hai file SQL MariaDB hợp nhất nằm trong `database/`: `01_soleva_schema.sql` (tạo database `soleva` và đủ 42 bảng, chạy **một lần vào database trống**) và `02_soleva_data.sql` (nạp toàn bộ dữ liệu cửa hàng mẫu, 200 mẫu Biti's `BT-*` và tồn kho demo, an toàn khi chạy lặp lại). Để tải 393 ảnh thật vào `uploads/catalog/theo-danh-muc/`, chạy `node backend/scripts/build-real-catalog.mjs --materialize` rồi `.\output\catalog-200\install-images.ps1 -ProjectRoot .`. Hibernate kiểm tra schema bằng `ddl-auto=validate` và không tự tạo/sửa bảng. Flyway vẫn tắt cho đến khi nhóm thống nhất baseline/migration. Dùng database riêng cho development/test. Xem thêm [hướng dẫn setup cho thành viên](../docs/TEAM_SETUP.md).
 
 ## Cấu trúc
 

@@ -56,6 +56,27 @@ public class Refund {
     @Column(name = "reference", length = 140)
     private String reference;
 
+    @Column(name="bank_name",length=160)
+    private String bankName;
+
+    @Column(name="account_number",length=40)
+    private String accountNumber;
+
+    @Column(name="account_holder",length=160)
+    private String accountHolder;
+
+    @Column(name="bank_account_updated_at")
+    private LocalDateTime bankAccountUpdatedAt;
+
+    @Version
+    @Column(nullable=false)
+    private long version;
+
+    public boolean hasBankAccount() {
+        return bankName!=null && !bankName.isBlank() && accountNumber!=null && !accountNumber.isBlank()
+                && accountHolder!=null && !accountHolder.isBlank();
+    }
+
     /** FK → users.id của Admin thực hiện/xác nhận hoàn tiền */
     @Column(name = "confirmed_by")
     private Long confirmedBy;

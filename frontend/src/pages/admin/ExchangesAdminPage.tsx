@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, Clock3, Info, RefreshCw, RotateCcw } from "lucide-react";
@@ -114,13 +114,10 @@ export default function ExchangesAdminPage({ statusCounts }: { statusCounts?: Re
   const [params] = useSearchParams();
   const orderId = params.get("orderId") ?? undefined;
   const initialStatus = orderId ? "" : (params.get("status") ?? "REQUESTED");
-  const [status, setStatus] = useState(initialStatus), [page, setPage] = useState(0);
+  const [selectedStatus, setStatus] = useState(initialStatus), [page, setPage] = useState(0);
   const [manualFilter, setManualFilter] = useState(Boolean(orderId || params.get("status")));
-  useEffect(() => {
-    if (!manualFilter && status === "REQUESTED" && statusCounts && (statusCounts.REQUESTED ?? 0) === 0 && (statusCounts.APPROVED ?? 0) > 0) {
-      setStatus("APPROVED");
-    }
-  }, [manualFilter, status, statusCounts]);
+  const status = !manualFilter && selectedStatus === "REQUESTED" && statusCounts
+    && (statusCounts.REQUESTED ?? 0) === 0 && (statusCounts.APPROVED ?? 0) > 0 ? "APPROVED" : selectedStatus;
   const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);

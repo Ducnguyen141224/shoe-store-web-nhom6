@@ -74,6 +74,78 @@ class AfterSalesIntegrationTest {
     long id(AfterSalesDtos.View r){return Long.parseLong(r.id());}
     int stock(){return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant);}
     AfterSalesDtos.View complete(AfterSalesDtos.View request,boolean restock){var approved=service.process(id(request),staff,decision("APPROVED",request.version(),false,false));return service.process(id(request),staff,decision("COMPLETED",approved.version(),true,restock));}
+    long provideRefundAccount(long refund){
+        long version=jdbc.queryForObject("SELECT version FROM refunds WHERE id=?",Long.class,refund);
+        return payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng kiểm thử","0000123456","KHACH KIEM THU",version)).getVersion();
+    }
+    long cancellationRefund(){
+        jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
+        return Long.parseLong(service.create(buyer,cancellation()).refundId());
+    }
+
+    @Test void customerProvidesBankAccountAndOnlyOwnerOrAdminCanReadDetails() throws Exception {
+        long refund=cancellationRefund();
+        var input=new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input(" Ngân hàng kiểm thử ","0000 123456"," KHACH KIEM THU ",0L);
+        String path="/api/v1/me/refunds/"+refund+"/bank-account";
+        mvc.perform(patch(path).with(user(principal(other))).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch(path).with(user(principal(staff))).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(path).with(user(principal(buyer))).contentType("application/json").content(json.writeValueAsString(input)))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(path).with(user(principal(buyer))).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.bankAccount.accountNumber").value("0000123456"))
+                .andExpect(jsonPath("$.bankAccount.accountHolder").value("KHACH KIEM THU"))
+                .andExpect(jsonPath("$.bankAccountProvided").value(true)).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get("/api/v1/payments/"+payment+"/refunds").with(user(principal(buyer))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].bankAccount.accountNumber").value("0000123456"));
+        mvc.perform(get("/api/v1/payments/"+payment+"/refunds").with(user(principal(other))))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/payments/"+payment+"/refunds").with(user(principal(staff))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].bankAccount").doesNotExist())
+                .andExpect(jsonPath("$[0].bankAccountProvided").value(true));
+        assertThat(service.refunds("PENDING",0,50,true).items()).filteredOn(row->row.id().equals(Long.toString(refund))).hasSize(1)
+                .allSatisfy(row->assertThat(row.bankAccount().accountNumber()).isEqualTo("0000123456"));
+        assertThat(service.refunds("PENDING",0,50,false).items()).allSatisfy(row->assertThat(row.bankAccount()).isNull());
+    }
+
+    @Test void bankAccountValidationReturnsFieldErrorsWithoutChangingRefund() throws Exception {
+        long refund=cancellationRefund();
+        mvc.perform(patch("/api/v1/me/refunds/"+refund+"/bank-account").with(user(principal(buyer))).with(csrf())
+                        .contentType("application/json").content("{\"bankName\":\" \",\"accountNumber\":\"12#\",\"accountHolder\":\" \",\"version\":0}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.bankName").exists())
+                .andExpect(jsonPath("$.fieldErrors.accountNumber").exists()).andExpect(jsonPath("$.fieldErrors.accountHolder").exists());
+        assertThat(payments.refunds(payment).getFirst().isBankAccountProvided()).isFalse();
+    }
+
+    @Test void refundConfirmationRequiresBankAccountAndRejectsStaleAccountVersion() {
+        long refund=cancellationRefund();
+        assertThatThrownBy(()->payments.confirmRefund(refund,admin,"BANK-REFUND-"+refund,0))
+                .isInstanceOfSatisfying(iuh.fit.soleva.presentation.exception.ApiException.class,error->assertThat(error.getCode()).isEqualTo("REFUND_ACCOUNT_REQUIRED"));
+        long first=provideRefundAccount(refund);
+        var changed=payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng mới","0000987654","KHACH KIEM THU",first));
+        assertThatThrownBy(()->payments.confirmRefund(refund,admin,"BANK-REFUND-"+refund,first))
+                .isInstanceOfSatisfying(iuh.fit.soleva.presentation.exception.ApiException.class,error->assertThat(error.getCode()).isEqualTo("STALE_REFUND"));
+        var completed=payments.confirmRefund(refund,admin,"BANK-REFUND-"+refund,changed.getVersion());
+        assertThat(completed.getStatus()).isEqualTo(RefundStatus.COMPLETED);
+        assertThat(completed.getBankAccount().accountNumber()).isEqualTo("0000987654");
+        assertThat(completed.getConfirmedBy()).isEqualTo(admin);
+        payments.confirmRefund(refund,admin,"BANK-REFUND-"+refund,changed.getVersion());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_events WHERE payment_id=? AND event_type='REFUND_COMPLETED'",Integer.class,payment)).isEqualTo(1);
+        assertThatThrownBy(()->payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng khác","12345678","KHACH KIEM THU",completed.getVersion())))
+                .hasMessageContaining("Chỉ sửa tài khoản");
+    }
+
+    @Test void staleBankUpdateCannotOverwriteAndSeparateReturnsDoNotShareAccounts() {
+        var first=complete(service.create(buyer,returned(1)),false);
+        long refund=Long.parseLong(first.refundId());
+        provideRefundAccount(refund);
+        assertThatThrownBy(()->payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng khác","12345678","KHACH KIEM THU",0L)))
+                .hasMessageContaining("đã thay đổi");
+        var second=complete(service.create(buyer,returned(1)),false);
+        assertThat(payments.refunds(payment)).filteredOn(row->row.getId().toString().equals(second.refundId()))
+                .allSatisfy(row->{assertThat(row.getBankAccount()).isNull();assertThat(row.isBankAccountProvided()).isFalse();});
+    }
 
     @Test void unconfirmedPaidOrderCancelsImmediatelyAndRestoresStockAndRefundExactlyOnce(){
         jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
@@ -132,14 +204,16 @@ class AfterSalesIntegrationTest {
         assertThat(stock()).isEqualTo(11);assertThat(done.refundStatus()).isEqualTo("PENDING");
         service.process(id(created),staff,decision("COMPLETED",approved.version(),true,true));assertThat(stock()).isEqualTo(11);
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("COMPLETED");
-        payments.confirmRefund(Long.parseLong(done.refundId()),admin,"RETURN-TEST-"+order);
+        long refund=Long.parseLong(done.refundId());
+        payments.confirmRefund(refund,admin,"RETURN-TEST-"+order,provideRefundAccount(refund));
         assertThat(payments.getPaymentByOrderId(order).getStatus()).isEqualTo(PaymentStatus.PARTIALLY_REFUNDED);
     }
     @Test void sequentialPartialReturnsAllocateEveryPaidMerchandiseDongWithoutRefundingDelivery(){
         BigDecimal total=BigDecimal.ZERO;
         for(int i=0;i<3;i++){
             var done=complete(service.create(buyer,returned(1)),false);total=total.add(done.refundAmount());
-            payments.confirmRefund(Long.parseLong(done.refundId()),admin,"PARTIAL-"+order+"-"+i);
+            long refund=Long.parseLong(done.refundId());
+            payments.confirmRefund(refund,admin,"PARTIAL-"+order+"-"+i,provideRefundAccount(refund));
         }
         assertThat(total).isEqualByComparingTo("250003");assertThat(stock()).isEqualTo(10);
         assertThat(metrics.paidCompletedTotal(buyer)).isEqualByComparingTo(metricsBefore.subtract(total));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ClipboardCheck, Info, PackageCheck, RefreshCw, RotateCcw, Undo2, Wallet, XCircle } from "lucide-react";
@@ -10,6 +10,8 @@ import { RefundReceipt } from "@/components/store/order-payment";
 import { OrderWorkspace } from "@/components/store/order-workspace";
 import { OrderStatusBadge, ProcessingTimeline, QueuePagination, QueueStatusFilter } from "@/components/store/order-presentation";
 import { afterSalesApi, afterSalesStatusLabel, cancelRequestStatuses, refundFilterStatuses, returnRequestStatuses, type AfterSalesRequest, type RequestType } from "@/services/after-sales";
+import { apiRequest } from "@/services/http";
+import type { RefundSummary } from "@/services/refunds";
 import { dateTime, money } from "@/services/order-api";
 import ExchangesAdminPage from "@/pages/admin/ExchangesAdminPage";
 
@@ -27,6 +29,18 @@ const RETURN_REJECT_CHIPS = [
   "Sản phẩm đã qua sử dụng / mất tem hộp nên không đủ điều kiện trả.",
   "Đã quá thời hạn hỗ trợ trả hàng 14 ngày."
 ];
+
+function InlineRefundReceipt({ request, refresh, notify }: { request: AfterSalesRequest; refresh: () => void; notify: NotifyFn }) {
+  const query = useQuery({ queryKey: ["refunds", "request", request.refundId],
+    queryFn: async () => {
+      const payment = await apiRequest<{ id: string }>(`/payments/order/${request.orderId}`);
+      const refunds = await apiRequest<RefundSummary[]>(`/payments/${payment.id}/refunds`);
+      return refunds.find(refund => String(refund.id) === request.refundId) ?? null;
+    } });
+  if (query.isPending) return <p role="status">Đang tải thông tin khoản hoàn…</p>;
+  if (query.error) return <p role="alert">{query.error.message}<Button onClick={() => void query.refetch()}>Thử lại</Button></p>;
+  return query.data ? <RefundReceipt refund={query.data} refresh={refresh} onNotify={notify} /> : <p>Không tìm thấy khoản hoàn.</p>;
+}
 
 function RequestCard({ request, refresh, notify }: { request: AfterSalesRequest; refresh: () => void; notify: NotifyFn }) {
   const { user } = useAuth();
@@ -112,7 +126,7 @@ function RequestCard({ request, refresh, notify }: { request: AfterSalesRequest;
     {request.refundId && <OrderStatusBadge status={request.refundStatus ?? "PENDING"} label={request.refundStatus === "COMPLETED" ? "Đã hoàn tiền" : request.refundStatus === "FAILED" ? "Hoàn tiền thất bại" : "Chờ quản lý hoàn tiền"} />}
     {inlineRefund && user?.role === "ADMIN" && <div className="ops-processing">
       <p className="order-guidance">Xác nhận hoàn tiền ngay tại đây sau khi đã chuyển trả {money(request.refundAmount)} cho khách (không cần chuyển sang tab Hoàn tiền):</p>
-      <RefundReceipt refund={{ id: request.refundId!, amount: request.refundAmount, status: request.refundStatus ?? "PENDING", reason: request.reason, reference: null }} refresh={refresh} onNotify={notify} />
+      <InlineRefundReceipt request={request} refresh={refresh} notify={notify} />
     </div>}
     <div className="ops-card-actions"><span>{nextStep}</span><Button variant={active ? "primary" : "outline"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Thu gọn" : active ? "Mở xử lý yêu cầu" : "Xem lịch sử"}<ArrowRight size={15} aria-hidden="true" /></Button></div>
     {open && <div className="ops-processing">
@@ -148,13 +162,10 @@ function RequestQueue({ type, statusCounts }: { type: RequestType; statusCounts?
   const client = useQueryClient();
   const [params] = useSearchParams();
   const orderId = params.get("orderId") ?? undefined;
-  const [status, setStatus] = useState(orderId ? "" : (params.get("status") ?? "REQUESTED")), [page, setPage] = useState(0);
+  const [selectedStatus, setStatus] = useState(orderId ? "" : (params.get("status") ?? "REQUESTED")), [page, setPage] = useState(0);
   const [manualFilter, setManualFilter] = useState(Boolean(orderId || params.get("status")));
-  useEffect(() => {
-    if (!manualFilter && type === "RETURN" && status === "REQUESTED" && statusCounts && (statusCounts.REQUESTED ?? 0) === 0 && (statusCounts.APPROVED ?? 0) > 0) {
-      setStatus("APPROVED");
-    }
-  }, [manualFilter, type, status, statusCounts]);
+  const status = !manualFilter && type === "RETURN" && selectedStatus === "REQUESTED" && statusCounts
+    && (statusCounts.REQUESTED ?? 0) === 0 && (statusCounts.APPROVED ?? 0) > 0 ? "APPROVED" : selectedStatus;
   const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);

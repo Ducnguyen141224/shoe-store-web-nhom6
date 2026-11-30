@@ -1,7 +1,7 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 41 bảng (gộp V1..V13).
+-- File 1/2: Tạo database `soleva` và toàn bộ 42 bảng (gộp V1..V17).
 -- Đã gồm đổi hàng, hủy/trả hàng, hoàn tiền, giỏ tài khoản và các bảng hỗ trợ AI.
--- Đã tổng hợp cấu trúc cuối cùng V1..V13; database mới chỉ chạy file 01 rồi file 02.
+-- Đã tổng hợp cấu trúc cuối cùng V1..V17; database mới chỉ chạy file 01 rồi file 02.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
 --   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/01_soleva_schema.sql
@@ -435,6 +435,11 @@ CREATE TABLE payment_events (
 CREATE TABLE refunds (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   payment_id BIGINT UNSIGNED NOT NULL,
+  bank_name VARCHAR(160) NULL,
+  account_number VARCHAR(40) NULL,
+  account_holder VARCHAR(160) NULL,
+  bank_account_updated_at DATETIME(6) NULL,
+  version BIGINT NOT NULL DEFAULT 0,
   operation_key VARCHAR(128) NOT NULL,
   amount DECIMAL(19,0) NOT NULL,
   status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
@@ -771,4 +776,9 @@ CREATE TABLE after_sales_events (
   KEY ix_after_sales_event(request_id,id),
   CONSTRAINT fk_after_sales_event_request FOREIGN KEY(request_id) REFERENCES after_sales_requests(id),
   CONSTRAINT fk_after_sales_event_actor FOREIGN KEY(actor_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE catalog_code_sequences (
+  sequence_name VARCHAR(40) NOT NULL PRIMARY KEY,
+  last_value BIGINT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

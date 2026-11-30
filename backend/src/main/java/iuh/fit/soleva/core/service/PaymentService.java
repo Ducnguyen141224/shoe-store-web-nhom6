@@ -72,13 +72,19 @@ public class PaymentService {
         return paymentMapper.toPaymentResponse(paymentRepository.save(payment));
     }
 
-    private void checkConfirmation(Payment payment,ConfirmPaymentRequest request) {
-        positiveMoney(request.getAmount());
-        if(payment.getAmount().compareTo(request.getAmount())!=0) reject("Số tiền thực nhận không khớp thanh toán.");
+    private String checkConfirmation(Payment payment,ConfirmPaymentRequest request) {
+        positiveMoney(payment.getAmount());
+        if(request.getAmount()!=null) {
+            positiveMoney(request.getAmount());
+            if(payment.getAmount().compareTo(request.getAmount())!=0) reject("Số tiền thực nhận không khớp thanh toán.");
+        }
         if(request.getExpectedReference()==null || !request.getExpectedReference().equals(payment.getReference()))
             reject("Mã thanh toán đã thay đổi. Hãy tải lại đơn hàng.");
-        if(request.getReference()==null || request.getReference().isBlank() || request.getReference().length()>140)
-            reject("Cần mã giao dịch/biên lai đối soát tối đa 140 ký tự.");
+        if(request.getReference()!=null && request.getReference().length()>140)
+            reject("Mã giao dịch/biên lai tối đa 140 ký tự.");
+        return request.getReference()==null || request.getReference().isBlank()
+                ? "manual-receipt-"+payment.getId()+"-r"+payment.getPaymentRevision()
+                : request.getReference().trim();
     }
     private void checkVersion(Payment payment,Long version) {
         if(version==null || !Objects.equals(version,payment.getVersion()))
@@ -105,9 +111,9 @@ public class PaymentService {
     @Transactional
     public PaymentResponse confirmPayment(Long id,ConfirmPaymentRequest request) {
         var locked=lock(id,request.getConfirmedBy()); var payment=locked.payment();
-        checkConfirmation(payment,request);
+        String receipt=checkConfirmation(payment,request);
         if(payment.getStatus()==PaymentStatus.PAID) {
-            var prior=data.one("SELECT id FROM payment_events WHERE payment_id=? AND external_event_key=? AND event_type='PAYMENT_RECEIVED'",id,request.getReference().trim());
+            var prior=data.one("SELECT id FROM payment_events WHERE payment_id=? AND external_event_key=? AND event_type='PAYMENT_RECEIVED'",id,receipt);
             if(prior==null) reject("Thanh toán đã được xác nhận bằng giao dịch khác.");
             return paymentMapper.toPaymentResponse(payment);
         }
@@ -116,10 +122,10 @@ public class PaymentService {
         checkVersion(payment,request.getVersion());
         if(payment.getMethod()==PaymentMethod.BANK_QR && payment.getDueAt()!=null && !payment.getDueAt().isAfter(now()))
             reject("Đã quá hạn QR. Xử lý đơn hết hạn rồi ghi nhận tiền đến muộn.");
-        event(payment,"PAYMENT_RECEIVED",request.getReference().trim(),request.getConfirmedBy());
+        event(payment,"PAYMENT_RECEIVED",receipt,request.getConfirmedBy());
         payment.setStatus(PaymentStatus.PAID); payment.setConfirmedAt(now()); payment.setConfirmedBy(request.getConfirmedBy());
         var saved=paymentRepository.saveAndFlush(payment);
-        notifyOrderPayment(payment,"PAID","Đã xác nhận thanh toán ("+request.getReference().trim()+").","payment-paid-"+payment.getId()+"-"+payment.getVersion());
+        notifyOrderPayment(payment,"PAID","Đã xác nhận thanh toán ("+receipt+").","payment-paid-"+payment.getId()+"-"+payment.getVersion());
         return paymentMapper.toPaymentResponse(saved);
     }
 
@@ -137,18 +143,19 @@ public class PaymentService {
 
     @Transactional
     public PaymentResponse recordLateReceipt(Long id,ConfirmPaymentRequest request) {
-        var locked=lock(id,request.getConfirmedBy()); var payment=locked.payment(); checkConfirmation(payment,request);
+        var locked=lock(id,request.getConfirmedBy()); var payment=locked.payment();
+        String receipt=checkConfirmation(payment,request);
         String key="late-receipt-"+id;
         var existing=refundRepository.findByOperationKey(key);
         if(existing.isPresent()) {
-            var prior=data.one("SELECT id FROM payment_events WHERE payment_id=? AND external_event_key=? AND event_type='LATE_RECEIPT'",id,request.getReference().trim());
+            var prior=data.one("SELECT id FROM payment_events WHERE payment_id=? AND external_event_key=? AND event_type='LATE_RECEIPT'",id,receipt);
             if(prior==null) reject("Tiền đến muộn đã ghi nhận bằng giao dịch khác.");
             return paymentMapper.toPaymentResponse(payment);
         }
         if(!"CANCELLED".equals(locked.orderStatus()) || payment.getMethod()!=PaymentMethod.BANK_QR || payment.getStatus()!=PaymentStatus.CANCELLED)
             reject("Chỉ ghi nhận tiền QR đến sau khi đơn đã hủy.");
         checkVersion(payment,request.getVersion());
-        event(payment,"LATE_RECEIPT",request.getReference().trim(),request.getConfirmedBy());
+        event(payment,"LATE_RECEIPT",receipt,request.getConfirmedBy());
         payment.setStatus(PaymentStatus.REFUND_PENDING); payment.setConfirmedAt(now()); payment.setConfirmedBy(request.getConfirmedBy());
         refundRepository.save(Refund.builder().paymentId(id).operationKey(key).amount(payment.getAmount())
             .reason("Nhận tiền sau khi đơn đã hủy; không khôi phục đơn/tồn kho.").status(RefundStatus.PENDING).build());
@@ -193,7 +200,34 @@ public class PaymentService {
             && accountNumber.matches("[0-9A-Za-z]{4,40}") && accountHolder!=null && !accountHolder.isBlank();
     }
     @Transactional(readOnly=true) public List<RefundResponse> refunds(Long paymentId) {
-        return refundRepository.findAllByPaymentIdOrderByIdAsc(paymentId).stream().map(paymentMapper::toRefundResponse).toList();
+        return refunds(paymentId,true);
+    }
+    @Transactional(readOnly=true) public List<RefundResponse> refunds(Long paymentId,boolean includeBankAccount) {
+        return refundRepository.findAllByPaymentIdOrderByIdAsc(paymentId).stream().map(refund -> {
+            var result=paymentMapper.toRefundResponse(refund);
+            if(!includeBankAccount) result.setBankAccount(null);
+            return result;
+        }).toList();
+    }
+    @Transactional public RefundResponse updateRefundBankAccount(long refundId,long userId,RefundBankAccountDtos.Input request) {
+        var location=data.one("SELECT r.payment_id,o.user_id FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id WHERE r.id=?",refundId);
+        if(location==null || ((Number)location.get("user_id")).longValue()!=userId)
+            throw new ResourceNotFoundException("Không tìm thấy khoản hoàn.");
+        var locked=lock(((Number)location.get("payment_id")).longValue(),userId);
+        var refund=refundRepository.findByIdForUpdate(refundId).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy khoản hoàn."));
+        if(refund.getStatus()!=RefundStatus.PENDING || locked.payment().getStatus()!=PaymentStatus.REFUND_PENDING)
+            throw new ApiException(HttpStatus.CONFLICT,"REFUND_CLOSED","Chỉ sửa tài khoản khi khoản hoàn đang chờ xử lý.");
+        requireRefundVersion(refund,request.version());
+        refund.setBankName(request.bankName()); refund.setAccountNumber(request.accountNumber()); refund.setAccountHolder(request.accountHolder());
+        refund.setBankAccountUpdatedAt(now());
+        refundRepository.saveAndFlush(refund);
+        data.update("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,change_summary) VALUES(?,?,?,?,?)",
+                userId,"REFUND_BANK_ACCOUNT_UPDATED","REFUND",Long.toString(refundId),"{}");
+        return paymentMapper.toRefundResponse(refund);
+    }
+    private void requireRefundVersion(Refund refund,Long version) {
+        if(version==null || version!=refund.getVersion())
+            throw new ApiException(HttpStatus.CONFLICT,"STALE_REFUND","Thông tin khoản hoàn đã thay đổi. Vui lòng tải lại và kiểm tra tài khoản nhận hoàn.");
     }
     @Transactional public RefundResponse requestRefund(CreateRefundRequest request,Long actor) {
         var locked=lock(request.getPaymentId(),actor); var payment=locked.payment(); positiveMoney(request.getAmount());
@@ -216,7 +250,7 @@ public class PaymentService {
         payment.setStatus(PaymentStatus.REFUND_PENDING); paymentRepository.save(payment);
         return paymentMapper.toRefundResponse(refundRepository.saveAndFlush(refund));
     }
-    @Transactional public RefundResponse confirmRefund(Long refundId,Long actor,String reference) {
+    @Transactional public RefundResponse confirmRefund(Long refundId,Long actor,String reference,long version) {
         if(reference==null || reference.isBlank() || reference.length()>140) reject("Cần mã chứng từ hoàn tiền tối đa 140 ký tự.");
         var location=data.one("SELECT payment_id FROM refunds WHERE id=?",refundId);
         if(location==null) throw new ResourceNotFoundException("Không tìm thấy khoản hoàn.");
@@ -228,6 +262,8 @@ public class PaymentService {
         }
         if(refund.getStatus()!=RefundStatus.PENDING || payment.getStatus()!=PaymentStatus.REFUND_PENDING)
             reject("Khoản hoàn không ở trạng thái được xác nhận.");
+        requireRefundVersion(refund,version);
+        if(!refund.hasBankAccount()) throw new ApiException(HttpStatus.CONFLICT,"REFUND_ACCOUNT_REQUIRED","Khách chưa cung cấp tài khoản ngân hàng nhận hoàn.");
         var complete=refundRepository.findAllByPaymentIdOrderByIdAsc(payment.getId()).stream()
             .filter(r->r.getStatus()==RefundStatus.COMPLETED).map(Refund::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
         if(complete.add(refund.getAmount()).compareTo(payment.getAmount())>0) reject("Tổng hoàn vượt số tiền đã nhận.");

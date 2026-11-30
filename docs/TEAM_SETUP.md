@@ -19,7 +19,7 @@ Nếu `mvn` không được nhận diện, dùng `.\mvnw.cmd` trong `backend/` t
 
 ## 2. Database MariaDB
 
-**Máy đã có dữ liệu:** giữ database hiện tại. Nếu thiếu bảng khuyến mãi thì chạy V9; chạy thêm [V12__account_carts.sql](../backend/src/main/resources/db/migration/V12__account_carts.sql) để bổ sung lưu giỏ theo tài khoản. Không nhập lại schema hoặc dữ liệu mẫu cho việc cập nhật này. Giỏ tài khoản có sản phẩm được ưu tiên khi đăng nhập; chỉ nhận giỏ Guest khi giỏ tài khoản đang trống. Guest và báo giá thanh toán vẫn nằm trong Session.
+**Máy đã có dữ liệu:** giữ database hiện tại. Nếu thiếu bảng khuyến mãi thì chạy V9; chạy thêm [V12__account_carts.sql](../backend/src/main/resources/db/migration/V12__account_carts.sql) để bổ sung lưu giỏ theo tài khoản. Không nhập lại schema hoặc dữ liệu mẫu cho việc cập nhật này. Đăng nhập gộp giỏ Guest vào giỏ tài khoản: cùng màu/size cộng số lượng, biến thể khác được giữ lại, đăng nhập lại không cộng lặp. Nếu vượt tồn hoặc giới hạn giỏ thì cần điều chỉnh trước khi thanh toán. Guest và báo giá thanh toán vẫn nằm trong Session.
 
 **Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 41 bảng (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 18 tài khoản mẫu (mật khẩu `Soleva@123`), 60 đơn hàng, 32 sản phẩm nền và toàn bộ 200 mẫu Biti's (393 ảnh màu, 2.261 biến thể, tồn kho demo). Không import lại file schema vào database đã có dữ liệu.
 

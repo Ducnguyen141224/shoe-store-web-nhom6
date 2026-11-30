@@ -1,105 +1,140 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Boxes, Check, Image, Layers3, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
+import { useForm, useWatch } from "react-hook-form";
 import { ProductVariants } from "@/components/admin/product-variants";
 import { ProductImages } from "@/components/admin/product-images";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/services/http";
-import { json, useCategories, type CatalogProduct } from "@/services/catalog";
+import { apiRequest, ApiError } from "@/services/http";
+import { json, useCategories, type CatalogImage, type CatalogProduct, type Variant } from "@/services/catalog";
+import { suggestedDescription } from "@/lib/product-defaults";
 
 type Values = { categoryId: string; code: string; name: string; slug: string; description: string; material: string; gender: string; price: string; compareAtPrice: string };
 type Section = "information" | "variants" | "images";
-export function ProductEditor({ product, close, saved }: { product: CatalogProduct | null; close: () => void; saved: (p: CatalogProduct) => void }) {
+const sections: { key: Section; label: string; hint: string }[] = [
+  { key: "information", label: "Thông tin", hint: "Nhập thông tin và giá bán. Đường dẫn được tạo từ tên sản phẩm." },
+  { key: "variants", label: "Màu, size và tồn kho", hint: "Thêm các mẫu màu và size bạn bán, kèm số lượng ban đầu." },
+  { key: "images", label: "Ảnh và mở bán", hint: "Tải ảnh lên, kiểm tra lại rồi mở bán ngay tại đây." },
+];
+function productSlug(name: string) {
+  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 180).replace(/-$/, "");
+}
+
+export function ProductEditor({ product: initialProduct, preferredCategoryId = "", close, saved }: { product: CatalogProduct | null; preferredCategoryId?: string; close: () => void; saved: (p: CatalogProduct) => void }) {
+  const [product, setProduct] = useState(initialProduct);
+  const [setup] = useState(!initialProduct || initialProduct.lifecycleStatus === "DRAFT");
+  const [section, setSection] = useState<Section>("information");
+  const [notice, setNotice] = useState("");
+  const [autoSlug, setAutoSlug] = useState(!initialProduct);
+  const scroll = useRef<HTMLDivElement>(null);
+  const requestedCode = useRef(false);
   const categories = useCategories(true);
   const formId = useId();
-  const [section, setSection] = useState<Section>("information");
-  const { register, handleSubmit, getValues, setValue, setError, setFocus, clearErrors, formState: { errors } } = useForm<Values>({ mode: "onBlur", reValidateMode: "onChange", defaultValues: product ? { ...product, categoryId: String(product.category.id), description: product.description ?? "", material: product.material ?? "", price: product.price ?? "", compareAtPrice: product.compareAtPrice ?? "" } : { gender: "UNISEX" } });
-  useEffect(() => {
-    if (product && categories.data && !getValues("categoryId")) {
-      setValue("categoryId", String(product.category.id));
-    }
-  }, [categories.data, product, getValues, setValue]);
-  const mutation = useMutation({ mutationFn: (v: Values) => json<CatalogProduct>("/admin/products" + (product ? "/" + product.id : ""), { categoryId: Number(v.categoryId), code: v.code, name: v.name, slug: v.slug, description: v.description, material: v.material, gender: v.gender, version: product?.version, price: v.price || null, compareAtPrice: v.compareAtPrice || null }, product ? "PUT" : "POST"), onSuccess: saved, onError: error => {
-    if (error instanceof ApiError) {
-      const fields = Object.keys(error.fieldErrors).filter((key): key is keyof Values => key in fieldMessages);
-      if (fields.length) {
-        for (const field of fields) setError(field, { type: "server", message: fieldMessages[field] });
-        setFocus(fields[0]);
-        return;
-      }
-      const field = ({ DUPLICATE_PRODUCT_CODE: "code", DUPLICATE_PRODUCT_SLUG: "slug", INVALID_PRICE: "compareAtPrice" } as const)[error.code as "DUPLICATE_PRODUCT_CODE" | "DUPLICATE_PRODUCT_SLUG" | "INVALID_PRICE"];
-      if (field) { setError(field, { type: "server", message: error.message }); setFocus(field); return; }
-    }
-    setError("root.server", { message: error.message });
-  } });
-
-  const fieldMessages: Record<keyof Values, string> = {
-    name: "Nhập tên sản phẩm từ 1 đến 200 ký tự. Ví dụ: Giày Vans Classic.",
-    code: "Mã chỉ gồm chữ không dấu, số, dấu - hoặc _. Ví dụ: SLV-014.",
-    categoryId: "Vui lòng chọn một danh mục sản phẩm.",
-    slug: "Chỉ dùng chữ thường không dấu, số và dấu gạch nối; không có khoảng trắng. Ví dụ: giay-vans.",
-    description: "Mô tả tối đa 10.000 ký tự.", material: "Chất liệu tối đa 1.000 ký tự.",
-    gender: "Vui lòng chọn Nam, Nữ hoặc Unisex.",
-    price: "Giá bán là số nguyên không âm, tối đa 19 chữ số. Ví dụ: 149000.",
-    compareAtPrice: "Giá so sánh phải là số nguyên lớn hơn giá bán. Ví dụ: giá bán 149000, giá so sánh 199000."
-  };
-  const fieldProps = (name: keyof Values) => ({
-    "aria-invalid": !!errors[name],
-    "aria-describedby": errors[name] ? `${formId}-${name}-error` : ["code", "slug", "price", "compareAtPrice"].includes(name) ? `${formId}-${name}-hint` : undefined,
-    className: "aria-[invalid=true]:border-[var(--danger)]"
+  const { register, handleSubmit, setValue, setError, getValues, getFieldState, control, formState: { errors } } = useForm<Values>({
+    defaultValues: initialProduct ? { ...initialProduct, categoryId: String(initialProduct.category.id), description: initialProduct.description ?? "", material: initialProduct.material ?? "", price: initialProduct.price ?? "", compareAtPrice: initialProduct.compareAtPrice ?? "" } : { gender: "UNISEX" },
   });
-  const fieldError = (name: keyof Values) => errors[name] && <span id={`${formId}-${name}-error`} className="field-error" role="alert">{errors[name]?.message}</span>;
-  const integerPrice = (value: string) => !value || /^\d{1,19}$/.test(value);
-  const sections = [{ key: "information" as const, label: "Thông tin", icon: Boxes }, { key: "variants" as const, label: "Biến thể và kho", icon: Layers3 }, { key: "images" as const, label: "Hình ảnh", icon: Image }];
-  return <Dialog.Root open onOpenChange={open => { if (!open && !mutation.isPending) close(); }}>
+  const [name, categoryId, gender, material, description] = useWatch({ control, name: ["name", "categoryId", "gender", "material", "description"] });
+  const { mutate: reserveCode, isPending: reservingCode, error: codeError } = useMutation({
+    mutationFn: () => json<{ code: string }>("/admin/products/code-reservations", {}),
+    onSuccess: value => { if (!getValues("code")) setValue("code", value.code); },
+  });
+  useEffect(() => {
+    if (!initialProduct && !requestedCode.current) { requestedCode.current = true; reserveCode(); }
+  }, [initialProduct, reserveCode]);
+  useEffect(() => {
+    if (initialProduct || getValues("categoryId") || getFieldState("categoryId").isDirty) return;
+    const active = categories.data?.items.filter(category => category.active) ?? [];
+    const suggested = active.find(category => String(category.id) === preferredCategoryId) ?? (active.length === 1 ? active[0] : undefined);
+    if (suggested) setValue("categoryId", String(suggested.id));
+  }, [categories.data, preferredCategoryId, initialProduct, getValues, getFieldState, setValue]);
+  const descriptionSuggestion = suggestedDescription(name ?? "", categories.data?.items.find(category => String(category.id) === categoryId)?.name ?? "", gender ?? "UNISEX", material ?? "");
+  const acceptProduct = (value: CatalogProduct) => { setProduct(value); saved(value); };
+  const changeSection = (value: Section) => { setSection(value); scroll.current?.scrollTo({ top: 0 }); };
+  const variants = useQuery({ queryKey: ["admin-variants", product?.id], queryFn: () => apiRequest<Variant[]>(`/admin/products/${product!.id}/variants`), enabled: setup && !!product, retry: false });
+  const images = useQuery({ queryKey: ["admin-images", product?.id], queryFn: () => apiRequest<{ images: CatalogImage[] }>(`/admin/products/${product!.id}/images`), enabled: setup && !!product, retry: false });
+  const childWrites = useIsMutating({ mutationKey: ["admin-product-write", product?.id] });
+  const mutation = useMutation({
+    mutationFn: ({ values: v }: { values: Values; finish: boolean }) => json<CatalogProduct>("/admin/products" + (product ? "/" + product.id : ""), {
+      categoryId: Number(v.categoryId), code: v.code.trim(), name: v.name.trim(), slug: v.slug.trim(), description: v.description, material: v.material, gender: v.gender,
+      version: product?.version, price: v.price || null, compareAtPrice: v.compareAtPrice || null,
+    }, product ? "PUT" : "POST"),
+    onSuccess: (value, { finish }) => {
+      acceptProduct(value);
+      setNotice("Đã lưu thông tin sản phẩm.");
+      if (finish) close();
+      else if (setup) changeSection("variants");
+    },
+    onError: error => {
+      if (error instanceof ApiError) for (const [field, message] of Object.entries(error.fieldErrors)) {
+        if (["categoryId", "code", "name", "slug", "description", "material", "gender", "price", "compareAtPrice"].includes(field)) setError(field as keyof Values, { message }, { shouldFocus: true });
+      }
+    },
+  });
+  const publish = useMutation({
+    mutationFn: () => json<CatalogProduct>(`/admin/products/${product!.id}/publish`, { version: product!.version }),
+    onSuccess: value => { acceptProduct(value); close(); },
+    onError: async () => { if (product) acceptProduct(await apiRequest<CatalogProduct>(`/admin/products/${product.id}`)); },
+  });
+  const busy = mutation.isPending || publish.isPending || childWrites > 0;
+  const step = sections.findIndex(item => item.key === section);
+  const hasVariants = variants.data?.some(variant => variant.active) ?? false;
+  const hasImage = images.data?.images.some(image => image.primaryImage) ?? false;
+  const checks: { label: string; ready: boolean; section: Section }[] = [
+    { label: "Thông tin, mô tả, chất liệu và giá bán", ready: !!product && product.category.active && !!product.description?.trim() && !!product.material?.trim() && !!product.gender && Number(product.price) > 0, section: "information" },
+    { label: "Có ít nhất một mẫu màu / size đang bán", ready: hasVariants, section: "variants" },
+    { label: "Có ảnh đại diện", ready: hasImage, section: "images" },
+  ];
+  const ready = checks.every(check => check.ready) && !variants.isFetching && !images.isFetching && !variants.error && !images.error;
+  return <Dialog.Root open onOpenChange={open => { if (!open && !busy) close(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="admin-product-dialog-overlay" />
       <Dialog.Content className="admin-product-dialog catalog-editor-dialog" aria-describedby={formId + "-description"}>
         <header className="admin-product-dialog-head">
-          <div><Dialog.Title>{product ? "Chỉnh sửa sản phẩm" : "Thêm sản phẩm"}</Dialog.Title><Dialog.Description id={formId + "-description"}>{product ? product.code + " · " + product.name : "Lưu thông tin cơ bản, sau đó thêm biến thể và hình ảnh."}</Dialog.Description></div>
-          <Dialog.Close asChild><button type="button" className="admin-product-dialog-close" aria-label="Đóng biên tập sản phẩm" disabled={mutation.isPending}><X size={20} aria-hidden="true" /></button></Dialog.Close>
+          <div><Dialog.Title>{setup ? initialProduct ? "Hoàn thiện sản phẩm" : "Thêm sản phẩm" : "Chỉnh sửa sản phẩm"}</Dialog.Title><Dialog.Description id={formId + "-description"}>{setup ? "Hoàn thành 3 bước để mở bán. Bạn có thể lưu nháp và tiếp tục sau." : product!.code + " · " + product!.name}</Dialog.Description></div>
+          <Dialog.Close asChild><button type="button" className="admin-product-dialog-close" aria-label="Đóng biên tập sản phẩm" disabled={busy}><X size={20} aria-hidden="true" /></button></Dialog.Close>
         </header>
-        <nav className="catalog-editor-navigation" aria-label="Phần biên tập sản phẩm">{sections.map(({ key, label, icon: Icon }) => <button type="button" key={key} aria-current={section === key ? "page" : undefined} disabled={!product && key !== "information"} onClick={() => setSection(key)}><Icon size={16} aria-hidden="true" />{label}</button>)}</nav>
-        <div className="catalog-editor-scroll">
-          {section === "information" && <form id={formId} noValidate onSubmit={handleSubmit(v => { clearErrors("root"); mutation.mutate(v); })} className="admin-product-form">
-            <div className="admin-product-dialog-body">
-              <div className="admin-product-form-main">
-                <fieldset><legend>Thông tin sản phẩm</legend><div className="admin-form-grid">
-                  <label className="field admin-span"><span>Tên sản phẩm</span><input maxLength={200} {...fieldProps("name")} {...register("name", { validate: v => !!v?.trim() || fieldMessages.name, maxLength: { value: 200, message: fieldMessages.name } })} />{fieldError("name")}</label>
-                  <label className="field"><span>Mã sản phẩm</span><input maxLength={64} placeholder="SLV-014" {...fieldProps("code")} {...register("code", { required: fieldMessages.code, pattern: { value: /^[A-Za-z0-9_-]{1,64}$/, message: fieldMessages.code } })} /><small id={`${formId}-code-hint`}>Ví dụ: SLV-014.</small>{fieldError("code")}</label>
-                  <label className="field"><span>Danh mục</span><select {...fieldProps("categoryId")} {...register("categoryId", { required: fieldMessages.categoryId })}><option value="">Chọn danh mục</option>{categories.data?.items.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>{fieldError("categoryId")}</label>
-                  <label className="field admin-span"><span>Đường dẫn sản phẩm (slug)</span><input maxLength={180} placeholder="giay-vans" {...fieldProps("slug")} {...register("slug", { required: fieldMessages.slug, pattern: { value: /^[a-z0-9]+(?:-[a-z0-9]+)*$/, message: fieldMessages.slug }, maxLength: { value: 180, message: "Slug tối đa 180 ký tự." } })} /><small id={`${formId}-slug-hint`}>Ví dụ: giay-vans, giay-chay-bo-nam.</small>{fieldError("slug")}</label>
-                  <label className="field admin-span"><span>Mô tả</span><textarea maxLength={10000} rows={4} {...fieldProps("description")} {...register("description", { maxLength: { value: 10000, message: fieldMessages.description } })} />{fieldError("description")}</label>
-                </div></fieldset>
-                <fieldset><legend>Giá và thuộc tính</legend><div className="admin-form-grid">
-                  <label className="field"><span>Giá bán (VND)</span><input type="number" min={0} step={1} {...fieldProps("price")} {...register("price", { validate: v => integerPrice(v) || fieldMessages.price, deps: ["compareAtPrice"] })} /><small id={`${formId}-price-hint`}>Ví dụ: 149000 (149.000 đ).</small>{fieldError("price")}</label>
-                  <label className="field"><span>Giá so sánh (VND)</span><input type="number" min={0} step={1} {...fieldProps("compareAtPrice")} {...register("compareAtPrice", { validate: v => !v || (integerPrice(v) && integerPrice(getValues("price")) && !!getValues("price") && BigInt(v) > BigInt(getValues("price"))) || fieldMessages.compareAtPrice })} /><small id={`${formId}-compareAtPrice-hint`}>Có thể để trống. Nếu nhập, phải lớn hơn giá bán.</small>{fieldError("compareAtPrice")}</label>
-                  <label className="field"><span>Giới tính</span><select {...fieldProps("gender")} {...register("gender", { validate: v => ["UNISEX", "MALE", "FEMALE"].includes(v) || fieldMessages.gender })}><option value="UNISEX">Unisex</option><option value="MALE">Nam</option><option value="FEMALE">Nữ</option></select>{fieldError("gender")}</label>
-                  <label className="field"><span>Chất liệu</span><input maxLength={1000} {...fieldProps("material")} {...register("material", { maxLength: { value: 1000, message: fieldMessages.material } })} />{fieldError("material")}</label>
-                </div></fieldset>
-                {errors.root?.server && <p className="field-error" role="alert">{errors.root.server.message}</p>}
-                {categories.error && <p className="field-error" role="alert">{categories.error.message}</p>}
+        <nav className="catalog-editor-navigation catalog-setup-steps" aria-label="Phần biên tập sản phẩm">{sections.map(({ key, label }, index) => <button type="button" key={key} aria-current={section === key ? "step" : undefined} disabled={busy || setup && index > step} onClick={() => changeSection(key)}><span className="catalog-step-number">{index + 1}</span><span>{!setup && key === "images" ? "Hình ảnh" : label}</span></button>)}</nav>
+        <div className="catalog-editor-scroll" ref={scroll}>
+          {setup && <div className="catalog-setup-intro"><h3>Bước {step + 1}: {sections[step].label}</h3><p>{sections[step].hint}</p>{notice && <p role="status">{notice}</p>}</div>}
+          {section === "information" && <form id={formId} onSubmit={handleSubmit((values, event) => mutation.mutate({ values, finish: (event?.nativeEvent as SubmitEvent).submitter?.getAttribute("data-action") === "finish" }))} className="admin-product-form">
+            <div className="admin-product-form-main">
+              <div className="admin-form-grid">
+                <label className="field admin-span"><span>Tên sản phẩm *</span><input required maxLength={200} {...register("name", { onChange: event => { if (autoSlug) setValue("slug", productSlug(event.target.value)); } })} />{errors.name && <small className="field-error">{errors.name.message}</small>}</label>
+                <label className="field"><span>Mã sản phẩm *</span><input required maxLength={64} pattern="[A-Za-z0-9_\-]+" placeholder={reservingCode ? "Đang tạo mã…" : "Mã sẽ được điền tự động"} {...register("code")} /><small className="catalog-setup-note">{initialProduct ? "Mã đang dùng của sản phẩm." : reservingCode ? "Đang cấp mã mới…" : "Mã tự tăng được điền sẵn. Bạn có thể đổi nếu cần."}</small>{errors.code && <small className="field-error">{errors.code.message}</small>}</label>
+                <label className="field"><span>Danh mục *</span><select required {...register("categoryId")}><option value="">Chọn danh mục</option>{categories.data?.items.filter(c => c.active || c.id === product?.category.id).map(c => <option key={c.id} value={c.id}>{c.name}{!c.active && " (đang ẩn)"}</option>)}</select>{errors.categoryId && <small className="field-error">{errors.categoryId.message}</small>}</label>
+                <label className="field"><span>Giá bán (VND)</span><input type="number" min={0} step={1} placeholder="Ví dụ: 590000" {...register("price")} />{errors.price && <small className="field-error">{errors.price.message}</small>}</label>
+                <label className="field"><span>Dành cho</span><select {...register("gender")}><option value="UNISEX">Nam và nữ</option><option value="MALE">Nam</option><option value="FEMALE">Nữ</option></select></label>
+                <label className="field admin-span"><span>Chất liệu</span><input maxLength={1000} list={formId + "-materials"} placeholder="Nhập hoặc chọn chất liệu gợi ý" {...register("material")} /><datalist id={formId + "-materials"}>{["Vải lưới", "Da tổng hợp", "Da tự nhiên", "Vải canvas", "Vải lưới, đế cao su"].map(value => <option key={value} value={value} />)}</datalist></label>
+                <label className="field admin-span"><span>Mô tả sản phẩm</span><textarea maxLength={10000} rows={3} placeholder="Đặc điểm và công dụng của sản phẩm" {...register("description")} /></label>
               </div>
-              <aside className="admin-product-form-aside">
-                <h3 className="catalog-editor-aside-title">Hoàn thiện sản phẩm</h3>
-                <p className="admin-fieldset-note">Sản phẩm mới được lưu ở trạng thái nháp. Xuất bản tại danh sách khi đã có đủ thông tin.</p>
-                <ol className="catalog-editor-checklist">
-                  <li><Check size={16} aria-hidden="true" /><span>Thông tin và giá bán</span></li>
-                  <li><Layers3 size={16} aria-hidden="true" /><span>Biến thể màu, size và tồn kho</span></li>
-                  <li><Image size={16} aria-hidden="true" /><span>Ảnh đại diện và gallery</span></li>
-                </ol>
-                {product && <span className={"status-badge " + ({ ACTIVE: "status-complete", DRAFT: "status-pending", INACTIVE: "status-cancelled" }[product.lifecycleStatus])}>{({ ACTIVE: "Đang bán", DRAFT: "Bản nháp", INACTIVE: "Ngừng bán" }[product.lifecycleStatus])}</span>}
-              </aside>
+              {!description?.trim() && descriptionSuggestion && <div className="catalog-description-suggestion"><p className="catalog-setup-note">Gợi ý: {descriptionSuggestion}</p><Button size="sm" variant="outline" onClick={() => setValue("description", descriptionSuggestion, { shouldDirty: true })}>Dùng mô tả gợi ý</Button></div>}
+              <p className="catalog-setup-note">Cần giá bán lớn hơn 0, chất liệu và mô tả để mở bán. Bạn có thể bổ sung sau nếu chỉ lưu nháp.</p>
+              <details className="catalog-extra-fields" open={errors.slug ? true : undefined}><summary>Đường dẫn và giá tham khảo</summary><div className="admin-form-grid">
+                <label className="field admin-span"><span>Đường dẫn sản phẩm (tự tạo từ tên)</span><input maxLength={180} pattern="[a-z0-9]+(-[a-z0-9]+)*" {...register("slug", { onChange: () => setAutoSlug(false) })} />{errors.slug && <small className="field-error">{errors.slug.message}</small>}</label>
+                <label className="field"><span>Giá tham khảo (VND, không bắt buộc)</span><input type="number" min={0} step={1} {...register("compareAtPrice")} /></label>
+              </div></details>
+              {mutation.error && <p className="field-error" role="alert">{mutation.error.message}</p>}
+              {!initialProduct && codeError && <p className="field-error" role="alert">Chưa tạo được mã tự động. Bạn có thể nhập mã riêng hoặc <Button size="sm" variant="outline" disabled={reservingCode} onClick={() => reserveCode()}>Thử tạo mã lại</Button></p>}
+              {categories.error && <p className="field-error" role="alert">{categories.error.message} <Button variant="outline" onClick={() => void categories.refetch()}>Tải lại danh mục</Button></p>}
             </div>
           </form>}
-          {section === "variants" && product && <div className="catalog-editor-section"><ProductVariants product={product} saved={saved} /></div>}
-          {section === "images" && product && <div className="catalog-editor-section"><ProductImages product={product} saved={saved} /></div>}
+          {section === "variants" && product && <div className="catalog-editor-section"><ProductVariants product={product} saved={acceptProduct} setup={setup} />{setup && !hasVariants && <p className="catalog-setup-note">Thêm ít nhất một mẫu màu và size trước khi sang bước tiếp theo.</p>}</div>}
+          {section === "images" && product && <div className="catalog-editor-section">
+            {setup && <section className="catalog-setup-review" aria-label="Kiểm tra trước khi mở bán"><h3>Kiểm tra trước khi mở bán</h3><strong>{product.name} · {product.code}</strong><ul>{checks.map(check => <li key={check.label}><span>{check.ready ? <Check size={17} aria-hidden="true" /> : <span aria-hidden="true">○</span>}{check.label}</span><Button size="sm" variant="ghost" disabled={busy} onClick={() => changeSection(check.section)}>{check.ready ? "Xem lại" : "Bổ sung"}</Button></li>)}</ul><p>Mở bán sẽ hiển thị sản phẩm trên cửa hàng. Mẫu có tồn kho bằng 0 sẽ hiển thị hết hàng.</p></section>}
+            <ProductImages product={product} saved={acceptProduct} />
+          </div>}
+          {setup && section !== "information" && (variants.error || images.error) && <p className="field-error catalog-editor-section" role="alert">Chưa kiểm tra được màu, size hoặc ảnh. <Button variant="outline" onClick={() => { void variants.refetch(); void images.refetch(); }}>Kiểm tra lại</Button></p>}
+          {publish.error && <p className="field-error catalog-editor-section" role="alert">{publish.error.message}</p>}
         </div>
         <footer className="admin-form-actions admin-product-dialog-actions">
-          <Dialog.Close asChild><Button variant="ghost" disabled={mutation.isPending}>Đóng</Button></Dialog.Close>
-          {section === "information" && <Button form={formId} type="submit" variant="cobalt" disabled={mutation.isPending}>{mutation.isPending ? "Đang lưu…" : product ? "Lưu thay đổi" : "Lưu bản nháp"}</Button>}
+          {setup && step > 0 && <Button variant="ghost" disabled={busy} onClick={() => changeSection(sections[step - 1].key)}><ArrowLeft size={16} aria-hidden="true" />Quay lại</Button>}
+          <Button variant="ghost" disabled={busy} onClick={close}>{product && setup && section !== "information" ? "Lưu nháp và đóng" : "Đóng"}</Button>
+          {setup && section === "information" && <Button form={formId} type="submit" data-action="finish" variant="outline" disabled={busy || categories.isPending}>Lưu nháp và đóng</Button>}
+          {section === "information" && <Button form={formId} type="submit" variant="cobalt" disabled={busy || categories.isPending}>{mutation.isPending ? "Đang lưu…" : setup ? "Lưu và tiếp tục" : "Lưu thay đổi"}{setup && <ArrowRight size={16} aria-hidden="true" />}</Button>}
+          {setup && section === "variants" && <Button variant="cobalt" disabled={busy || !hasVariants || variants.isFetching || !!variants.error} onClick={() => { setNotice("Màu, size và tồn kho đã được lưu."); changeSection("images"); }}>Tiếp tục: thêm ảnh<ArrowRight size={16} aria-hidden="true" /></Button>}
+          {setup && section === "images" && <Button variant="cobalt" disabled={busy || !ready} onClick={() => publish.mutate()}>{publish.isPending ? "Đang mở bán…" : "Hoàn tất và mở bán"}</Button>}
         </footer>
       </Dialog.Content>
     </Dialog.Portal>
