@@ -27,8 +27,10 @@ app.ai.history.poll-ms=3000
 # VietQR receiving bank account (keep in local profile so restarting backend never loses it).
 # soleva.payment.vietqr.bank-bin=970422
 # soleva.payment.vietqr.bank-name=MB Bank
-# soleva.payment.vietqr.account-number=YOUR_ACCOUNT_NUMBER
-# soleva.payment.vietqr.account-holder=YOUR_ACCOUNT_HOLDER
+# soleva.payment.vietqr.account-number=0983823558
+# soleva.payment.vietqr.account-holder=NGUYEN VAN DUC
+# soleva.payment.vietqr.expire-minutes=15
+# soleva.orders.expiry-delay-ms=3000
 
 # BankHook MB auto-reconciliation (Pull mode works from localhost without changing URLs).
 # soleva.payment.bankhook.sync-enabled=true

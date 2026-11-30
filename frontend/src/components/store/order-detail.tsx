@@ -88,7 +88,11 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
     <div className="order-guidance"><span>Đặt lúc {dateTime(order.orderedAt)} · {order.paymentMethod === "COD" ? "Thanh toán khi nhận hàng" : "Chuyển khoản QR"}</span>
       {payment && <OrderStatusBadge status={payment.status} label={paymentNames[payment.status] ?? payment.status} />}</div>
     {order.paymentMethod === "BANK_QR" && payment && <p>Mã tham chiếu: {payment.reference}. Số tiền: {money(payment.amount)}.
-      {payment.due_at && <> Hạn thanh toán: {dateTime(payment.due_at)}.</>} Theo dõi hướng dẫn từ bộ phận thanh toán; đơn chỉ được xác nhận sau khi đối soát.</p>}
+      {payment.due_at && <> Hạn thanh toán: {dateTime(payment.due_at)}.</>} {order.status === "CANCELLED"
+        ? (payment.status === "REFUND_PENDING" ? "Tiền chuyển khoản đến sau khi hủy đơn đang chờ hoàn lại." : "Thanh toán không thành công; đơn hàng đã hủy.")
+        : payment.status === "PAID"
+          ? "Thanh toán đã được đối soát thành công."
+          : "Theo dõi hướng dẫn thanh toán bên dưới; đơn chỉ được xác nhận sau khi đối soát."}</p>}
     {view.history.length > 0 && <details className="order-detail-section order-disclosure" open={!admin}><summary>Lịch sử đơn hàng · {view.history.length} cập nhật</summary><ProcessingTimeline events={view.history.map(event => ({ status: event.to_status, label: statusNames[event.to_status], time: event.occurred_at, note: event.reason }))} /></details>}
     <div id={`order-payment-${order.id}`}><OrderPayment orderId={order.id} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} /></div>
     {!admin && user?.role === "CUSTOMER" && <OrderExchanges order={order} />}

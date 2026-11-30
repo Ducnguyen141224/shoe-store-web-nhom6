@@ -7,6 +7,7 @@ import iuh.fit.soleva.core.model.*;
 import iuh.fit.soleva.core.repository.*;
 import iuh.fit.soleva.infrastructure.mapper.OrderMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,6 +28,13 @@ public class OrderWorkflowService {
     private final OrderMapper mapper;
     private final TransactionTemplate tx;
     private final ObjectMapper json;
+
+    @Value("${soleva.payment.vietqr.expire-minutes:15}")
+    private long qrExpireMinutes = 15;
+
+    private long qrExpireMinutes() {
+        return qrExpireMinutes > 0 ? qrExpireMinutes : 15;
+    }
 
     public record OrderView(OrderDetailResponse order, Map<String,Object> payment,
                             List<Map<String,Object>> history, List<String> allowedActions) {}
@@ -118,7 +126,7 @@ public class OrderWorkflowService {
                 VALUES(?,?,?,?,?)
                 """, order.getId(), order.getPaymentMethod().name(), order.getTotalAmount(),
                     order.getOrderCode() + "R0",
-                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30) : null);
+                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(qrExpireMinutes()) : null);
             history(order, null, order.getStatus(), userId, "Đặt hàng");
             outbox(order, "ORDER_CREATED", "created-" + order.getId());
             for (String requestKey : List.of(key, cartKey))
@@ -204,7 +212,7 @@ public class OrderWorkflowService {
             data.update("""
                 UPDATE payments SET amount=?, payment_revision=?, reference=?, due_at=?,version=version+1 WHERE order_id=?
                 """, order.getTotalAmount(), revision, order.getOrderCode() + "R" + revision,
-                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30) : null, id);
+                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(qrExpireMinutes()) : null, id);
             touch(order);
             history(order, order.getStatus(), order.getStatus(), actor, "Sửa số lượng SKU " + target.getSkuSnapshot() + " thành " + quantity);
             outbox(order, "ORDER_UPDATED", "edit-" + id + "-" + order.getVersion());
@@ -393,7 +401,7 @@ public class OrderWorkflowService {
         return code.toString();
     }
 
-    @Scheduled(fixedDelayString = "${soleva.orders.expiry-delay-ms:60000}")
+    @Scheduled(fixedDelayString = "${soleva.orders.expiry-delay-ms:3000}")
     public void expireQrOrders() {
         var due = data.query("""
             SELECT o.id FROM orders o JOIN payments p ON p.order_id=o.id
@@ -407,7 +415,7 @@ public class OrderWorkflowService {
                 if ("UNPAID".equals(pay.get("status")) && pay.get("due_at") != null
                         && date(pay.get("due_at")).isBefore(LocalDateTime.now(ZoneOffset.UTC))
                         && List.of(OrderStatus.PENDING_CONFIRMATION, OrderStatus.CONFIRMED).contains(order.getStatus()))
-                    cancelInside(order, pay, "Hết hạn thanh toán QR", null, true);
+                    cancelInside(order, pay, "Thanh toán không thành công: hết hạn chuyển khoản QR", null, true);
                 return null;
             });
         }

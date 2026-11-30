@@ -120,4 +120,18 @@ class PaymentServiceTest {
         assertThat(qr.getTransferContent()).isEqualTo("ORDER-R0");
         assertThat(qr.getQrImageUrl()).contains("amount=100000").contains("addInfo=ORDER-R0");
     }
+    @Test void qrPaymentDefaultsToFifteenMinuteDeadlineAndRejectsExpiredQrInfo() {
+        when(data.one("SELECT user_id FROM orders WHERE id=?",100L)).thenReturn(Map.of("user_id",7L));
+        when(data.one("SELECT id,status FROM users WHERE id=? FOR UPDATE",7L)).thenReturn(Map.of("id",7L,"status","ACTIVE"));
+        when(data.one("SELECT * FROM orders WHERE id=? FOR UPDATE",100L)).thenReturn(Map.of("status","PENDING_CONFIRMATION","total_amount",new BigDecimal("100000"),"payment_method","BANK_QR","order_code","SLVTEST123"));
+        when(payments.save(any())).thenAnswer(i->i.getArgument(0));
+        var created=service.createPayment(CreatePaymentRequest.builder().orderId(100L).amount(new BigDecimal("100000")).method(PaymentMethod.BANK_QR).build());
+        long seconds=Duration.between(LocalDateTime.now(ZoneOffset.UTC),created.getDueAt()).getSeconds();
+        assertThat(seconds).isBetween(890L,900L);
+
+        payment.setMethod(PaymentMethod.BANK_QR);
+        payment.setDueAt(LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1));
+        when(payments.findById(1L)).thenReturn(Optional.of(payment));
+        assertThatThrownBy(()->service.generateQrPaymentInfo(1L)).isInstanceOf(InvalidPaymentStateException.class).hasMessageContaining("hết hạn");
+    }
 }

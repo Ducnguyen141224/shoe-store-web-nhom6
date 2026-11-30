@@ -27,6 +27,9 @@ public class PaymentService {
     @Value("${soleva.payment.vietqr.bank-name:}") private String bankName;
     @Value("${soleva.payment.vietqr.account-number:}") private String accountNumber;
     @Value("${soleva.payment.vietqr.account-holder:}") private String accountHolder;
+    @Value("${soleva.payment.vietqr.expire-minutes:15}") private long qrExpireMinutes = 15;
+
+    private long qrExpireMinutes() { return qrExpireMinutes > 0 ? qrExpireMinutes : 15; }
 
     private static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
     private static void reject(String message) { throw new InvalidPaymentStateException(message); }
@@ -65,7 +68,7 @@ public class PaymentService {
             reject("Số tiền/phương thức phải khớp đơn hàng đã lưu.");
         var payment=Payment.builder().orderId(request.getOrderId()).amount(amount).currency("VND")
             .method(method).status(PaymentStatus.UNPAID).reference(order.get("order_code")+"R0")
-            .dueAt(method==PaymentMethod.BANK_QR?now().plusMinutes(30):null).build();
+            .dueAt(method==PaymentMethod.BANK_QR?now().plusMinutes(qrExpireMinutes()):null).build();
         return paymentMapper.toPaymentResponse(paymentRepository.save(payment));
     }
 
@@ -158,8 +161,10 @@ public class PaymentService {
     }
     @Transactional(readOnly=true) public QrPaymentInfoResponse generateQrPaymentInfo(Long id) {
         var p=paymentRepository.findById(id).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy thanh toán."));
-        if(p.getMethod()!=PaymentMethod.BANK_QR || p.getStatus()!=PaymentStatus.UNPAID || p.getDueAt()!=null && !p.getDueAt().isAfter(now()))
+        if(p.getMethod()!=PaymentMethod.BANK_QR || p.getStatus()!=PaymentStatus.UNPAID)
             reject("QR không còn khả dụng.");
+        if(p.getDueAt()!=null && !p.getDueAt().isAfter(now()))
+            reject("Thanh toán không thành công: mã QR đã hết hạn.");
         if(!qrConfigured())
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,"QR_NOT_CONFIGURED","Chưa cấu hình tài khoản nhận chuyển khoản. Vui lòng chọn COD hoặc liên hệ cửa hàng.");
         String content=p.getReference();
