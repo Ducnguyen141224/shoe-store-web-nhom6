@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { ProductMedia } from "@/components/store/product-media";
 import { OrderPayment } from "@/components/store/order-payment";
 import { useAuth } from "@/components/store/auth-provider";
@@ -26,6 +27,7 @@ function QuantityEditor({ item, version, orderId, changed }: { item: OrderItem; 
 }
 
 export function OrderDetail({ view, admin = false, standalone = false, refreshing = false }: { view: OrderView; admin?: boolean; standalone?: boolean; refreshing?: boolean }) {
+  const confirm = useConfirmation();
   const { user } = useAuth();
   const Heading = standalone ? "h2" : "h3";
   const { order, payment, allowedActions } = view;
@@ -65,8 +67,8 @@ export function OrderDetail({ view, admin = false, standalone = false, refreshin
       <h3>Bước xử lý tiếp theo</h3><p>{orderNextStep(view, true)}</p>
       <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels).map(status => <Button key={status} disabled={action.isPending || refreshing} onClick={() => action.mutate({ path: path + "/transitions", body: { status, version: order.version, reason: "" } })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
         <a className="order-export-link" href={`#order-payment-${order.id}`}>Xem thanh toán / hoàn tiền</a></div>
-      {allowedActions.includes("CANCEL") && <details className="order-disclosure"><summary>Hủy đơn hàng này</summary><form onSubmit={e => {
-        e.preventDefault(); if (window.confirm("Hủy đơn này và trả lại tồn kho? Nếu đã thu tiền, hệ thống sẽ lập khoản chờ hoàn.")) action.mutate({ path: path + "/cancel", body: { reason, version: order.version } });
+      {allowedActions.includes("CANCEL") && <details className="order-disclosure"><summary>Hủy đơn hàng này</summary><form onSubmit={async e => {
+        e.preventDefault(); if (await confirm({ title: "Hủy đơn hàng " + order.orderCode + "?", description: "Đơn hàng sẽ được hủy và hoàn lại tồn kho. Nếu đã thu tiền, hệ thống sẽ lập khoản chờ hoàn cho khách.", confirmLabel: "Hủy đơn hàng" })) action.mutate({ path: path + "/cancel", body: { reason, version: order.version } });
       }} className="order-action-form">
         <label className="field flex-1">Lý do hủy<input required maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
         <Button type="submit" variant="danger" disabled={action.isPending || refreshing || !reason.trim()}>Xác nhận hủy đơn</Button>

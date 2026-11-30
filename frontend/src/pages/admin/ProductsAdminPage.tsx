@@ -7,6 +7,7 @@ import { ProductEditor } from "@/components/admin/product-editor";
 import { CatalogAttributes } from "@/components/admin/catalog-attributes";
 import { ProductMedia } from "@/components/store/product-media";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { apiAsset, apiRequest } from "@/services/http";
 import { json, useCategories, queryString, type CatalogImage, type CatalogProduct, type Page } from "@/services/catalog";
 import { formatPrice } from "@/lib/format";
@@ -21,6 +22,7 @@ function ProductCell({ product }: { product: CatalogProduct }) {
 }
 
 export default function ProductsAdminPage() {
+  const confirm = useConfirmation();
   const [q, setQ] = useState(""), [categoryId, setCategory] = useState(""), [status, setStatus] = useState(""), [page, setPage] = useState(0);
   const [editing, setEditing] = useState<CatalogProduct | null | undefined>();
   const client = useQueryClient(), categories = useCategories(true);
@@ -70,14 +72,14 @@ export default function ProductsAdminPage() {
         { key: "actions", label: "Thao tác", render: p => <div className="row-actions">
           <button type="button" title={"Chi tiết / Sửa " + p.name} aria-label={"Chi tiết / Sửa " + p.name} onClick={() => setEditing(p)}><Pencil size={16} aria-hidden="true" /></button>
           <button type="button" title={p.lifecycleStatus === "ACTIVE" ? "Ngừng bán " + p.name : "Xuất bản " + p.name} aria-label={p.lifecycleStatus === "ACTIVE" ? "Ngừng bán " + p.name : "Xuất bản " + p.name} disabled={action.isPending} onClick={() => action.mutate({ p, operation: p.lifecycleStatus === "ACTIVE" ? "INACTIVE" : "publish" })}>{p.lifecycleStatus === "ACTIVE" ? <Power size={16} aria-hidden="true" /> : <Upload size={16} aria-hidden="true" />}</button>
-          <button type="button" className="danger-action" title={"Xóa " + p.name} aria-label={"Xóa " + p.name} disabled={action.isPending} onClick={() => { if (window.confirm("Xóa sản phẩm " + p.name + "? Sản phẩm có lịch sử mua hàng sẽ được máy chủ bảo vệ.")) action.mutate({ p, operation: "delete" }); }}><Trash2 size={16} aria-hidden="true" /></button>
+          <button type="button" className="danger-action" title={"Xóa " + p.name} aria-label={"Xóa " + p.name} disabled={action.isPending} onClick={async () => { if (await confirm({ title: "Xóa sản phẩm?", description: `Bạn muốn xóa sản phẩm “${p.name}”? Sản phẩm có lịch sử mua hàng sẽ được hệ thống bảo vệ.`, confirmLabel: "Xóa sản phẩm" })) action.mutate({ p, operation: "delete" }); }}><Trash2 size={16} aria-hidden="true" /></button>
         </div> }
       ]} />
       {query.data && !query.data.items.length && <div className="admin-empty"><p>Không có sản phẩm phù hợp.</p><button type="button" onClick={resetFilters}>Xóa bộ lọc</button></div>}
       <nav className="admin-catalog-pagination" aria-label="Phân trang sản phẩm"><span>Trang {page + 1} / {Math.max(1, query.data?.totalPages ?? 1)}</span><div><Button size="sm" variant="outline" disabled={!page || query.isFetching} onClick={() => setPage(page - 1)}>Trước</Button><Button size="sm" variant="outline" disabled={query.isFetching || page + 1 >= (query.data?.totalPages ?? 0)} onClick={() => setPage(page + 1)}>Sau</Button></div></nav>
     </section>
     {action.error && <p className="admin-catalog-feedback" role="alert">{action.error.message}</p>}
-    {editing !== undefined && <ProductEditor key={editing?.id ?? "new"} product={editing} close={() => setEditing(undefined)} saved={p => { setEditing(p); refresh(); }} />}
+    {editing !== undefined && <ProductEditor key={editing?.id ?? "new"} product={editing} preferredCategoryId={categoryId} close={() => setEditing(undefined)} saved={refresh} />}
     <CatalogAttributes />
   </div>;
 }

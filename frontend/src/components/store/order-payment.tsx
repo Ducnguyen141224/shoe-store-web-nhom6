@@ -7,31 +7,35 @@ import { apiRequest } from "@/services/http";
 import { json } from "@/services/catalog";
 import { dateTime, money, paymentNames } from "@/services/order-api";
 import { OrderStatusBadge } from "@/components/store/order-presentation";
+import { RefundBankAccountForm, RefundBankDetails } from "@/components/store/refund-bank-account";
+import { useAuth } from "@/components/store/auth-provider";
+import type { RefundSummary } from "@/services/refunds";
 type Payment = { id: number; amount: string; method: "COD" | "BANK_QR"; status: string; version: number; reference: string; dueAt: string | null; confirmedAt: string | null };
 type ReceiptConfirmation = { payment: Payment; cancelled: boolean };
-type Refund = { id: number | string; amount: string; status: string; reason: string; reference: string | null };
 type Qr = { qrImageUrl: string; bankName: string; accountNumber: string; accountHolder: string; transferContent: string; note: string };
-export function RefundReceipt({ refund, refresh }: { refund: Refund; refresh: () => void }) {
+export function RefundReceipt({ refund, refresh, showBankDetails = true }: { refund: RefundSummary; refresh: () => void; showBankDetails?: boolean }) {
   const [reference, setReference] = useState("");
-  const mutation = useMutation({ mutationFn: () => json("/payments/refund/" + refund.id + "/confirm?reference=" + encodeURIComponent(reference.trim()), {}), onSuccess: refresh, onError: refresh });
-  return <form className="order-action-form" onSubmit={e => { e.preventDefault(); mutation.mutate(); }}>
+  const mutation = useMutation({ mutationFn: () => json("/payments/refund/" + refund.id + "/confirm?" + new URLSearchParams({ reference: reference.trim(), version: String(refund.version) }), {}), onSuccess: refresh, onError: refresh });
+  return <div className="refund-bank-panel">{showBankDetails && <RefundBankDetails refund={refund} />}<p>Chỉ xác nhận sau khi đã chuyển tiền thực tế đến tài khoản trên.</p><form className="order-action-form" onSubmit={e => { e.preventDefault(); mutation.mutate(); }}>
     <label className="field flex-1">Mã chứng từ đã hoàn tiền<input required maxLength={140} value={reference} onChange={e => setReference(e.target.value)} /></label>
-    <Button type="submit" disabled={mutation.isPending || !reference.trim()}>Xác nhận đã hoàn {money(refund.amount)}</Button>
+    <Button type="submit" disabled={mutation.isPending || !reference.trim() || !refund.bankAccount}>Xác nhận đã hoàn {money(refund.amount)}</Button>
     {mutation.error && <p role="alert">{mutation.error.message}</p>}
-  </form>;
+  </form></div>;
 }
 export function OrderPayment({ orderId, orderCode, admin, cancelled }: { orderId: string; orderCode: string; admin: boolean; cancelled: boolean }) {
+  const { user } = useAuth();
   const client = useQueryClient();
   const [confirmation, setConfirmation] = useState<ReceiptConfirmation | null>(null);
   const payment = useQuery({ queryKey: ["payment", orderId], queryFn: () => apiRequest<Payment>("/payments/order/" + orderId) });
   const p = payment.data;
-  const refunds = useQuery({ queryKey: ["refunds", p?.id], queryFn: () => apiRequest<Refund[]>("/payments/" + p!.id + "/refunds"), enabled: !!p });
+  const refunds = useQuery({ queryKey: ["refunds", p?.id], queryFn: () => apiRequest<RefundSummary[]>("/payments/" + p!.id + "/refunds"), enabled: !!p });
   const qr = useQuery({ queryKey: ["qr", p?.id, p?.version], queryFn: () => apiRequest<Qr>("/payments/" + p!.id + "/qr-info"), enabled: !!p && p.method === "BANK_QR" && p.status === "UNPAID" && !cancelled, retry: false });
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["payment", orderId] }),
       client.invalidateQueries({ queryKey: ["refunds"] }),
       client.invalidateQueries({ queryKey: ["orders"] }),
+      client.invalidateQueries({ queryKey: ["after-sales"] }),
     ]);
   };
   const receive = useMutation({ mutationFn: (value: ReceiptConfirmation) => json<Payment>("/payments/" + value.payment.id + (value.cancelled ? "/late-receipt" : "/confirm"),
@@ -73,7 +77,7 @@ export function OrderPayment({ orderId, orderCode, admin, cancelled }: { orderId
     {receive.error && !confirmation && <p role="alert">{receive.error.message}</p>}
     {refunds.error && <p role="alert">{refunds.error.message}</p>}
     {refunds.data?.map(r => <div key={r.id} className="border-t pt-3 grid gap-3"><p>Hoàn tiền #{r.id}: {money(r.amount)} · {r.status === "PENDING" ? "Chờ hoàn" : r.status === "COMPLETED" ? "Đã hoàn" : "Thất bại"}</p>
-      <p>{r.reason}</p>{r.reference && <p>Chứng từ: {r.reference}</p>}{admin && r.status === "PENDING" && <RefundReceipt refund={r} refresh={refresh} />}</div>)}
+      <p>{r.reason}</p>{r.reference && <p>Chứng từ: {r.reference}</p>}{admin && r.status === "PENDING" ? <RefundReceipt refund={r} refresh={refresh} /> : <RefundBankAccountForm key={r.id} refund={r} editable={user?.role === "CUSTOMER"} refresh={refresh} />}</div>)}
   </section>
     <Dialog.Portal>
       <Dialog.Overlay className="admin-product-dialog-overlay" />

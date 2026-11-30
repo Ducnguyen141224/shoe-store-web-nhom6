@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { afterSalesApi, requestStatuses, type RequestType } from "@/services/after-sales";
 import { money, type OrderDetail } from "@/services/order-api";
 import { OrderStatusBadge, ProcessingTimeline } from "@/components/store/order-presentation";
 
 export function OrderAfterSales({ order }: { order: OrderDetail }) {
+  const confirm = useConfirmation();
   const client = useQueryClient();
   const [type, setType] = useState<RequestType | null>(null), [itemId, setItemId] = useState(""), [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState(""), [key, setKey] = useState(""), [message, setMessage] = useState(""), [page, setPage] = useState(0);
@@ -18,7 +20,7 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
     onSuccess: async result => {
       setType(null); setReason("");
       setMessage(result.type === "CANCEL" && result.status === "COMPLETED"
-        ? "Đã hủy đơn hàng." + (result.refundId ? " Khoản tiền đã thanh toán đang chờ cửa hàng hoàn lại." : "")
+        ? "Đã hủy đơn hàng." + (result.refundId ? " Khoản tiền đã thanh toán đang chờ cửa hàng hoàn lại. Vui lòng cung cấp tài khoản nhận hoàn trong mục Thanh toán và hoàn tiền của đơn này." : "")
         : "Đã gửi yêu cầu. Cửa hàng sẽ xem xét và phản hồi tại đây.");
       await refresh();
     }, onError: refresh });
@@ -56,8 +58,9 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
       {request.type === "RETURN" && <p>{request.productName} · {request.color} / Size {request.size} × {request.quantity}</p>}
       <p>Lý do: {request.reason}</p>{request.staffNote && <p>Ghi chú xử lý: {request.staffNote}</p>}
       {Number(request.refundAmount) > 0 && <p>Khoản hoàn: {money(request.refundAmount)} · {request.refundStatus === "COMPLETED" ? "Đã xác nhận hoàn tiền" : request.refundId ? "Chờ cửa hàng hoàn tiền" : "Dự kiến, chờ duyệt và kiểm tra"}</p>}
+      {request.refundId && request.refundStatus === "PENDING" && <a className="order-export-link" href={`#order-payment-${order.id}`}>Xem hoặc cung cấp tài khoản nhận hoàn →</a>}
       <details className="order-disclosure"><summary>Lịch sử xử lý · {request.history.length} cập nhật</summary><ProcessingTimeline events={request.history.map(event => ({ status: event.status, label: requestStatuses[event.status], time: event.occurredAt, note: event.note }))} /></details>
-      {request.status === "REQUESTED" && <Button variant="outline" disabled={withdraw.isPending} onClick={() => { if (window.confirm("Rút yêu cầu đang chờ duyệt này?")) withdraw.mutate(request); }}>Rút yêu cầu</Button>}
+      {request.status === "REQUESTED" && <Button variant="outline" disabled={withdraw.isPending} onClick={async () => { if (await confirm({ title: "Rút yêu cầu đang chờ duyệt?", description: `Yêu cầu #${request.id} của đơn ${order.orderCode} sẽ được rút lại. Cửa hàng sẽ không tiếp tục xét duyệt yêu cầu này.`, confirmLabel: "Rút yêu cầu" })) withdraw.mutate(request); }}>Rút yêu cầu</Button>}
     </article>)}
     {!!history.data && history.data.totalPages > 1 && <nav className="store-pagination" aria-label="Phân trang yêu cầu hủy và trả hàng"><Button disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>Trang {page + 1}</span><Button disabled={page + 1 >= history.data.totalPages} onClick={() => setPage(page + 1)}>Sau</Button></nav>}
   </section>;

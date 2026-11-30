@@ -1,11 +1,10 @@
 import { useId, useState } from "react";
 import { ArrowLeft, ArrowRight, Minus, Plus, ShieldCheck, ShoppingBag, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useMutation } from "@tanstack/react-query";
 import { useCart } from "@/components/store/cart-context";
 import { ProductMedia } from "@/components/store/product-media";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { api, money, type Quote } from "@/services/order-api";
+import { money } from "@/services/order-api";
 import { apiResourceUrl } from "@/services/http";
 import { useAuth } from "@/components/store/auth-provider";
 
@@ -16,16 +15,13 @@ const availabilityLabels: Record<string, string> = {
   NOT_FOUND: "Biến thể này không còn tồn tại.",
 };
 
-export function CartReview({ onQuote, locked = false }: { useServerCart?: boolean; onQuote?: (quote: Quote | undefined) => void; locked?: boolean }) {
+export function CartReview({ showCheckoutAction = true, locked = false }: { showCheckoutAction?: boolean; locked?: boolean }) {
   const cart = useCart();
   const { user } = useAuth();
   const couponId = useId();
   const [couponDraft, setCouponDraft] = useState<string | null>(null);
-  const [quote, setQuote] = useState<Quote>();
   const [error, setError] = useState("");
-  const calculate = useMutation({ mutationFn: () => api<Quote>("/checkout/quote"),
-    onSuccess: value => { setQuote(value); onQuote?.(value); }, onError: () => onQuote?.(undefined) });
-  const changed = () => { setQuote(undefined); onQuote?.(undefined); setError(""); };
+  const changed = () => setError("");
   const act = async (operation: () => Promise<void>) => {
     changed();
     try { await operation(); } catch (e) { setError(e instanceof Error ? e.message : "Không cập nhật được giỏ."); }
@@ -40,7 +36,7 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
     <p>Khám phá các mẫu giày và chọn đôi phù hợp với bạn.</p>
     <Link className={buttonVariants({ variant: "cobalt" })} to="/san-pham">Khám phá sản phẩm <ArrowRight size={17} aria-hidden="true" /></Link>
   </div>;
-  const disabled = locked || cart.pending || calculate.isPending;
+  const disabled = locked || cart.pending;
   return <section className="cart-layout" aria-label="Giỏ hàng">
     <div className="cart-products">
       <div className="cart-section-head"><h2>Sản phẩm đã chọn</h2><span>{cart.items.length} loại · {cart.count} sản phẩm</span></div>
@@ -59,7 +55,7 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
         <div className="cart-item-actions">
           <strong className="cart-line-price price">{money(line.lineTotal)}</strong>
           <div className="quantity-control" aria-label={"Số lượng " + line.name}>
-            <button type="button" aria-label={"Giảm số lượng " + line.name} disabled={disabled || line.quantity <= 1} onClick={() => void act(() => cart.updateQuantity(line.variantId, line.quantity - 1))}><Minus size={15} aria-hidden="true" /></button>
+            <button type="button" aria-label={"Giảm số lượng " + line.name} disabled={disabled || line.quantity <= 1} onClick={() => void act(() => cart.updateQuantity(line.variantId, Math.min(999, line.quantity - 1)))}><Minus size={15} aria-hidden="true" /></button>
             <input type="number" min={1} max={999} value={line.quantity} aria-label={"Số lượng " + line.sku} disabled={disabled} onChange={e => {
               const quantity = Number(e.target.value);
               if (Number.isInteger(quantity) && quantity > 0 && quantity <= 999) void act(() => cart.updateQuantity(line.variantId, quantity));
@@ -70,7 +66,7 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
         </div>
       </article>)}
       <Link className="purchase-back-link" to="/san-pham"><ArrowLeft size={17} aria-hidden="true" /> Tiếp tục mua sắm</Link>
-      {(error || calculate.error) && <p role="alert" className="cart-feedback">{error || calculate.error?.message}</p>}
+      {error && <p role="alert" className="cart-feedback">{error}</p>}
     </div>
     <aside className="order-summary" aria-label="Tóm tắt giỏ hàng">
       <h2>Tóm tắt đơn hàng</h2>
@@ -87,11 +83,9 @@ export function CartReview({ onQuote, locked = false }: { useServerCart?: boolea
         <div className="summary-total"><dt>Tổng cộng</dt><dd>{money(cart.total)}</dd></div>
       </dl>
       {cart.problem && <p className="cart-feedback" role="alert">{cart.problem}</p>}
-      {onQuote ? <Button className="w-full" variant="cobalt" disabled={disabled || !cart.checkoutAllowed} onClick={() => calculate.mutate()}>{calculate.isPending ? "Đang kiểm tra…" : "Xác nhận báo giá hiện tại"}</Button>
-        : cart.checkoutAllowed ? <Link className={buttonVariants({ variant: "cobalt", className: "w-full" })} to="/thanh-toan">Tiến hành thanh toán <ArrowRight size={17} aria-hidden="true" /></Link>
-        : <Button className="w-full" disabled>Chưa thể thanh toán</Button>}
-      {quote?.cartVersion === cart.version && <p className="summary-footnote" role="status">Báo giá được xác nhận đến {new Date(quote.expiresAt).toLocaleTimeString("vi-VN")}.</p>}
-      {!user && <p className="summary-footnote">Bạn có thể thêm, sửa, xóa sản phẩm và áp dụng mã ngay. Chỉ cần đăng nhập khi thanh toán; giỏ hàng sẽ được giữ nguyên trong phiên này.</p>}
+      {showCheckoutAction && (cart.checkoutAllowed ? <Link className={buttonVariants({ variant: "cobalt", className: "w-full" })} to="/thanh-toan">Tiến hành thanh toán <ArrowRight size={17} aria-hidden="true" /></Link>
+        : <Button className="w-full" disabled>Chưa thể thanh toán</Button>)}
+      {!user && <p className="summary-footnote">Bạn có thể thêm, sửa, xóa sản phẩm và áp dụng mã ngay. Chỉ cần đăng nhập khi thanh toán; sản phẩm ở đây sẽ được gộp với giỏ tài khoản.</p>}
       <p className="secure-note"><ShieldCheck size={15} aria-hidden="true" /> Tổng tiền được kiểm tra lại trước khi đặt hàng.</p>
     </aside>
   </section>;

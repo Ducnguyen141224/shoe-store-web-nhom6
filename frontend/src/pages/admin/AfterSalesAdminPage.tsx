@@ -3,8 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ClipboardCheck, Info, PackageCheck, RefreshCw, RotateCcw, Undo2, Wallet, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { useAuth } from "@/components/store/auth-provider";
 import { RefundReceipt } from "@/components/store/order-payment";
+import { RefundBankDetails } from "@/components/store/refund-bank-account";
 import { OrderWorkspace } from "@/components/store/order-workspace";
 import { OrderStatusBadge, ProcessingTimeline, QueuePagination, QueueStatusFilter } from "@/components/store/order-presentation";
 import { afterSalesApi, requestStatuses, type AfterSalesRequest, type RequestType } from "@/services/after-sales";
@@ -12,6 +14,7 @@ import { dateTime, money } from "@/services/order-api";
 import ExchangesAdminPage from "@/pages/admin/ExchangesAdminPage";
 
 function RequestCard({ request, refresh }: { request: AfterSalesRequest; refresh: () => void }) {
+  const confirm = useConfirmation();
   const [open, setOpen] = useState(false), [note, setNote] = useState(""), [received, setReceived] = useState(false), [restock, setRestock] = useState(false);
   const process = useMutation({ mutationFn: (status: string) => afterSalesApi.process(request, status, note.trim(), received, restock), onSuccess: refresh });
   const active = request.status === "REQUESTED" || request.status === "APPROVED";
@@ -36,8 +39,8 @@ function RequestCard({ request, refresh }: { request: AfterSalesRequest; refresh
         </>}
         {!note.trim() && <small>Nhập ghi chú để mở các nút duyệt / từ chối bên dưới.</small>}
         <div className="order-action-buttons">
-          {request.status === "REQUESTED" && <Button disabled={process.isPending || !note.trim()} onClick={() => { if (request.type !== "CANCEL" || window.confirm("Duyệt hủy sẽ hủy đơn, hoàn tồn kho và lập khoản hoàn tiền nếu đã thu. Tiếp tục?")) process.mutate("APPROVED"); }}>{process.isPending ? "Đang xử lý…" : request.type === "CANCEL" ? "Duyệt hủy đơn" : "Duyệt yêu cầu trả hàng"}</Button>}
-          {request.status === "APPROVED" && <Button disabled={process.isPending || !received || !note.trim()} onClick={() => { if (window.confirm("Xác nhận đã kiểm tra hàng trả và lập khoản hoàn tiền?")) process.mutate("COMPLETED"); }}>Hoàn tất nhận hàng trả</Button>}
+          {request.status === "REQUESTED" && <Button disabled={process.isPending || !note.trim()} onClick={async () => { if (request.type !== "CANCEL" || await confirm({ title: "Duyệt hủy đơn " + request.orderCode + "?", description: "Đơn hàng sẽ được hủy, hoàn lại tồn kho và lập khoản chờ hoàn tiền nếu cửa hàng đã thu tiền.", confirmLabel: "Duyệt hủy đơn" })) process.mutate("APPROVED"); }}>{process.isPending ? "Đang xử lý…" : request.type === "CANCEL" ? "Duyệt hủy đơn" : "Duyệt yêu cầu trả hàng"}</Button>}
+          {request.status === "APPROVED" && <Button disabled={process.isPending || !received || !note.trim()} onClick={async () => { if (await confirm({ title: "Hoàn tất nhận hàng trả?", description: `Xác nhận đã nhận và kiểm tra hàng trả của đơn ${request.orderCode}. Hệ thống sẽ lập khoản chờ hoàn tiền; quản lý xác nhận hoàn tiền sau khi chuyển khoản thực tế.`, confirmLabel: "Hoàn tất nhận hàng", variant: "primary" })) process.mutate("COMPLETED"); }}>Hoàn tất nhận hàng trả</Button>}
           <Button variant="danger" disabled={process.isPending || !note.trim()} onClick={() => process.mutate("REJECTED")}>Từ chối yêu cầu</Button>
         </div>
       </>}
@@ -81,9 +84,10 @@ function RefundQueue() {
       <header className="ops-card-heading"><h2>{refund.orderCode}<small>Khoản hoàn #{refund.id}</small></h2><OrderStatusBadge status={refund.status} label={labels[refund.status]} /></header>
       <div className="ops-card-facts"><div><strong>{refund.customerName}</strong><p>{refund.customerEmail}</p><p>{dateTime(refund.createdAt)}</p></div><div className="ops-card-money"><small>Số tiền cần hoàn</small><strong>{money(refund.amount)}</strong></div></div>
       <div className="ops-reason"><strong>NỘI DUNG HOÀN TIỀN</strong><p>{refund.reason}</p></div>
+      <RefundBankDetails refund={refund} />
       <Link className="order-export-link" to={`/admin/hau-mai?tab=orders&status=&q=${encodeURIComponent(refund.orderCode)}`}>Xem đơn hàng gốc →</Link>
       {refund.reference && <p>Chứng từ hoàn tiền: <strong>{refund.reference}</strong></p>}
-      {refund.status === "PENDING" && (user?.role === "ADMIN" ? <details className="order-disclosure ops-processing"><summary>Xác nhận khoản tiền đã hoàn</summary><RefundReceipt refund={refund} refresh={refresh} /></details> : <p className="order-guidance">Đang chờ quản lý xác nhận hoàn tiền.</p>)}
+      {refund.status === "PENDING" && (user?.role === "ADMIN" ? <details className="order-disclosure ops-processing"><summary>Xác nhận khoản tiền đã hoàn</summary><RefundReceipt refund={refund} refresh={refresh} showBankDetails={false} /></details> : <p className="order-guidance">Đang chờ quản lý xác nhận hoàn tiền.</p>)}
     </article>)}
     {query.data && <QueuePagination page={page} totalPages={query.data.totalPages} busy={query.isFetching} onChange={setPage} />}
   </section>;

@@ -38,11 +38,15 @@ class AccountCartIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired AdminProvisioningService admins;
     @Autowired iuh.fit.soleva.core.service.AccountCartService carts;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     long first, second;
-    String email, otherEmail;
+    String email, otherEmail, requestAddress;
+    static final java.util.concurrent.atomic.AtomicInteger clientAddresses=new java.util.concurrent.atomic.AtomicInteger();
 
     @BeforeEach void fixtures() {
         String key = UUID.randomUUID().toString().replace("-", "");
+        // Keep each scenario independent while retaining the real per-IP login throttle.
+        requestAddress="2001:db8::"+Integer.toHexString(clientAddresses.incrementAndGet());
         email = key + "@cart.example.invalid";
         otherEmail = key + "@other.example.invalid";
         admins.create(email, "Account cart test", "CartTest@2026");
@@ -67,6 +71,7 @@ class AccountCartIntegrationTest {
 
     void login(MockHttpSession session, String account) throws Exception {
         mvc.perform(post("/api/v1/auth/login").session(session).with(csrf()).contentType("application/json")
+                .with(request->{request.setRemoteAddr(requestAddress);return request;})
                 .content(json.writeValueAsString(Map.of("email",account,"password","CartTest@2026"))))
                 .andExpect(status().isOk());
     }
@@ -82,12 +87,150 @@ class AccountCartIntegrationTest {
                 .andExpect(jsonPath("$.lines[0].quantity").value(quantity));
     }
 
-    @Test void existingAccountCartWinsOverGuestAndSurvivesLogout() throws Exception {
+    void expectCartLines(MockHttpSession session, Map<Long,Integer> expected) throws Exception {
+        var response=mvc.perform(get("/api/v1/cart").session(session)).andExpect(status().isOk()).andReturn();
+        var actual=new java.util.LinkedHashMap<Long,Integer>();
+        json.readTree(response.getResponse().getContentAsString()).path("lines").forEach(line -> actual.put(Long.parseLong(line.path("variantId").asText()),line.path("quantity").asInt()));
+        assertThat(actual).containsExactlyInAnyOrderEntriesOf(expected);
+    }
+
+    @Test void nonemptyAccountCartMergesGuestAndSurvivesLogout() throws Exception {
         var original = new MockHttpSession(); login(original,email); add(original,first,2,0);
         mvc.perform(post("/api/v1/auth/logout").session(original).with(csrf())).andExpect(status().isNoContent());
         var guest = new MockHttpSession(); add(guest,second,3,0); login(guest,email);
-        expectCart(guest,first,2);
-        var anotherBrowser = new MockHttpSession(); login(anotherBrowser,email); expectCart(anotherBrowser,first,2);
+        expectCartLines(guest,Map.of(first,2,second,3));
+        var anotherBrowser = new MockHttpSession(); login(anotherBrowser,email); expectCartLines(anotherBrowser,Map.of(first,2,second,3));
+        mvc.perform(post("/api/v1/auth/logout").session(guest).with(csrf())).andExpect(status().isNoContent());
+        var freshGuest=new MockHttpSession();
+        mvc.perform(get("/api/v1/cart").session(freshGuest)).andExpect(jsonPath("$.lines").isEmpty());
+        login(freshGuest,email);expectCartLines(freshGuest,Map.of(first,2,second,3));
+    }
+
+    @Test void matchingVariantsAddQuantitiesAndRepeatedLoginDoesNotMergeTwice() throws Exception {
+        var original=new MockHttpSession();login(original,email);add(original,first,2,0);
+        var guest=new MockHttpSession();add(guest,first,3,0);add(guest,second,1,1);login(guest,email);
+        expectCartLines(guest,Map.of(first,5,second,1));
+        mvc.perform(get("/api/v1/cart").session(guest)).andExpect(jsonPath("$.version").value(3));
+        login(guest,email);expectCartLines(guest,Map.of(first,5,second,1));
+        mvc.perform(get("/api/v1/cart").session(guest)).andExpect(jsonPath("$.version").value(3));
+    }
+
+    @Test void differentSizesOfTheSameProductStayAsSeparateCartLines() throws Exception {
+        var source=jdbc.queryForMap("SELECT product_id,color_id,size_id FROM product_variants WHERE id=?",first);
+        long size=jdbc.queryForObject("SELECT MIN(id) FROM sizes WHERE id<>? AND active=1",Long.class,source.get("size_id"));
+        String sku="CART-SIZE-"+UUID.randomUUID();
+        jdbc.update("INSERT INTO product_variants(product_id,color_id,size_id,sku,stock_quantity,stock_initialized,active) VALUES(?,?,?,?,10,1,1)",source.get("product_id"),source.get("color_id"),size,sku);
+        long anotherSize=jdbc.queryForObject("SELECT id FROM product_variants WHERE sku=?",Long.class,sku);
+        var saved=new MockHttpSession();login(saved,email);add(saved,first,2,0);
+        var guest=new MockHttpSession();add(guest,anotherSize,3,0);login(guest,email);
+        expectCartLines(guest,Map.of(first,2,anotherSize,3));
+    }
+
+    @Test void failedLoginKeepsGuestUntilSuccessfulMerge() throws Exception {
+        var saved=new MockHttpSession();login(saved,email);add(saved,first,2,0);
+        var guest=new MockHttpSession();add(guest,second,3,0);
+        mvc.perform(post("/api/v1/auth/login").session(guest).with(csrf()).contentType("application/json")
+                .with(request->{request.setRemoteAddr(requestAddress);return request;})
+                .content(json.writeValueAsString(Map.of("email",email,"password","wrong-password")))).andExpect(status().isUnauthorized());
+        expectCart(guest,second,3);
+        login(guest,email);expectCartLines(guest,Map.of(first,2,second,3));
+    }
+
+    @Test void mergingKeepsAllQuantitiesWhenStockChangedAndAllowsCorrection() throws Exception {
+        var original=new MockHttpSession();login(original,email);add(original,first,6,0);
+        var guest=new MockHttpSession();add(guest,first,6,0);login(guest,email);
+        expectCart(guest,first,12);
+        mvc.perform(get("/api/v1/cart/detail").session(guest)).andExpect(status().isOk()).andExpect(jsonPath("$.checkoutAllowed").value(false));
+        assertThat(jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,first)).isEqualTo(10);
+        add(guest,first,9,2);
+        mvc.perform(get("/api/v1/cart/detail").session(guest)).andExpect(jsonPath("$.checkoutAllowed").value(true));
+    }
+
+    @Test void oversizedMergedLinesCanBeCorrectedOneAtATimeWithoutLosingOtherSelections() throws Exception {
+        jdbc.update("UPDATE product_variants SET stock_quantity=2000 WHERE id IN (?,?)",first,second);
+        var original=new MockHttpSession();login(original,email);add(original,first,700,0);add(original,second,700,1);
+        var guest=new MockHttpSession();add(guest,first,400,0);add(guest,second,400,1);login(guest,email);
+        expectCartLines(guest,Map.of(first,1100,second,1100));
+        mvc.perform(get("/api/v1/cart/detail").session(guest)).andExpect(jsonPath("$.checkoutAllowed").value(false));
+        add(guest,first,999,3);expectCartLines(guest,Map.of(first,999,second,1100));
+        add(guest,second,999,4);
+        mvc.perform(get("/api/v1/cart/detail").session(guest)).andExpect(jsonPath("$.checkoutAllowed").value(true));
+    }
+
+    @Test void concurrentGuestLoginsMergeIntoTheLatestSavedCart() throws Exception {
+        var original=new MockHttpSession();login(original,email);add(original,first,2,0);
+        var left=new MockHttpSession();add(left,first,3,0);
+        var right=new MockHttpSession();add(right,second,4,0);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var a=pool.submit(()->{start.await();login(left,email);return true;});
+            var b=pool.submit(()->{start.await();login(right,email);return true;});
+            start.countDown();assertThat(a.get()).isTrue();assertThat(b.get()).isTrue();
+        }
+        var restored=new MockHttpSession();login(restored,email);expectCartLines(restored,Map.of(first,5,second,4));
+    }
+
+    @Test void failedMergeTransactionRestoresGuestAndAccountBeforeRetry() throws Exception {
+        var original=new MockHttpSession();login(original,email);add(original,first,2,0);
+        var guest=new MockHttpSession();add(guest,second,3,0);
+        long account=jdbc.queryForObject("SELECT id FROM users WHERE normalized_email=?",Long.class,email);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->tx.execute(status->{carts.login(guest,account,null);throw new IllegalStateException("Simulated merge rollback");}))
+                .hasMessageContaining("Simulated merge rollback");
+        expectCart(guest,second,3);
+        var saved=new MockHttpSession();login(saved,email);expectCart(saved,first,2);
+        login(guest,email);expectCartLines(guest,Map.of(first,2,second,3));
+    }
+
+    @Test void mergingInvalidatesOldCheckoutQuote() throws Exception {
+        var original=new MockHttpSession();login(original,email);add(original,first,2,0);
+        var quote=mvc.perform(get("/api/v1/checkout/quote").session(original)).andExpect(status().isOk()).andReturn();
+        var value=json.readTree(quote.getResponse().getContentAsString());
+        var guest=new MockHttpSession();add(guest,second,1,0);login(guest,email);
+        var request=new CheckoutRequest(value.path("token").asText(),value.path("cartVersion").asLong(),"Cart customer",email,"0901234567","12 Test Street","",PaymentMethod.COD);
+        mvc.perform(post("/api/v1/orders").session(original).with(csrf()).contentType("application/json").header("Idempotency-Key",UUID.randomUUID().toString()).content(json.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+        expectCartLines(original,Map.of(first,2,second,1));
+    }
+
+    @Test void mergingKeepsOnlyOneCouponAndRetainsAccountChoice() throws Exception {
+        long account=jdbc.queryForObject("SELECT id FROM users WHERE normalized_email=?",Long.class,email);
+        var saved=new MockHttpSession();
+        carts.access(saved,account,cart->{cart.lines=java.util.List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(first,1));cart.couponCode="ACCOUNT-CODE";cart.version++;return null;});
+        var guest=new MockHttpSession();
+        carts.access(guest,null,cart->{cart.lines=java.util.List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(second,1));cart.couponCode="GUEST-CODE";cart.version++;return null;});
+        login(guest,email);
+        mvc.perform(get("/api/v1/cart").session(guest)).andExpect(jsonPath("$.couponCode").value("ACCOUNT-CODE"));
+        expectCartLines(guest,Map.of(first,1,second,1));
+    }
+
+    @Test void accountWithoutCouponKeepsGuestCouponWhenMerging() throws Exception {
+        var saved=new MockHttpSession();login(saved,email);add(saved,first,1,0);
+        var guest=new MockHttpSession();
+        carts.access(guest,null,cart->{cart.lines=java.util.List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(second,1));cart.couponCode="GUEST-CODE";cart.version++;return null;});
+        login(guest,email);
+        mvc.perform(get("/api/v1/cart").session(guest)).andExpect(jsonPath("$.couponCode").value("GUEST-CODE"));
+        expectCartLines(guest,Map.of(first,1,second,1));
+    }
+
+    @Test void mergedCartAboveLineLimitKeepsSelectionsButRequiresRemovalBeforeCheckout() throws Exception {
+        long account=jdbc.queryForObject("SELECT id FROM users WHERE normalized_email=?",Long.class,email);
+        long offset=first+10000;
+        var saved=new MockHttpSession();
+        carts.access(saved,account,cart->{cart.lines=java.util.stream.LongStream.range(offset,offset+100).mapToObj(id->new iuh.fit.soleva.core.model.CheckoutCart.Line(id,1)).toList();cart.version++;return null;});
+        var guest=new MockHttpSession();
+        carts.access(guest,null,cart->{cart.lines=java.util.stream.LongStream.range(offset+50,offset+150).mapToObj(id->new iuh.fit.soleva.core.model.CheckoutCart.Line(id,1)).toList();cart.version++;return null;});
+        login(guest,email);
+        var expected=new java.util.LinkedHashMap<Long,Integer>();
+        for(long id=offset;id<offset+150;id++)expected.put(id,id>=offset+50&&id<offset+100?2:1);
+        expectCartLines(guest,expected);
+        mvc.perform(get("/api/v1/checkout/quote").session(guest)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CART_LIMIT"));
+        mvc.perform(delete("/api/v1/cart/items/"+offset+"?expectedCartVersion=2").session(guest).with(csrf())).andExpect(status().isOk());
+        add(guest,offset+50,1,3);
+        mvc.perform(put("/api/v1/cart/items/"+(offset+200)).session(guest).with(csrf()).contentType("application/json")
+                .content("{\"quantity\":1,\"expectedCartVersion\":4}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CART_LIMIT"));
+        mvc.perform(get("/api/v1/cart").session(guest)).andExpect(jsonPath("$.lines.length()").value(149));
     }
 
     @Test void emptyAccountAdoptsGuestExactlyOnce() throws Exception {

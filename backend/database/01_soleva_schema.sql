@@ -1,5 +1,5 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 41 bảng nghiệp vụ (gộp V1..V13).
+-- File 1/2: Tạo database `soleva` và toàn bộ 42 bảng nghiệp vụ (gộp V1..V15).
 -- Đã gồm promotions và promotion_products; database mới không cần chạy riêng migration V9.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
@@ -169,6 +169,11 @@ CREATE TABLE products (
   CONSTRAINT ck_products_price CHECK (price >= 0 AND (compare_at_price IS NULL OR compare_at_price > price)),
   CONSTRAINT ck_products_gender CHECK (gender IN ('MALE','FEMALE','UNISEX')),
   CONSTRAINT ck_products_status CHECK (lifecycle_status IN ('DRAFT','ACTIVE','INACTIVE'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE catalog_code_sequences (
+  sequence_name VARCHAR(40) NOT NULL PRIMARY KEY,
+  last_value BIGINT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE product_variants (
@@ -439,6 +444,11 @@ CREATE TABLE refunds (
   status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
   reason VARCHAR(1000) NOT NULL,
   reference VARCHAR(160) NULL,
+  bank_name VARCHAR(160) NULL,
+  account_number VARCHAR(40) NULL,
+  account_holder VARCHAR(160) NULL,
+  bank_account_updated_at DATETIME(6) NULL,
+  version BIGINT NOT NULL DEFAULT 0,
   confirmed_by BIGINT UNSIGNED NULL,
   confirmed_at DATETIME(6) NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { exchangesApi, exchangeStatuses } from "@/services/exchanges";
 import { type OrderDetail, type OrderItem } from "@/services/order-api";
 import { OrderStatusBadge, ProcessingTimeline } from "@/components/store/order-presentation";
@@ -29,6 +30,7 @@ function ExchangeForm({ item, done }: { item: OrderItem; done: () => void }) {
 }
 
 export function OrderExchanges({ order }: { order: OrderDetail }) {
+  const confirm = useConfirmation();
   const client = useQueryClient();
   const [item, setItem] = useState<OrderItem | null>(null), [page, setPage] = useState(0);
   const query = useQuery({ queryKey: ["exchanges", "mine", order.id, page], queryFn: () => exchangesApi.list(false, order.id, "", page) });
@@ -47,7 +49,7 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
       <div className="ops-card-heading"><strong>Yêu cầu đổi hàng #{exchange.id}</strong><OrderStatusBadge status={exchange.status} label={exchangeStatuses[exchange.status]} /></div><p>{exchange.productName} × {exchange.quantity}: {exchange.originalColor} / {exchange.originalSize} → {exchange.replacementColor} / {exchange.replacementSize}</p>
       <p>Lý do: {exchange.reason}</p>{exchange.staffNote && <p>Cửa hàng: {exchange.staffNote}</p>}
       <details className="order-disclosure"><summary>Lịch sử xử lý · {exchange.history.length} cập nhật</summary><ProcessingTimeline events={exchange.history.map(event => ({ status: event.status, label: exchangeStatuses[event.status], time: event.occurredAt, note: event.note }))} /></details>
-      {exchange.status === "REQUESTED" && <Button variant="outline" disabled={cancel.isPending} onClick={() => { if (window.confirm("Hủy yêu cầu đổi hàng này?")) cancel.mutate(exchange); }}>Hủy yêu cầu</Button>}
+      {exchange.status === "REQUESTED" && <Button variant="outline" disabled={cancel.isPending} onClick={async () => { if (await confirm({ title: "Hủy yêu cầu đổi hàng?", description: `Yêu cầu đổi hàng #${exchange.id} của đơn ${order.orderCode} sẽ được rút lại. Đơn hàng gốc giữ nguyên.`, confirmLabel: "Hủy yêu cầu đổi" })) cancel.mutate(exchange); }}>Hủy yêu cầu</Button>}
     </article>)}
     {!!query.data && query.data.totalPages > 1 && <nav className="store-pagination" aria-label="Phân trang yêu cầu đổi hàng"><Button disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>Trang {page + 1}</span><Button disabled={page + 1 >= query.data.totalPages} onClick={() => setPage(page + 1)}>Sau</Button></nav>}
   </section>;

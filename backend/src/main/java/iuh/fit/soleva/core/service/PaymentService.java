@@ -181,7 +181,34 @@ public class PaymentService {
             && accountNumber.matches("[0-9A-Za-z]{4,40}") && accountHolder!=null && !accountHolder.isBlank();
     }
     @Transactional(readOnly=true) public List<RefundResponse> refunds(Long paymentId) {
-        return refundRepository.findAllByPaymentIdOrderByIdAsc(paymentId).stream().map(paymentMapper::toRefundResponse).toList();
+        return refunds(paymentId,true);
+    }
+    @Transactional(readOnly=true) public List<RefundResponse> refunds(Long paymentId,boolean includeBankAccount) {
+        return refundRepository.findAllByPaymentIdOrderByIdAsc(paymentId).stream().map(refund -> {
+            var result=paymentMapper.toRefundResponse(refund);
+            if(!includeBankAccount) result.setBankAccount(null);
+            return result;
+        }).toList();
+    }
+    @Transactional public RefundResponse updateRefundBankAccount(long refundId,long userId,RefundBankAccountDtos.Input request) {
+        var location=data.one("SELECT r.payment_id,o.user_id FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id WHERE r.id=?",refundId);
+        if(location==null || ((Number)location.get("user_id")).longValue()!=userId)
+            throw new ResourceNotFoundException("Không tìm thấy khoản hoàn.");
+        var locked=lock(((Number)location.get("payment_id")).longValue(),userId);
+        var refund=refundRepository.findByIdForUpdate(refundId).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy khoản hoàn."));
+        if(refund.getStatus()!=RefundStatus.PENDING || locked.payment().getStatus()!=PaymentStatus.REFUND_PENDING)
+            throw new ApiException(HttpStatus.CONFLICT,"REFUND_CLOSED","Chỉ sửa tài khoản khi khoản hoàn đang chờ xử lý.");
+        requireRefundVersion(refund,request.version());
+        refund.setBankName(request.bankName()); refund.setAccountNumber(request.accountNumber()); refund.setAccountHolder(request.accountHolder());
+        refund.setBankAccountUpdatedAt(now());
+        refundRepository.saveAndFlush(refund);
+        data.update("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,change_summary) VALUES(?,?,?,?,?)",
+                userId,"REFUND_BANK_ACCOUNT_UPDATED","REFUND",Long.toString(refundId),"{}");
+        return paymentMapper.toRefundResponse(refund);
+    }
+    private void requireRefundVersion(Refund refund,Long version) {
+        if(version==null || version!=refund.getVersion())
+            throw new ApiException(HttpStatus.CONFLICT,"STALE_REFUND","Thông tin khoản hoàn đã thay đổi. Vui lòng tải lại và kiểm tra tài khoản nhận hoàn.");
     }
     @Transactional public RefundResponse requestRefund(CreateRefundRequest request,Long actor) {
         var locked=lock(request.getPaymentId(),actor); var payment=locked.payment(); positiveMoney(request.getAmount());
@@ -204,7 +231,7 @@ public class PaymentService {
         payment.setStatus(PaymentStatus.REFUND_PENDING); paymentRepository.save(payment);
         return paymentMapper.toRefundResponse(refundRepository.saveAndFlush(refund));
     }
-    @Transactional public RefundResponse confirmRefund(Long refundId,Long actor,String reference) {
+    @Transactional public RefundResponse confirmRefund(Long refundId,Long actor,String reference,long version) {
         if(reference==null || reference.isBlank() || reference.length()>140) reject("Cần mã chứng từ hoàn tiền tối đa 140 ký tự.");
         var location=data.one("SELECT payment_id FROM refunds WHERE id=?",refundId);
         if(location==null) throw new ResourceNotFoundException("Không tìm thấy khoản hoàn.");
@@ -216,6 +243,8 @@ public class PaymentService {
         }
         if(refund.getStatus()!=RefundStatus.PENDING || payment.getStatus()!=PaymentStatus.REFUND_PENDING)
             reject("Khoản hoàn không ở trạng thái được xác nhận.");
+        requireRefundVersion(refund,version);
+        if(!refund.hasBankAccount()) throw new ApiException(HttpStatus.CONFLICT,"REFUND_ACCOUNT_REQUIRED","Khách chưa cung cấp tài khoản ngân hàng nhận hoàn.");
         var complete=refundRepository.findAllByPaymentIdOrderByIdAsc(payment.getId()).stream()
             .filter(r->r.getStatus()==RefundStatus.COMPLETED).map(Refund::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
         if(complete.add(refund.getAmount()).compareTo(payment.getAmount())>0) reject("Tổng hoàn vượt số tiền đã nhận.");

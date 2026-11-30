@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import { Link } from "react-router-dom";
 import { ArrowRight, Info, RefreshCw, RotateCcw } from "lucide-react";
 import { OrderStatusBadge, ProcessingTimeline, QueuePagination, QueueStatusFilter } from "@/components/store/order-presentation";
@@ -8,6 +9,7 @@ import { exchangesApi, exchangeStatuses, type Exchange } from "@/services/exchan
 import { dateTime } from "@/services/order-api";
 
 function ProcessExchange({ exchange, done }: { exchange: Exchange; done: () => void }) {
+  const confirm = useConfirmation();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(""), [received, setReceived] = useState(false), [restock, setRestock] = useState(false);
   const mutation = useMutation({ mutationFn: (status: string) => exchangesApi.process(exchange, status, note.trim(), restock, received), onSuccess: done });
@@ -29,7 +31,7 @@ function ProcessExchange({ exchange, done }: { exchange: Exchange; done: () => v
       {!note.trim() && <small>Nhập ghi chú để mở các nút duyệt / từ chối bên dưới.</small>}
       <div className="order-action-buttons">
         {exchange.status === "REQUESTED" && <Button disabled={mutation.isPending || !note.trim()} onClick={() => mutation.mutate("APPROVED")}>Duyệt yêu cầu đổi hàng</Button>}
-        {exchange.status === "APPROVED" && <Button disabled={mutation.isPending || !note.trim() || !received} onClick={() => { if (window.confirm("Xác nhận đã kiểm tra hàng trả và giao hàng thay thế? Tồn kho sẽ được cập nhật.")) mutation.mutate("COMPLETED"); }}>Hoàn tất đổi hàng</Button>}
+        {exchange.status === "APPROVED" && <Button disabled={mutation.isPending || !note.trim() || !received} onClick={async () => { if (await confirm({ title: "Hoàn tất đổi hàng?", description: `Xác nhận đã kiểm tra hàng trả và giao hàng thay thế cho đơn ${exchange.orderCode}. Tồn kho sẽ được cập nhật theo lựa chọn nhập lại hàng trả.`, confirmLabel: "Hoàn tất đổi hàng", variant: "primary" })) mutation.mutate("COMPLETED"); }}>Hoàn tất đổi hàng</Button>}
         <Button variant="danger" disabled={mutation.isPending || !note.trim()} onClick={() => mutation.mutate("REJECTED")}>Từ chối</Button>
       </div>
     </div>}

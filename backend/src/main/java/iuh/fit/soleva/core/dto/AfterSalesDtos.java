@@ -24,5 +24,5 @@ public final class AfterSalesDtos {
                        boolean restockReturned,long version,LocalDateTime createdAt,List<Event> history) {}
     public record RefundView(String id,String orderId,String orderCode,String customerName,String customerEmail,
                              String paymentId,BigDecimal amount,String status,String reason,String reference,
-                             LocalDateTime createdAt) {}
+                             LocalDateTime createdAt,RefundBankAccountDtos.View bankAccount,boolean bankAccountProvided,long version) {}
 }

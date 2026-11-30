@@ -20,6 +20,9 @@ public class RefundResponse {
     private RefundStatus status;
     private String reason;
     private String reference;
+    private RefundBankAccountDtos.View bankAccount;
+    private boolean bankAccountProvided;
+    private long version;
     private Long confirmedBy;
     private LocalDateTime confirmedAt;
     private LocalDateTime createdAt;

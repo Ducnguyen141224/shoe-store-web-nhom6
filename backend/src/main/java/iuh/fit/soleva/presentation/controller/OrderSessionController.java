@@ -74,8 +74,10 @@ public class OrderSessionController {
             if (request.lines().stream().map(Line::variantId).distinct().count() != request.lines().size())
                 throw conflict("DUPLICATE_VARIANT","Mỗi biến thể chỉ được có một dòng.");
             for (var line : request.lines()) {
-                if(line.quantity()<1 || line.quantity()>999) throw conflict("INVALID_QUANTITY","Số lượng phải từ 1 đến 999.");
                 var old=c.lines.stream().filter(l->l.variantId()==line.variantId()).findFirst();
+                // A merged cart may exceed the per-line limit; let the customer fix its lines one at a time.
+                if(line.quantity()<1 || line.quantity()>999 && (old.isEmpty() || line.quantity()!=old.get().quantity()))
+                    throw conflict("INVALID_QUANTITY","Số lượng phải từ 1 đến 999.");
                 if(old.isEmpty() || line.quantity()>old.get().quantity()) pricing.requireAvailable(data.variant(line.variantId(),false),line.quantity());
             }
             c.lines = request.lines().stream().map(line -> new CheckoutCart.Line(line.variantId(),line.quantity())).toList();

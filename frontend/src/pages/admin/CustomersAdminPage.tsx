@@ -8,6 +8,7 @@ import { z } from "zod";
 import { AdminSelect } from "@/components/admin/admin-select";
 import { DataTable } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
+import { useConfirmation } from "@/components/ui/confirmation-provider";
 import {
   deleteCustomer, inviteCustomer, listCustomers, sendCustomerPasswordReset,
   setCustomerStatus, updateCustomer,
@@ -55,6 +56,7 @@ function date(value: string | null) {
 }
 
 function CustomerDetails({ customer, changed }: { customer: Customer; changed: () => void }) {
+  const confirm = useConfirmation();
   const [name, setName] = useState(customer.fullName);
   const [phone, setPhone] = useState(customer.phone ?? "");
   const [address, setAddress] = useState(customer.address ?? "");
@@ -134,8 +136,8 @@ function CustomerDetails({ customer, changed }: { customer: Customer; changed: (
           <Mail size={15} aria-hidden="true" /> Gửi khôi phục
         </Button>}
         <Button type="button" variant="outline" disabled={busy || customer.orderCount > 0}
-          onClick={() => {
-            if (window.confirm(`Xóa hồ sơ ${customer.fullName}?`)) {
+          onClick={async () => {
+            if (await confirm({ title: "Xóa hồ sơ khách hàng?", description: `Bạn muốn xóa hồ sơ của ${customer.fullName}? Chỉ có thể xóa khách hàng chưa có đơn.`, confirmLabel: "Xóa hồ sơ" })) {
               void run(() => deleteCustomer(customer.id), "Đã xóa hồ sơ khách hàng.");
             }
           }}>Xóa hồ sơ</Button>

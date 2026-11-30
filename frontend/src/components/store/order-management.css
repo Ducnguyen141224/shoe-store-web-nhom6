@@ -54,6 +54,25 @@ html[data-admin-theme='dark'] .admin-shell { --order-warning: var(--admin-coral)
 .order-action-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 .admin-product-dialog.order-receipt-dialog { display: flex; flex-direction: column; width: min(calc(100% - 32px), 500px); max-height: calc(100dvh - 32px); overflow-y: auto; }
 .order-receipt-dialog .admin-product-dialog-head { gap: 12px; }
+.refund-bank-panel { display: grid; gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--order-border); border-radius: 12px; background: var(--order-soft); }
+.refund-bank-panel > button { justify-self: start; }
+.refund-bank-details { display: grid; gap: 10px; min-width: 0; }
+.refund-bank-details h4 { font-size: 14px; font-weight: 800; }
+.refund-bank-details dl { display: grid; gap: 8px; }
+.refund-bank-details dl > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; }
+.refund-bank-details dt, .refund-bank-details small { color: var(--order-text); font-size: 12px; }
+.refund-bank-details dd { overflow-wrap: anywhere; font-weight: 650; }
+.refund-account-number { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.refund-bank-form, .refund-bank-form fieldset { display: grid; gap: 14px; min-width: 0; }
+.refund-bank-form fieldset { border: 0; padding: 0; margin: 0; }
+.refund-bank-form > p, .refund-bank-panel > p { color: var(--order-text); font-size: 12px; line-height: 1.6; }
+.refund-bank-form input { min-width: 0; width: 100%; }
+.refund-bank-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 640px) {
+  .refund-bank-panel { padding: 12px; }
+  .refund-bank-details dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .refund-bank-actions > button { width: 100%; }
+}
 .order-receipt-dialog-body { display: grid; gap: 18px; padding: 24px; font-size: 14px; line-height: 1.6; }
 .order-receipt-dialog-body dl { display: grid; gap: 16px; }
 .order-receipt-dialog-body dl > div { display: grid; gap: 4px; }

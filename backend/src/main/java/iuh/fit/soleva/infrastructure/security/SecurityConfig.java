@@ -101,7 +101,7 @@ public class SecurityConfig {
                                 "/api/v1/admin/exchanges", "/api/v1/admin/exchanges/**",
                                 "/api/v1/admin/after-sales", "/api/v1/admin/after-sales/**").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/me/exchanges", "/api/v1/me/exchanges/**",
+                        .requestMatchers("/api/v1/me/refunds/**", "/api/v1/me/exchanges", "/api/v1/me/exchanges/**",
                                 "/api/v1/me/order-items/*/exchange-options", "/api/v1/me/after-sales", "/api/v1/me/after-sales/**",
                                 "/api/v1/me/orders/*/after-sales-options", "/api/v1/me/orders/*/cancel").hasRole("CUSTOMER")
                         .requestMatchers("/api/v1/assistant/**").hasAnyRole("CUSTOMER", "ADMIN")

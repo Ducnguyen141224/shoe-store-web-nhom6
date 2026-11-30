@@ -30,6 +30,6 @@ public class AfterSalesController {
     @PostMapping("/admin/after-sales/{id}/process")
     public View process(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Decision request){return service.process(id,user.id(),request);}
     @GetMapping("/admin/after-sales/refunds")
-    public PageResponse<RefundView> refunds(@RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,
-            @RequestParam(defaultValue="20") int size){return service.refunds(status,page,size);}
+    public PageResponse<RefundView> refunds(@AuthenticationPrincipal AccountPrincipal user,@RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="20") int size){return service.refunds(status,page,size,"ADMIN".equals(user.roleCode()));}
 }

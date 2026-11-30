@@ -21,6 +21,7 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      "no-alert": "error",
       "react-refresh/only-export-components": "off",
     },
   },

@@ -2,6 +2,7 @@ package iuh.fit.soleva.infrastructure.mapper;
 
 import iuh.fit.soleva.core.dto.PaymentResponse;
 import iuh.fit.soleva.core.dto.RefundResponse;
+import iuh.fit.soleva.core.dto.RefundBankAccountDtos;
 import iuh.fit.soleva.core.entity.Payment;
 import iuh.fit.soleva.core.entity.Refund;
 import org.springframework.stereotype.Component;
@@ -43,6 +44,9 @@ public class PaymentMapper {
                 .status(refund.getStatus())
                 .reason(refund.getReason())
                 .reference(refund.getReference())
+                .bankAccount(refund.hasBankAccount() ? new RefundBankAccountDtos.View(refund.getBankName(),refund.getAccountNumber(),refund.getAccountHolder(),refund.getBankAccountUpdatedAt()) : null)
+                .bankAccountProvided(refund.hasBankAccount())
+                .version(refund.getVersion())
                 .confirmedBy(refund.getConfirmedBy())
                 .confirmedAt(refund.getConfirmedAt())
                 .createdAt(refund.getCreatedAt())

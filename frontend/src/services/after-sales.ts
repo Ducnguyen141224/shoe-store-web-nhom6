@@ -1,5 +1,6 @@
 import { apiRequest } from "@/services/http";
 import { json, type Page } from "@/services/catalog";
+import type { RefundSummary } from "@/services/refunds";
 
 export const requestStatuses = { REQUESTED: "Chờ duyệt", APPROVED: "Đã duyệt, chờ nhận hàng", REJECTED: "Đã từ chối", COMPLETED: "Đã xử lý", CANCELLED: "Khách đã rút yêu cầu" } as const;
 export type RequestStatus = keyof typeof requestStatuses;
@@ -15,7 +16,7 @@ export type AfterSalesOptions = {
   cancellationEligible: boolean; cancellationRequiresApproval: boolean; cancellationMessage: string; returnEligible: boolean; returnMessage: string;
   lines: { id: string; productName: string; color: string; size: string; remainingQuantity: number }[];
 };
-export type RefundRow = {
+export type RefundRow = RefundSummary & {
   id: string; orderId: string; orderCode: string; customerName: string; customerEmail: string; paymentId: string;
   amount: string; status: "PENDING" | "COMPLETED" | "FAILED"; reason: string; reference: string | null; createdAt: string;
 };

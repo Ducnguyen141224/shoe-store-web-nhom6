@@ -20,7 +20,7 @@ public class PaymentController {
         service.requireOwner(id,user.id(),java.util.List.of("ADMIN","STAFF").contains(user.roleCode())); return service.generateQrPaymentInfo(id);
     }
     @GetMapping("/{id}/refunds") public List<RefundResponse> refunds(@PathVariable Long id,@AuthenticationPrincipal AccountPrincipal user) {
-        service.requireOwner(id,user.id(),java.util.List.of("ADMIN","STAFF").contains(user.roleCode())); return service.refunds(id);
+        service.requireOwner(id,user.id(),java.util.List.of("ADMIN","STAFF").contains(user.roleCode())); return service.refunds(id,!"STAFF".equals(user.roleCode()));
     }
     @PostMapping("/{id}/confirm") public PaymentResponse confirm(@PathVariable Long id,@Valid @RequestBody ConfirmPaymentRequest r,@AuthenticationPrincipal AccountPrincipal user) {
         r.setConfirmedBy(user.id()); return service.confirmPayment(id,r);
@@ -31,7 +31,7 @@ public class PaymentController {
     @PostMapping("/refund") public RefundResponse refund(@Valid @RequestBody CreateRefundRequest r,@AuthenticationPrincipal AccountPrincipal user) {
         return service.requestRefund(r,user.id());
     }
-    @PostMapping("/refund/{id}/confirm") public RefundResponse confirmRefund(@PathVariable Long id,@RequestParam String reference,@AuthenticationPrincipal AccountPrincipal user) {
-        return service.confirmRefund(id,user.id(),reference);
+    @PostMapping("/refund/{id}/confirm") public RefundResponse confirmRefund(@PathVariable Long id,@RequestParam String reference,@RequestParam long version,@AuthenticationPrincipal AccountPrincipal user) {
+        return service.confirmRefund(id,user.id(),reference,version);
     }
 }
