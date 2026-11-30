@@ -15,7 +15,7 @@ import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@EnabledIfSystemProperty(named="soleva.code.test.url", matches="jdbc:mariadb://[^/]+/soleva_code_test(?:\\?.*)?")
+@EnabledIfSystemProperty(named="soleva.code.test.url", matches="jdbc:mariadb://[^/]+/soleva_code_test_[a-f0-9]{10}(?:\\?.*)?")
 class ProductCodeIntegrationTest {
     JdbcTemplate jdbc;
     TransactionTemplate tx;
@@ -25,10 +25,10 @@ class ProductCodeIntegrationTest {
         var source = new DriverManagerDataSource(System.getProperty("soleva.code.test.url"),
                 System.getProperty("soleva.code.test.user","root"), System.getenv().getOrDefault("SOLEVA_TEST_PASSWORD",""));
         jdbc = new JdbcTemplate(source);
-        assertThat(jdbc.queryForObject("SELECT DATABASE()",String.class)).isEqualTo("soleva_code_test");
+        assertThat(jdbc.queryForObject("SELECT DATABASE()",String.class)).matches("soleva_code_test_[a-f0-9]{10}");
         jdbc.execute("CREATE TABLE IF NOT EXISTS products (id BIGINT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(64) NOT NULL UNIQUE) ENGINE=InnoDB");
         jdbc.execute("DROP TABLE IF EXISTS catalog_code_sequences");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V14__catalog_code_sequences.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V16__catalog_code_sequences.sql")).execute(source);
         tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         service = new ProductCodeService(new ProductCodeRepository(jdbc));
     }
@@ -62,7 +62,7 @@ class ProductCodeIntegrationTest {
 
     @Test void applyingUpgradeAgainDoesNotResetReservedNumbers() {
         assertThat(reserve()).isEqualTo("SVL-000001");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V14__catalog_code_sequences.sql")).execute(jdbc.getDataSource());
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V16__catalog_code_sequences.sql")).execute(jdbc.getDataSource());
         assertThat(reserve()).isEqualTo("SVL-000002");
     }
 

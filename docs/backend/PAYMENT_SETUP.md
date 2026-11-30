@@ -54,7 +54,7 @@ Sau khi hủy đơn đã thanh toán hoặc hoàn tất tiếp nhận hàng tr�
 - ADMIN xem đầy đủ trong **Hủy / Đổi / Trả → Hoàn tiền**. STAFF chỉ nhận cờ `bankAccountProvided`, không nhận chi tiết ngân hàng.
 - Xác nhận hoàn dùng `POST /api/v1/payments/refund/{id}/confirm?reference=...&version=...`. Cần có đủ thông tin ngân hàng và đúng version hiện tại. Khách vừa sửa tài khoản thì xác nhận từ version cũ trả 409 `STALE_REFUND`; quản lý phải tải lại và kiểm tra thông tin.
 - Backend lưu người và thời điểm xác nhận cùng chứng từ. Gửi lại cùng chứng từ cho khoản đã hoàn không tạo thêm lần hoàn. Thông tin ngân hàng không được chép sang khoản hoàn khác.
-- Database có sẵn và Flyway tắt: chạy riêng `V15__refund_bank_accounts.sql` rồi khởi động lại backend. Hai file SQL hợp nhất đã chứa cấu trúc mới cho máy cài mới.
+- Database có sẵn và Flyway tắt: chạy riêng `V17__refund_bank_accounts.sql` rồi khởi động lại backend. Hai file SQL hợp nhất đã chứa cấu trúc mới cho máy cài mới.
 
 ## Kiểm tra demo
 

@@ -125,7 +125,7 @@ public class PaymentService {
         event(payment,"PAYMENT_RECEIVED",receipt,request.getConfirmedBy());
         payment.setStatus(PaymentStatus.PAID); payment.setConfirmedAt(now()); payment.setConfirmedBy(request.getConfirmedBy());
         var saved=paymentRepository.saveAndFlush(payment);
-        notifyOrderPayment(payment,"PAID","Đã xác nhận thanh toán ("+request.getReference().trim()+").","payment-paid-"+payment.getId()+"-"+payment.getVersion());
+        notifyOrderPayment(payment,"PAID","Đã xác nhận thanh toán ("+receipt+").","payment-paid-"+payment.getId()+"-"+payment.getVersion());
         return paymentMapper.toPaymentResponse(saved);
     }
 
