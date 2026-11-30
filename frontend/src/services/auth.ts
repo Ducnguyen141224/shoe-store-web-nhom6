@@ -93,13 +93,6 @@ export function resetPassword(token: string, password: string,
   });
 }
 
-export function acceptInvitation(token: string, password: string,
-                                 confirmPassword: string): Promise<{ message: string }> {
-  return apiRequest("/auth/accept-invitation", {
-    method: "POST", body: JSON.stringify({ token, password, confirmPassword }),
-  });
-}
-
 export function requestEmailChange(newEmail: string): Promise<{ message: string }> {
   return apiRequest("/me/email-change", {
     method: "POST", body: JSON.stringify({ newEmail }),

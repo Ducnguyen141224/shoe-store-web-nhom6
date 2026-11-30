@@ -23,7 +23,7 @@ public class PublicRequestThrottle extends OncePerRequestFilter {
     private final boolean enabled;
     public PublicRequestThrottle(org.springframework.beans.factory.ObjectProvider<Clock> clock,ObjectMapper mapper,@Value("${soleva.throttle.enabled:true}") boolean enabled) { this.clock=clock.getIfAvailable(Clock::systemUTC); this.mapper=mapper; this.enabled=enabled; }
     @Override protected boolean shouldNotFilter(HttpServletRequest r) {
-        return !enabled || !"POST".equals(r.getMethod()) || !Set.of("/api/v1/contact-messages","/api/v1/auth/register","/api/v1/auth/login").contains(r.getRequestURI());
+        return !enabled || !"POST".equals(r.getMethod()) || !Set.of("/api/v1/auth/register","/api/v1/auth/login").contains(r.getRequestURI());
     }
     @Override protected void doFilterInternal(HttpServletRequest r,HttpServletResponse s,FilterChain chain) throws ServletException,IOException {
         long minute=clock.instant().getEpochSecond()/60;

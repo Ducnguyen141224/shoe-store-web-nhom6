@@ -1,5 +1,5 @@
 import { apiRequest } from "@/services/http";
-import type { Customer, InviteCustomerRequest, PageResponse } from "@/types/customer";
+import type { Customer, CustomerUpdateInput, PageResponse } from "@/types/customer";
 import type { AccountStatus } from "@/types/auth";
 
 export function listCustomers(query: string, status: string, page = 0, size = 20) {
@@ -9,13 +9,7 @@ export function listCustomers(query: string, status: string, page = 0, size = 20
   return apiRequest<PageResponse<Customer>>(`/admin/customers?${params}`);
 }
 
-export function inviteCustomer(request: InviteCustomerRequest) {
-  return apiRequest<Customer>("/admin/customers", {
-    method: "POST", body: JSON.stringify(request),
-  });
-}
-
-export function updateCustomer(customer: Customer, request: Partial<InviteCustomerRequest>) {
+export function updateCustomer(customer: Customer, request: Partial<CustomerUpdateInput>) {
   return apiRequest<Customer>(`/admin/customers/${customer.id}`, {
     method: "PATCH",
     body: JSON.stringify({

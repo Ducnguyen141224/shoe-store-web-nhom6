@@ -280,7 +280,7 @@ function NewChapter() {
         <span className="text-[13px] text-white/85">© {new Date().getFullYear()} SOLEVA. Bước theo cách bạn.</span>
       </div>
       <nav className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-5 pb-8 md:gap-x-14" aria-label="Điều hướng cuối trang">
-        {[{ label: "Bộ sưu tập", to: "/san-pham" }, { label: "Giày nam", to: "/san-pham?gioi-tinh=nam" }, { label: "Giày nữ", to: "/san-pham?gioi-tinh=nu" }, { label: "Sản phẩm mới", to: "/san-pham?sap-xep=moi" }, { label: "Tài khoản", to: "/tai-khoan" }, { label: "Liên hệ", to: "/lien-he" }, { label: "Chính sách", to: "/chinh-sach/shipping" }].map(item => <Link className="sv-footer-link" key={item.label} to={item.to} aria-label={item.label}><RollingText text={item.label} /></Link>)}
+        {[{ label: "Bộ sưu tập", to: "/san-pham" }, { label: "Giày nam", to: "/san-pham?gioi-tinh=nam" }, { label: "Giày nữ", to: "/san-pham?gioi-tinh=nu" }, { label: "Sản phẩm mới", to: "/san-pham?sap-xep=moi" }, { label: "Tài khoản", to: "/tai-khoan" }, { label: "Đơn hàng", to: "/tai-khoan/don-hang" }].map(item => <Link className="sv-footer-link" key={item.label} to={item.to} aria-label={item.label}><RollingText text={item.label} /></Link>)}
         <a className="sv-footer-link" href="#sv-faq">Hỏi đáp</a>
       </nav>
       <div className="flex flex-col justify-between gap-2 border-t border-white/20 pt-5 text-center text-xs leading-relaxed text-white/75 sm:flex-row sm:text-left"><span>Website và dữ liệu sản phẩm dùng cho mục đích minh họa.</span><span>Việt Nam · VND</span></div>

@@ -51,9 +51,23 @@ export function ProcessingTimeline({ events }: { events: { status: string; label
   </li>)}</ol>;
 }
 
-export function QueueStatusFilter({ value, onChange, labels }: { value: string; onChange: (status: string) => void; labels: Record<string, string> }) {
+export function QueueStatusFilter({ value, onChange, labels, counts, attentionStatuses = [] }: {
+  value: string;
+  onChange: (status: string) => void;
+  labels: Record<string, string>;
+  counts?: Record<string, number>;
+  attentionStatuses?: string[];
+}) {
   return <div className="order-status-filters" role="group" aria-label="Lọc theo trạng thái">
-    {Object.entries({ "": "Tất cả", ...labels }).map(([key, label]) => <button type="button" key={key} aria-pressed={key === value} onClick={() => onChange(key)}>{label}</button>)}
+    {Object.entries({ "": "Tất cả", ...labels }).map(([key, label]) => {
+      const count = counts ? (counts[key] ?? 0) : undefined;
+      const urgent = count !== undefined && count > 0 && attentionStatuses.includes(key);
+      return <button type="button" key={key} aria-pressed={key === value} onClick={() => onChange(key)}>
+        <span>{label}</span>
+        {urgent ? <span className="ops-filter-badge">{count > 99 ? "99+" : count}</span>
+          : count !== undefined && <small className="ops-filter-count">({count})</small>}
+      </button>;
+    })}
   </div>;
 }
 

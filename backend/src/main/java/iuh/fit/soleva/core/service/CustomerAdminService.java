@@ -13,14 +13,12 @@ import java.util.List;
 @Service
 public class CustomerAdminService {
     private final UserRepository users;
-    private final RoleRepository roles;
     private final AccountService accounts;
     private final CustomerOrderMetricsRepository orderMetrics;
 
-    public CustomerAdminService(UserRepository users, RoleRepository roles,
+    public CustomerAdminService(UserRepository users,
                                 AccountService accounts, CustomerOrderMetricsRepository orderMetrics) {
         this.users = users;
-        this.roles = roles;
         this.accounts = accounts;
         this.orderMetrics = orderMetrics;
     }
@@ -39,26 +37,6 @@ public class CustomerAdminService {
 
     @Transactional(readOnly = true)
     public CustomerView get(long id) { return view(requireCustomer(id)); }
-
-    @Transactional
-    public CustomerView invite(InviteCustomerRequest request) {
-        String normalized = AccountService.normalizeEmail(request.email());
-        if (users.existsByNormalizedEmail(normalized)) throw new ApiException(HttpStatus.CONFLICT,
-                "EMAIL_EXISTS", "Email đã được sử dụng.");
-        UserAccount user = new UserAccount();
-        user.setRole(roles.findByCode("CUSTOMER").orElseThrow());
-        user.setFullName(request.fullName().trim());
-        user.setEmail(request.email().trim());
-        user.setNormalizedEmail(normalized);
-        user.setPhone(request.phone() == null || request.phone().isBlank() ? null : request.phone().trim());
-        user.setAddress(request.address() == null || request.address().isBlank() ? null : request.address().trim());
-        user.setDateOfBirth(request.dateOfBirth());
-        user.setCustomerGroup(request.customerGroup() == null ? "NEW" : request.customerGroup());
-        user.setStatus("INVITED");
-        users.saveAndFlush(user);
-        accounts.sendInvitation(user);
-        return view(user);
-    }
 
     @Transactional
     public CustomerView update(long id, CustomerUpdateRequest request) {

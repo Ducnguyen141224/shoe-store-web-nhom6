@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ActionNotice } from "@/components/ui/action-notice";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -10,8 +10,29 @@ import { useAuth } from "@/components/store/auth-provider";
 import { OrderExchanges } from "@/components/store/order-exchanges";
 import { OrderAfterSales } from "@/components/store/order-after-sales";
 import { OrderProgress, OrderStatusBadge, orderNextStep, ProcessingTimeline } from "@/components/store/order-presentation";
+import { afterSalesApi, afterSalesStatusLabel } from "@/services/after-sales";
+import { exchangesApi, exchangeStatuses } from "@/services/exchanges";
 import { apiResourceUrl } from "@/services/http";
-import { money, dateTime, send, statusNames, paymentNames, type OrderView, type OrderItem, type ReorderPreview } from "@/services/order-api";
+import { money, dateTime, send, statusNames, paymentNames, type OrderStatus, type OrderView, type OrderItem, type ReorderPreview } from "@/services/order-api";
+
+function AdminOrderRequests({ orderId }: { orderId: string }) {
+  const exchanges = useQuery({ queryKey: ["exchanges", "admin", "order", orderId], queryFn: () => exchangesApi.list(true, orderId, "", 0) });
+  const afterSales = useQuery({ queryKey: ["after-sales", "admin", "order", orderId], queryFn: () => afterSalesApi.list(true, orderId, "", "", 0) });
+  const exList = exchanges.data?.items ?? [];
+  const asList = afterSales.data?.items ?? [];
+  if (!exList.length && !asList.length) return null;
+  return <section className="order-detail-section grid gap-3" aria-label="Yêu cầu đổi trả và hủy của đơn">
+    <h3 className="font-bold">Yêu cầu Hủy / Đổi / Trả liên quan ({exList.length + asList.length})</h3>
+    {asList.map(req => <div key={`as-${req.id}`} className="ops-card-actions border-t border-[var(--order-border)] pt-2">
+      <span><strong>{req.type === "CANCEL" ? "Yêu cầu hủy" : "Yêu cầu trả hàng"} #{req.id}</strong> · <OrderStatusBadge status={req.status} label={afterSalesStatusLabel(req.type, req.status)} /></span>
+      <Link className="order-export-link" to={`/admin/hau-mai?tab=${req.type === "CANCEL" ? "cancel" : "return"}&orderId=${encodeURIComponent(orderId)}`}>Mở xử lý tại tab {req.type === "CANCEL" ? "Yêu cầu hủy" : "Trả hàng"} →</Link>
+    </div>)}
+    {exList.map(ex => <div key={`ex-${ex.id}`} className="ops-card-actions border-t border-[var(--order-border)] pt-2">
+      <span><strong>Yêu cầu đổi hàng #{ex.id}</strong> ({ex.originalSize} → {ex.replacementSize}) · <OrderStatusBadge status={ex.status} label={exchangeStatuses[ex.status]} /></span>
+      <Link className="order-export-link" to={`/admin/hau-mai?tab=exchange&orderId=${encodeURIComponent(orderId)}`}>Mở xử lý tại tab Đổi hàng →</Link>
+    </div>)}
+  </section>;
+}
 
 function QuantityEditor({ item, version, orderId, changed }: { item: OrderItem; version: number; orderId: string; changed: () => void }) {
   const [quantity, setQuantity] = useState(item.quantity);
@@ -27,7 +48,12 @@ function QuantityEditor({ item, version, orderId, changed }: { item: OrderItem; 
   </form>;
 }
 
-export function OrderDetail({ view, admin = false, standalone = false }: { view: OrderView; admin?: boolean; standalone?: boolean }) {
+export function OrderDetail({ view, admin = false, standalone = false, onTransitioned }: {
+  view: OrderView;
+  admin?: boolean;
+  standalone?: boolean;
+  onTransitioned?: (nextStatus: OrderStatus, orderId: string, orderCode: string, message: string) => void;
+}) {
   const { user } = useAuth();
   const Heading = standalone ? "h2" : "h3";
   const { order, payment, allowedActions } = view;
@@ -42,14 +68,24 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);
   const notify = (message: string, type: "success" | "error") => setNotice({ id: ++noticeId.current, message, type });
-  const changed = () => { void client.invalidateQueries({ queryKey: ["orders"] }); void client.invalidateQueries({ queryKey: ["payment", order.id] }); void client.invalidateQueries({ queryKey: ["refunds"] }); };
+  const changed = () => {
+    void client.invalidateQueries({ queryKey: ["orders"] });
+    void client.invalidateQueries({ queryKey: ["payment", order.id] });
+    void client.invalidateQueries({ queryKey: ["refunds"] });
+    void client.invalidateQueries({ queryKey: ["after-sales"] });
+    void client.invalidateQueries({ queryKey: ["exchanges"] });
+  };
   const action = useMutation({
-    mutationFn: ({ path, body }: { path: string; body: unknown; successMessage: string }) => send(path, body),
+    mutationFn: ({ path, body }: { path: string; body: unknown; successMessage: string; nextStatus?: OrderStatus }) => send(path, body),
     onSuccess: (_data, variables) => {
       setConfirmCancel(false);
       setReason("");
       setReturnedStockReceived(false);
-      notify(variables.successMessage, "success");
+      if (variables.nextStatus && onTransitioned) {
+        onTransitioned(variables.nextStatus, order.id, order.orderCode, variables.successMessage);
+      } else {
+        notify(variables.successMessage, "success");
+      }
       changed();
     },
     onError: error => {
@@ -108,6 +144,7 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
             <Button variant="danger" disabled={action.isPending} onClick={() => action.mutate({
               path: path + "/cancel",
               body: { reason: reason.trim(), version: order.version, returnedStockReceived: isShipping ? returnedStockReceived : true },
+              nextStatus: "CANCELLED",
               successMessage: isShipping
                 ? `Đã ghi nhận giao thất bại cho ${order.orderCode}, hoàn tồn kho${payment?.status === "PAID" ? " và tạo khoản chờ hoàn tiền" : ""}.`
                 : `Đã hủy đơn ${order.orderCode}.`
@@ -122,6 +159,7 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
       <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels).map(status => <Button key={status} disabled={action.isPending} onClick={() => action.mutate({
         path: path + "/transitions",
         body: { status, version: order.version, reason: "" },
+        nextStatus: status as OrderStatus,
         successMessage: `Đã cập nhật đơn ${order.orderCode} sang "${statusNames[status as keyof typeof statusNames] ?? status}".`
       })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
         {waitingCodCollection && (user?.role === "ADMIN"
@@ -178,6 +216,7 @@ export function OrderDetail({ view, admin = false, standalone = false }: { view:
           : "Theo dõi hướng dẫn thanh toán bên dưới; đơn chỉ được xác nhận sau khi đối soát."}</p>}
     {view.history.length > 0 && <details className="order-detail-section order-disclosure" open={!admin}><summary>Lịch sử đơn hàng · {view.history.length} cập nhật</summary><ProcessingTimeline events={view.history.map(event => ({ status: event.to_status, label: statusNames[event.to_status], time: event.occurred_at, note: event.reason }))} /></details>}
     <div id={`order-payment-${order.id}`}><OrderPayment orderId={order.id} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} /></div>
+    {admin && <AdminOrderRequests orderId={order.id} />}
     {!admin && user?.role === "CUSTOMER" && <OrderExchanges order={order} />}
     {!admin && user?.role === "CUSTOMER" && <OrderAfterSales order={order} />}
     {!admin && allowedActions.includes("REORDER") && <Button variant="outline" disabled={previewMutation.isPending}

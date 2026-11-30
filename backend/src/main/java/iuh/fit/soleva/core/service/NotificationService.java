@@ -66,7 +66,6 @@ public class NotificationService {
         requireActionMailConfiguration();
         String path = switch (token.getPurpose()) {
             case "RESET_PASSWORD" -> "/dat-lai-mat-khau";
-            case "ACCEPT_INVITATION" -> "/chap-nhan-loi-moi";
             case "CHANGE_EMAIL" -> "/xac-nhan-email";
             default -> throw new IllegalArgumentException("Unknown token purpose");
         };

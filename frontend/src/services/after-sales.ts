@@ -4,6 +4,12 @@ import { json, type Page } from "@/services/catalog";
 export const requestStatuses = { REQUESTED: "Chờ duyệt", APPROVED: "Đã duyệt, chờ nhận hàng", REJECTED: "Đã từ chối", COMPLETED: "Đã xử lý", CANCELLED: "Khách đã rút yêu cầu" } as const;
 export type RequestStatus = keyof typeof requestStatuses;
 export type RequestType = "CANCEL" | "RETURN";
+export const cancelRequestStatuses = { REQUESTED: "Chờ duyệt", REJECTED: "Đã từ chối", COMPLETED: "Đã hủy đơn", CANCELLED: "Khách đã rút yêu cầu" } as const;
+export const returnRequestStatuses = { REQUESTED: "Chờ duyệt", APPROVED: "Đã duyệt, chờ nhận hàng", REJECTED: "Đã từ chối", COMPLETED: "Đã nhận hàng trả", CANCELLED: "Khách đã rút yêu cầu" } as const;
+export const refundFilterStatuses = { PENDING: "Chờ hoàn tiền", COMPLETED: "Đã hoàn tiền" } as const;
+export function afterSalesStatusLabel(type: RequestType, status: RequestStatus) {
+  return (type === "CANCEL" ? cancelRequestStatuses[status as keyof typeof cancelRequestStatuses] : returnRequestStatuses[status]) ?? requestStatuses[status];
+}
 export type AfterSalesRequest = {
   id: string; type: RequestType; orderId: string; orderCode: string; customerName: string; customerEmail: string;
   orderItemId: string | null; productName: string | null; color: string | null; size: string | null; quantity: number | null;
@@ -19,6 +25,10 @@ export type RefundRow = {
   id: string; orderId: string; orderCode: string; customerName: string; customerEmail: string; paymentId: string;
   amount: string; status: "PENDING" | "COMPLETED" | "FAILED"; reason: string; reference: string | null; createdAt: string;
 };
+export type PendingCounts = {
+  orders: number; cancel: number; exchange: number; returns: number; refunds: number;
+  statusCounts?: Record<"orders" | "cancel" | "exchange" | "return" | "refunds", Record<string, number>>;
+};
 export type RequestInput = { requestKey: string; type: RequestType; orderId: string; orderItemId?: string; quantity?: number; reason: string };
 export const afterSalesApi = {
   options: (orderId: string) => apiRequest<AfterSalesOptions>(`/me/orders/${orderId}/after-sales-options`),
@@ -31,5 +41,8 @@ export const afterSalesApi = {
   withdraw: (request: AfterSalesRequest) => json<AfterSalesRequest>(`/me/after-sales/${request.id}/withdraw`, { version: request.version }),
   process: (request: AfterSalesRequest, status: string, note: string, receivedReturned: boolean, restockReturned: boolean) =>
     json<AfterSalesRequest>(`/admin/after-sales/${request.id}/process`, { status, note, receivedReturned, restockReturned, version: request.version }),
+  quickComplete: (request: AfterSalesRequest, note: string, receivedReturned: boolean, restockReturned: boolean) =>
+    json<AfterSalesRequest>(`/admin/after-sales/${request.id}/quick-complete`, { note, receivedReturned, restockReturned, version: request.version }),
   refunds: (status = "PENDING", page = 0) => apiRequest<Page<RefundRow>>("/admin/after-sales/refunds?" + new URLSearchParams({ status, page: String(page), size: "20" })),
+  pendingCounts: () => apiRequest<PendingCounts>("/admin/after-sales/pending-counts"),
 };

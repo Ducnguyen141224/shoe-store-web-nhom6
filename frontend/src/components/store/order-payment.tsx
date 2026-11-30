@@ -17,12 +17,15 @@ function formatCountdown(remainingMs: number) {
   const seconds = totalSeconds % 60;
   return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
 }
-export function RefundReceipt({ refund, refresh }: { refund: Refund; refresh: () => void }) {
+export function RefundReceipt({ refund, refresh, onNotify }: { refund: Refund; refresh: () => void; onNotify?: (msg: string, type: "success" | "error") => void }) {
   const [reference, setReference] = useState("");
   const [notice, setNotice] = useState<NoticeState>(null);
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);
-  const notify = (message: string, type: "success" | "error") => setNotice({ id: ++noticeId.current, message, type });
+  const notify = (message: string, type: "success" | "error") => {
+    if (onNotify) onNotify(message, type);
+    else setNotice({ id: ++noticeId.current, message, type });
+  };
   const mutation = useMutation({
     mutationFn: () => json("/payments/refund/" + refund.id + "/confirm?reference=" + encodeURIComponent(reference.trim()), {}),
     onSuccess: () => {

@@ -31,4 +31,6 @@ public class ExchangeController {
     }
     @PostMapping("/admin/exchanges/{id}/process")
     public View process(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Decision request) { return exchanges.process(id,user.id(),request); }
+    @PostMapping("/admin/exchanges/{id}/quick-complete")
+    public View quickComplete(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody QuickComplete request) { return exchanges.quickComplete(id,user.id(),request); }
 }

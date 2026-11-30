@@ -130,10 +130,4 @@ public class AuthController {
         accounts.resetPassword(request);
         return new MessageResponse("Mật khẩu đã được đặt lại.");
     }
-
-    @PostMapping("/accept-invitation")
-    public MessageResponse accept(@Valid @RequestBody ResetPasswordRequest request) {
-        accounts.acceptInvitation(request);
-        return new MessageResponse("Tài khoản đã được kích hoạt.");
-    }
 }

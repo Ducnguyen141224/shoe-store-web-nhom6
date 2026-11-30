@@ -33,4 +33,8 @@ public class ExchangeRepository {
                 +query("SELECT quantity FROM after_sales_requests WHERE order_item_id=? AND request_type='RETURN' AND status IN ('REQUESTED','APPROVED','COMPLETED') FOR UPDATE",itemId)
                 .stream().mapToInt(row->((Number)row.get("quantity")).intValue()).sum();
     }
+    public int reserved(long replacementVariantId,long excludeExchangeId,boolean lock) {
+        String sql="SELECT COALESCE(SUM(quantity),0) n FROM exchange_requests WHERE replacement_variant_id=? AND status='APPROVED' AND reserve_expires_at>UTC_TIMESTAMP(6) AND id<>?"+(lock?" FOR UPDATE":"");
+        return ((Number)one(sql,replacementVariantId,excludeExchangeId).get("n")).intValue();
+    }
 }

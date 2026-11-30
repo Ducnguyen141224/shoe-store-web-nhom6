@@ -60,8 +60,9 @@ public class EmailWorker {
             case "ORDER_CONFIRMATION", "ORDER_CREATED" -> "SOLEVA xác nhận đơn hàng";
             case "ORDER_UPDATED" -> "SOLEVA cập nhật đơn hàng";
             case "ORDER_CANCELLED" -> "SOLEVA xác nhận hủy đơn hàng";
+            case "EXCHANGE_UPDATED" -> "SOLEVA cập nhật yêu cầu đổi hàng";
+            case "AFTER_SALES_UPDATED" -> "SOLEVA cập nhật yêu cầu hủy / trả hàng";
             case "RESET_PASSWORD" -> "Tạo hoặc đặt lại mật khẩu SOLEVA";
-            case "ACCEPT_INVITATION" -> "Lời mời tạo tài khoản SOLEVA";
             case "CHANGE_EMAIL" -> "Xác nhận email mới cho SOLEVA";
             default -> throw new IllegalArgumentException("Unknown email template");
         };
@@ -97,10 +98,44 @@ public class EmailWorker {
                             : "")
                         + "\n";
             }
+            case "EXCHANGE_UPDATED" -> {
+                String status = data.path("status").asText();
+                String note = data.path("note").asText("");
+                String statusLabel = switch (status) {
+                    case "APPROVED" -> "Đã duyệt đổi hàng (đang giữ size thay thế trong 7 ngày)";
+                    case "COMPLETED" -> "Đã hoàn tất đổi hàng và xuất giao sản phẩm thay thế";
+                    case "REJECTED" -> "Đã từ chối yêu cầu đổi hàng";
+                    case "CANCELLED" -> "Đã hủy yêu cầu đổi hàng";
+                    default -> status;
+                };
+                yield "Xin chào " + name + ",\n\nYêu cầu đổi hàng #" + data.path("requestId").asText()
+                        + " của đơn " + data.path("orderCode").asText()
+                        + ": " + statusLabel + "."
+                        + (note.isBlank() ? "" : "\nGhi chú: " + note) + "\n";
+            }
+            case "AFTER_SALES_UPDATED" -> {
+                String typeLabel = "CANCEL".equals(data.path("type").asText()) ? "hủy đơn" : "trả hàng";
+                String status = data.path("status").asText();
+                String note = data.path("note").asText("");
+                String refundAmount = data.path("refundAmount").asText("");
+                String statusLabel = switch (status) {
+                    case "APPROVED" -> "Đã duyệt yêu cầu " + typeLabel;
+                    case "COMPLETED" -> "Đã hoàn tất xử lý " + typeLabel;
+                    case "REJECTED" -> "Đã từ chối yêu cầu " + typeLabel;
+                    default -> status;
+                };
+                yield "Xin chào " + name + ",\n\nYêu cầu " + typeLabel + " #" + data.path("requestId").asText()
+                        + " của đơn " + data.path("orderCode").asText()
+                        + ": " + statusLabel + "."
+                        + ("COMPLETED".equals(status) && !refundAmount.isBlank() && !"0".equals(refundAmount)
+                            ? "\nSố tiền chờ hoàn: " + refundAmount + " VND."
+                            : "")
+                        + (note.isBlank() ? "" : "\nGhi chú: " + note) + "\n";
+            }
             case "ORDER_CONFIRMATION", "ORDER_CREATED" -> "Xin chào " + name + ",\n\nĐơn " +
                     data.path("orderCode").asText() + " đã được ghi nhận. Tổng: " +
                     data.path("totalAmount").asText() + " VND.\n";
-            case "RESET_PASSWORD", "ACCEPT_INVITATION", "CHANGE_EMAIL" ->
+            case "RESET_PASSWORD", "CHANGE_EMAIL" ->
                     "Xin chào " + name + ",\n\nMở liên kết sau để hoàn tất yêu cầu của bạn:\n" +
                             cipher.decrypt(data.path("encryptedLink").asText()) +
                             "\n\nNếu bạn không yêu cầu thao tác này, hãy bỏ qua email.\n";

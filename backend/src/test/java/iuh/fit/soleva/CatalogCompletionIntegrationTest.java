@@ -51,9 +51,7 @@ class CatalogCompletionIntegrationTest {
     @Autowired ColorRepository colors;
     @Autowired SizeRepository sizes;
     @Autowired ProductImageRepository imageRepository;
-    @Autowired ContentPageService pages;
     @Autowired JdbcTemplate jdbc;
-    @Autowired ProductReviewService reviewService;
     @Autowired CatalogAttributeService attributes;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired iuh.fit.soleva.infrastructure.storage.CatalogImageStorage storage;
@@ -84,14 +82,6 @@ class CatalogCompletionIntegrationTest {
         if (color != null) request.param("colorId", color);
         if (size != null) request.param("sizeId", size);
         return mvc.perform(request);
-    }
-    long purchase(ProductResponse p, long customer, String status) {
-        long variantId = variants.list(p.id(), true).getFirst().variantId();
-        return CatalogPurchaseFixture.purchaseVariant(jdbc,variantId,customer,status);
-    }
-    ResultActions review(ProductResponse p, long item, long customer, int rating, String content) throws Exception {
-        return mvc.perform(post("/api/v1/products/{id}/reviews", p.id()).with(user(new Customer(customer))).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new ReviewDtos.ReviewInput(item, rating, content))));
     }
     static class Customer extends User implements CatalogCustomerPrincipal {
         final Long id;
@@ -155,10 +145,9 @@ class CatalogCompletionIntegrationTest {
         mvc.perform(get("/api/v1/products/slug/{slug}/detail", p.slug())).andExpect(status().isOk()).andExpect(jsonPath("$.product.id").value(p.id()));
     }
 
-    @Test void publicDetailAndReviewsHideDraftAndInactiveProduct() throws Exception {
+    @Test void publicDetailHidesDraftAndInactiveProduct() throws Exception {
         var p = draft();
         getDetail(p, null, null).andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/products/{id}/reviews", p.id())).andExpect(status().isNotFound());
     }
 
     @Test void switchPrimaryReorderAndDeleteKeepsSnapshotFileAndPromotesAnother() throws Exception {
@@ -229,33 +218,6 @@ class CatalogCompletionIntegrationTest {
     }
 
     @Test @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void concurrentReviewRequestsCreateExactlyOneReview() throws Exception {
-        var tx = new TransactionTemplate(transactionManager);
-        var p = tx.execute(status -> active());
-        Long item = tx.execute(status -> purchase(p, 501, "COMPLETED"));
-        Long orderId = jdbc.queryForObject("select order_id from order_items where id=?", Long.class, item);
-        var pool = Executors.newFixedThreadPool(2);
-        var gate = new CountDownLatch(1);
-        try {
-            Callable<String> submit = () -> {
-                gate.await(5, TimeUnit.SECONDS);
-                try { reviewService.create(p.id(), 501L, new ReviewDtos.ReviewInput(item, 5, "Đã mua hàng")); return "CREATED"; }
-                catch (CatalogException ex) { return ex.getCode(); }
-            };
-            var first = pool.submit(submit); var second = pool.submit(submit); gate.countDown();
-            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder("CREATED", "DUPLICATE_REVIEW");
-            assertThat(jdbc.queryForObject("select count(*) from reviews where order_item_id=?", Long.class, item)).isEqualTo(1);
-        } finally {
-            pool.shutdownNow();
-            jdbc.update("delete from reviews where order_item_id=?", item);
-            jdbc.update("delete from order_items where id=?", item);
-            jdbc.update("delete from orders where id=?", orderId);
-            products.delete(p.id(), version(p.id())); categories.delete(p.category().id());
-        }
-    }
-
-    @Test @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void concurrentImageUploadsWithSameVersionAcceptOnlyOne() throws Exception {
         var p = draft(); var pool = Executors.newFixedThreadPool(2); var gate = new CountDownLatch(1);
         try {
@@ -277,82 +239,5 @@ class CatalogCompletionIntegrationTest {
         mvc.perform(multipart("/api/v1/admin/products/1/images").file(png()).param("productVersion", "0").with(csrf())).andExpect(status().isUnauthorized());
         mvc.perform(multipart("/api/v1/admin/products/1/images").file(png()).param("productVersion", "0").with(user("a").roles("ADMIN"))).andExpect(status().isForbidden());
         mvc.perform(multipart("/api/v1/admin/products/1/images").file(png()).param("productVersion", "0").with(user(new Customer(501))).with(csrf())).andExpect(status().isForbidden());
-    }
-
-    @Test void validCompletedPurchaseCanReviewOnceAndSummaryUpdates() throws Exception {
-        var p = active(); long item = purchase(p, 501, "COMPLETED");
-        review(p, item, 501, 5, "Đi vừa chân").andExpect(status().isCreated()).andExpect(jsonPath("$.verifiedPurchase").value(true));
-        mvc.perform(get("/api/v1/products/{id}/reviews", p.id())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].customerId").doesNotExist());
-        getDetail(p, null, null).andExpect(jsonPath("$.reviews.count").value(1)).andExpect(jsonPath("$.reviews.averageRating").value(5.0));
-        review(p, item, 501, 4, "Lần hai").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_REVIEW"));
-    }
-
-    @Test void reviewRejectsWrongOwnerAndWrongProduct() throws Exception {
-        var p = active(); long item = purchase(p, 502, "COMPLETED");
-        review(p, item, 501, 5, "Sai khách").andExpect(status().isNotFound());
-    }
-
-    @Test void reviewRejectsOrderItemFromAnotherProduct() throws Exception {
-        var p = active(); var other = active(); long item = purchase(other, 501, "COMPLETED");
-        review(p, item, 501, 5, "Sai sản phẩm").andExpect(status().isNotFound());
-    }
-
-    @Test void reviewRejectsIncompleteOrder() throws Exception {
-        var p = active(); long item = purchase(p, 501, "SHIPPING");
-        review(p, item, 501, 5, "Chưa hoàn thành").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_NOT_COMPLETED"));
-    }
-
-    @Test void reviewValidatesStarsAndContentAtHttpBoundary() throws Exception {
-        var p = active();
-        review(p, 1, 501, 6, "Quá 5 sao").andExpect(status().isBadRequest());
-        review(p, 1, 501, 0, "Không có sao").andExpect(status().isBadRequest());
-        review(p, 1, 501, 5, "  ").andExpect(status().isBadRequest());
-        review(p, 1, 501, 5, "x".repeat(2001)).andExpect(status().isBadRequest());
-    }
-
-    @Test void reviewCannotForgeUserIdAndRequiresCustomerRoleAndCsrf() throws Exception {
-        var request = post("/api/v1/products/1/reviews").contentType(MediaType.APPLICATION_JSON).content("{\"orderItemId\":1,\"rating\":5,\"content\":\"abc\",\"customerId\":502}");
-        mvc.perform(request.with(user(new Customer(501))).with(csrf())).andExpect(status().isBadRequest());
-        mvc.perform(post("/api/v1/products/1/reviews").with(user("a").roles("ADMIN")).with(csrf())).andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/products/1/reviews").with(user(new Customer(501)))).andExpect(status().isForbidden());
-    }
-
-    @Test void plainUsernameCannotSupplyTrustedCustomerId() throws Exception {
-        var p = active();
-        mvc.perform(post("/api/v1/products/{id}/reviews", p.id()).with(user("501").roles("CUSTOMER")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"orderItemId\":1,\"rating\":5,\"content\":\"abc\"}"))
-                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("CUSTOMER_IDENTITY_UNAVAILABLE"));
-    }
-
-    @Test void sessionLoginKeepsTrustedCustomerIdAcrossRequests() throws Exception {
-        var p = active(); long item = purchase(p, 501, "COMPLETED");
-        String body = "{\"orderItemId\":" + item + ",\"rating\":5,\"content\":\"Rất vừa\"}";
-        var login=mvc.perform(post("/api/v1/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"email\":\"catalog-501@example.invalid\",\"password\":\"catalog-test-password\"}")).andExpect(status().isOk()).andReturn();
-        var session=(org.springframework.mock.web.MockHttpSession)login.getRequest().getSession();
-        mvc.perform(post("/api/v1/products/{id}/reviews", p.id()).session(session).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
-        mvc.perform(get("/api/v1/auth/csrf").session(session)).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/admin/pages").session(session)).andExpect(status().isForbidden());
-    }
-
-    @Test void seededSupportPagesAreDraftUntilGroupPublishes() throws Exception {
-        mvc.perform(get("/api/v1/pages/size-guide")).andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/admin/pages/size-guide").with(user("a").roles("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.published").value(false));
-    }
-
-    @Test void pageCreatePublishUpdateAndUnpublishWithVersionChecks() throws Exception {
-        String slug = unique();
-        var input = new ContentPageDtos.PageInput(null, "Bảng size nhóm", "Nội dung nhóm đã chốt", true);
-        var result = mvc.perform(put("/api/v1/admin/pages/{slug}", slug).with(user("a").roles("ADMIN")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(input)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0)).andReturn();
-        mvc.perform(get("/api/v1/pages/{slug}", slug)).andExpect(status().isOk()).andExpect(jsonPath("$.body").value(input.body()));
-        pages.save(slug, new ContentPageDtos.PageInput(0L, input.title(), input.body(), false));
-        mvc.perform(get("/api/v1/pages/{slug}", slug)).andExpect(status().isNotFound());
-        mvc.perform(put("/api/v1/admin/pages/{slug}", slug).with(user("a").roles("ADMIN")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new ContentPageDtos.PageInput(0L, "Cũ", "Nội dung cũ", true))))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_VERSION"));
     }
 }

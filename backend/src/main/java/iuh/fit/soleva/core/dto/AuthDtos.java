@@ -49,14 +49,6 @@ public final class AuthDtos {
     public record EmailChangeRequest(@NotBlank @Email String newEmail) { }
     public record TokenRequest(@NotBlank String token) { }
 
-    public record InviteCustomerRequest(
-            @NotBlank @Size(min = 2, max = 160) String fullName,
-            @NotBlank @Email String email,
-            @Pattern(regexp = "^$|^(0|\\+84)[0-9]{9}$") String phone,
-            @Size(max = 500) String address,
-            LocalDate dateOfBirth,
-            @Pattern(regexp = "NEW|REGULAR|VIP") String customerGroup) { }
-
     public record CustomerUpdateRequest(
             @NotBlank @Size(min = 2, max = 160) String fullName,
             @Pattern(regexp = "^$|^(0|\\+84)[0-9]{9}$") String phone,

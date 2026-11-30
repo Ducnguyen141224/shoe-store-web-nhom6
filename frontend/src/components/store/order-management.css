@@ -9,9 +9,11 @@ html[data-admin-theme='dark'] .admin-shell { --order-warning: var(--admin-coral)
 .order-export-link { display: inline-flex; align-items: center; gap: 7px; color: var(--cobalt); font-size: 12px; font-weight: 750; text-decoration: underline; text-underline-offset: 4px; }
 .order-filter-panel { padding: 18px 20px; border: 1px solid var(--order-border); border-radius: 16px; background: var(--order-panel); }
 .order-status-filters { display: flex; flex-wrap: wrap; gap: 8px; }
-.order-status-filters button { min-height: 38px; padding: 8px 13px; border: 1px solid var(--order-border); border-radius: 8px; background: var(--order-panel); color: var(--order-text); font-size: 12px; font-weight: 700; cursor: pointer; }
+.order-status-filters button { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 8px 13px; border: 1px solid var(--order-border); border-radius: 8px; background: var(--order-panel); color: var(--order-text); font-size: 12px; font-weight: 700; cursor: pointer; }
 .order-status-filters button[aria-pressed='true'] { border-color: var(--cobalt); background: color-mix(in srgb, var(--cobalt) 9%, var(--order-panel)); color: var(--cobalt); }
 .order-status-filters button:hover { border-color: var(--cobalt); }
+.ops-filter-badge { min-width: 19px; height: 19px; padding-inline: 5px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--danger); color: #fff; font-size: 10px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.ops-filter-count { font-size: 11px; font-weight: 700; opacity: 0.72; font-variant-numeric: tabular-nums; }
 .order-workspace .order-filter-panel .order-filter-toolbar { grid-template-columns: minmax(0, 1fr) minmax(180px, 230px) auto; align-items: end; gap: 14px; padding: 0; margin: 18px 0 0; background: transparent; box-shadow: none; }
 .order-search-input { position: relative; display: flex; align-items: center; }
 .order-search-input svg { position: absolute; left: 13px; color: var(--order-text); pointer-events: none; }
@@ -97,12 +99,14 @@ html[data-admin-theme='dark'] .admin-shell { --order-warning: var(--admin-coral)
 .order-reason-chips button { padding: 5px 10px; border: 1px solid var(--order-border); border-radius: 999px; background: var(--order-panel); font-size: 11px; font-weight: 650; color: var(--order-text); cursor: pointer; }
 .order-reason-chips button:hover { border-color: var(--cobalt); color: var(--cobalt); }
 .ops-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
-.ops-tabs button { display: flex; gap: 11px; align-items: center; padding: 15px; text-align: left; border: 1px solid var(--order-border); border-radius: 12px; background: var(--order-panel); color: var(--order-text); cursor: pointer; }
+.ops-tabs button { position: relative; display: flex; gap: 11px; align-items: center; padding: 15px 38px 15px 15px; text-align: left; border: 1px solid var(--order-border); border-radius: 12px; background: var(--order-panel); color: var(--order-text); cursor: pointer; }
 .ops-tabs button svg { flex-shrink: 0; }
 .ops-tabs button strong, .ops-tabs button small { display: block; }
 .ops-tabs button strong { font-size: 13px; }
 .ops-tabs button small { font-size: 10px; margin-top: 3px; }
 .ops-tabs button[aria-pressed='true'] { background: var(--cobalt); color: var(--cobalt-ink); border-color: var(--cobalt); }
+.ops-tab-badge { position: absolute; top: 9px; right: 9px; min-width: 21px; height: 21px; padding-inline: 6px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.ops-tabs button[aria-pressed='true'] .ops-tab-badge { background: rgba(255, 255, 255, 0.24); color: #fff; }
 .ops-intro { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; border: 1px solid var(--order-border); border-radius: 12px; background: var(--order-panel); }
 .ops-intro > svg { flex-shrink: 0; color: var(--cobalt); margin-top: 2px; }
 .ops-intro h2 { font-weight: 800; font-size: 15px; margin-bottom: 3px; }

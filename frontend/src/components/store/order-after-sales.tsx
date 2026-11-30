@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from "react";
 import { ActionNotice } from "@/components/ui/action-notice";
+import { ConfirmActionDialog } from "@/components/ui/confirm-dialog";
 import { CircleAlert } from "lucide-react";
 import { ApiError } from "@/services/http";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { afterSalesApi, requestStatuses, type RequestType } from "@/services/after-sales";
+import { afterSalesApi, afterSalesStatusLabel, type AfterSalesRequest, type RequestType } from "@/services/after-sales";
 import { money, type OrderDetail } from "@/services/order-api";
 import { OrderStatusBadge, ProcessingTimeline } from "@/components/store/order-presentation";
 
@@ -21,6 +22,7 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
     : error.message;
   const [type, setType] = useState<RequestType | null>(null), [itemId, setItemId] = useState(""), [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState(""), [key, setKey] = useState(""), [message, setMessage] = useState(""), [page, setPage] = useState(0);
+  const [withdrawTarget, setWithdrawTarget] = useState<AfterSalesRequest | null>(null);
   const options = useQuery({ queryKey: ["after-sales", "options", order.id, order.version], queryFn: () => afterSalesApi.options(order.id), refetchInterval: 30000 });
   const history = useQuery({ queryKey: ["after-sales", "mine", order.id, page], queryFn: () => afterSalesApi.list(false, order.id, "", "", page), refetchInterval: 30000 });
   const refresh = async () => {
@@ -37,13 +39,24 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
       await refresh();
     }, onError: async error => { notify(errorMessage(error), "error"); await refresh(); } });
   const withdraw = useMutation({ mutationFn: afterSalesApi.withdraw,
-    onSuccess: async () => { notify("Đã rút yêu cầu đang chờ duyệt.", "success"); await refresh(); },
-    onError: async error => { notify(errorMessage(error), "error"); await refresh(); } });
+    onSuccess: async () => { setWithdrawTarget(null); notify("Đã rút yêu cầu đang chờ duyệt.", "success"); await refresh(); },
+    onError: async error => { setWithdrawTarget(null); notify(errorMessage(error), "error"); await refresh(); } });
   const line = options.data?.lines.find(item => item.id === itemId);
   const cancelImmediately = options.data?.cancellationEligible && !options.data.cancellationRequiresApproval;
   const start = (next: RequestType) => { save.reset(); setMessage(""); setType(next); setReason(""); setItemId(""); setQuantity(1); setKey(crypto.randomUUID()); };
   return <section className="order-detail-section grid gap-4" aria-label="Yêu cầu hủy và trả hàng">
     {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}
+    <ConfirmActionDialog
+      open={!!withdrawTarget}
+      onOpenChange={open => { if (!open) setWithdrawTarget(null); }}
+      busy={withdraw.isPending}
+      eyebrow="RÚT YÊU CẦU"
+      title="Bạn muốn rút yêu cầu đang chờ duyệt này?"
+      description="Yêu cầu sẽ bị đóng lại; bạn vẫn có thể gửi yêu cầu mới nếu còn trong thời hạn hỗ trợ."
+      variant="danger"
+      confirmLabel="Xác nhận rút yêu cầu"
+      onConfirm={() => { if (withdrawTarget) withdraw.mutate(withdrawTarget); }}
+    />
     <h3 className="font-bold text-xl">Hủy đơn / Trả hàng và hoàn tiền</h3>
     {order.status === "SHIPPING" && <div role="status" className="flex items-start gap-3 rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4">
       <CircleAlert size={24} className="shrink-0 text-[var(--danger)]" aria-hidden="true" />
@@ -55,6 +68,7 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
       {options.data?.cancellationEligible && <Button variant="outline" disabled={save.isPending} onClick={() => start("CANCEL")}>{cancelImmediately ? "Hủy đơn hàng" : "Gửi yêu cầu hủy"}</Button>}
       {options.data?.returnEligible && <Button variant="outline" disabled={save.isPending} onClick={() => start("RETURN")}>Trả sản phẩm / Hoàn tiền</Button>}
     </div>
+    {options.data && !options.data.returnEligible && order.status === "COMPLETED" && options.data.returnMessage && <p className="text-sm text-[var(--order-text)]">{options.data.returnMessage}</p>}
     {options.data && !options.data.cancellationEligible && ["PENDING_CONFIRMATION", "CONFIRMED"].includes(order.status) && <p>{options.data.cancellationMessage}</p>}
     {type && <form className="grid gap-3 border border-[var(--rule)] rounded-xl p-4" onSubmit={e => {
       e.preventDefault();
@@ -80,12 +94,12 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
     {(history.error || withdraw.error) && <p role="alert">{(history.error || withdraw.error)?.message} <Button variant="outline" onClick={() => void refresh()}>Tải lại</Button></p>}
     {history.data?.items.length === 0 && <p>Chưa có yêu cầu hủy hoặc trả hàng.</p>}
     {history.data?.items.map(request => <article key={request.id} className="border border-[var(--rule)] rounded-xl p-4 grid gap-2">
-      <div className="ops-card-heading"><strong>#{request.id} · {request.type === "CANCEL" ? "Hủy đơn" : "Trả hàng"}</strong><OrderStatusBadge status={request.status} label={requestStatuses[request.status]} /></div>
+      <div className="ops-card-heading"><strong>#{request.id} · {request.type === "CANCEL" ? "Hủy đơn" : "Trả hàng"}</strong><OrderStatusBadge status={request.status} label={afterSalesStatusLabel(request.type, request.status)} /></div>
       {request.type === "RETURN" && <p>{request.productName} · {request.color} / Size {request.size} × {request.quantity}</p>}
       <p>Lý do: {request.reason}</p>{request.staffNote && <p>Ghi chú xử lý: {request.staffNote}</p>}
       {Number(request.refundAmount) > 0 && <p>Khoản hoàn: {money(request.refundAmount)} · {request.refundStatus === "COMPLETED" ? "Đã xác nhận hoàn tiền" : request.refundId ? "Chờ cửa hàng hoàn tiền" : "Dự kiến, chờ duyệt và kiểm tra"}</p>}
-      <details className="order-disclosure"><summary>Lịch sử xử lý · {request.history.length} cập nhật</summary><ProcessingTimeline events={request.history.map(event => ({ status: event.status, label: requestStatuses[event.status], time: event.occurredAt, note: event.note }))} /></details>
-      {request.status === "REQUESTED" && <Button variant="outline" disabled={withdraw.isPending} onClick={() => { if (window.confirm("Rút yêu cầu đang chờ duyệt này?")) withdraw.mutate(request); }}>Rút yêu cầu</Button>}
+      <details className="order-disclosure"><summary>Lịch sử xử lý · {request.history.length} cập nhật</summary><ProcessingTimeline events={request.history.map(event => ({ status: event.status, label: afterSalesStatusLabel(request.type, event.status), time: event.occurredAt, note: event.note }))} /></details>
+      {request.status === "REQUESTED" && <Button variant="outline" disabled={withdraw.isPending} onClick={() => setWithdrawTarget(request)}>Rút yêu cầu</Button>}
     </article>)}
     {!!history.data && history.data.totalPages > 1 && <nav className="store-pagination" aria-label="Phân trang yêu cầu hủy và trả hàng"><Button disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>Trang {page + 1}</span><Button disabled={page + 1 >= history.data.totalPages} onClick={() => setPage(page + 1)}>Sau</Button></nav>}
   </section>;
