@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "react-router-dom";
-import { Camera, X } from "lucide-react";
+import { Camera, Plus, Trash2, X } from "lucide-react";
 import { useAuth } from "@/components/store/auth-provider";
 import { trackInteraction } from "@/services/interactions";
 import type { AssistantChatRequest, AssistantChatResponse, AssistantProduct, AssistantConversation, AssistantConversationSummary } from "@/services/assistant";
@@ -324,6 +324,18 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
   const greetingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const composingRef = useRef(false);
   const transcriptId = useId();
+  const hasConversationMessages = messages.some(message => message.id !== initialMessage.id);
+  const historyBusy = waiting || typing || orderBusy || historyLoading || olderLoading || historyFailed;
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const deleteConfirmRef = useRef<HTMLButtonElement>(null);
+  const focusComposerRef = useRef(false);
+  useEffect(() => {
+    if (!historyLoading && focusComposerRef.current) {
+      focusComposerRef.current = false;
+      inputRef.current?.focus();
+    }
+  }, [historyLoading, conversationId]);
+  useEffect(() => { if (deleteReview) deleteConfirmRef.current?.focus(); }, [deleteReview]);
   const mood = demoState ?? (waiting ? "thinking" : typing ? "talking" : draft.trim() ? "thinking" : greeting ? "greeting" : "idle");
 
   useEffect(() => {
@@ -410,23 +422,30 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
   }
 
   async function newConversation() {
+    if (!hasConversationMessages) { inputRef.current?.focus(); return; }
     if (sendingRef.current || orderBusy || historyLoading || olderLoading) return;
     setHistoryLoading(true); setError("");
     try {
-      const conversation = await resetAssistantConversation();
+      const empty = conversations.find(item => item.id !== conversationId && item.messageCount === 0);
+      let conversation = empty
+        ? await activateAssistantConversation(empty.id)
+        : await resetAssistantConversation();
+      if (empty && (conversation.messages.length || conversation.orderSelection)) {
+        conversation = await resetAssistantConversation();
+      }
       restoreConversation(conversation);
       await refreshConversationList();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Chưa tạo được cuộc trò chuyện.");
-    } finally { setHistoryLoading(false); }
+    } finally { focusComposerRef.current = true; setHistoryLoading(false); }
   }
 
   async function deleteConversation() {
-    if (!conversationId || sendingRef.current || orderBusy || historyLoading || olderLoading) return;
+    if (!conversationId || !hasConversationMessages || sendingRef.current || orderBusy || historyLoading || olderLoading) return;
     setHistoryLoading(true); setError("");
     try { restoreConversation(await deleteAssistantConversation(conversationId)); await refreshConversationList(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Chưa xóa được cuộc trò chuyện."); }
-    finally { setHistoryLoading(false); }
+    finally { focusComposerRef.current = true; setHistoryLoading(false); }
   }
 
   useEffect(() => {
@@ -593,27 +612,36 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
                 setFollowingLatest(nearBottom);
               }}
               className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 [overflow-wrap:anywhere]">
-              {user && backendConnected && <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-black/65">
-                <p>Lịch sử được lưu riêng theo tài khoản trên máy chủ.</p>
-                <button type="button" disabled={waiting || typing || orderBusy || historyLoading || olderLoading} onClick={() => void newConversation()}
-                  className={`min-h-9 underline underline-offset-2 disabled:opacity-50 ${focusClass}`}>Cuộc trò chuyện mới</button>
-              </div>}
               {user && backendConnected && <div className="space-y-2 text-xs">
-                <label htmlFor={`${transcriptId}-conversations`} className="block text-black/65">Lịch sử trò chuyện</label>
-                <select id={`${transcriptId}-conversations`} value={conversationId} aria-label="Chọn cuộc trò chuyện"
-                  onFocus={() => { void refreshConversationList(); }} onChange={event => { void changeConversation(event.target.value); }}
-                  disabled={waiting || typing || orderBusy || historyLoading || olderLoading}
-                  className={`min-h-9 w-full rounded-lg border border-black/15 bg-white px-2 text-xs ${focusClass}`}>
-                  {!conversations.some(item => item.id === conversationId) && <option value={conversationId}>Cuộc trò chuyện hiện tại</option>}
-                  {conversations.map(item => <option key={item.id} value={item.id}>{item.title} · {item.messageCount} tin</option>)}
-                </select>
-                {!deleteReview ? <button type="button" disabled={waiting || typing || orderBusy || historyLoading || olderLoading}
-                  onClick={() => setDeleteReview(true)} className={`min-h-9 text-black/65 underline ${focusClass}`}>Xóa cuộc trò chuyện này</button>
-                  : <div className="rounded-lg border border-black/15 p-2" role="group" aria-label="Xác nhận xóa cuộc trò chuyện">
-                    <p>Xóa lịch sử này? Không thể khôi phục. Đơn hàng đã tạo vẫn được giữ.</p>
-                    <button type="button" onClick={() => void deleteConversation()} disabled={historyLoading} className={`min-h-9 pr-4 font-semibold underline ${focusClass}`}>Xác nhận xóa</button>
-                    <button type="button" onClick={() => setDeleteReview(false)} disabled={historyLoading} className={`min-h-9 underline ${focusClass}`}>Giữ lại</button>
-                  </div>}
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor={`${transcriptId}-conversations`} className="text-black/65">Lịch sử trò chuyện</label>
+                  <button type="button" disabled={historyBusy || !hasConversationMessages} onClick={() => void newConversation()}
+                    title={!hasConversationMessages ? "Bạn đang ở cuộc trò chuyện trống" : "Bắt đầu cuộc trò chuyện mới"}
+                    className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 font-medium text-black/75 hover:bg-black/5 disabled:opacity-40 ${focusClass}`}>
+                    <Plus size={15} aria-hidden="true" />Chat mới
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select id={`${transcriptId}-conversations`} value={conversationId} aria-label="Chọn cuộc trò chuyện"
+                    onFocus={() => { void refreshConversationList(); }} onChange={event => { void changeConversation(event.target.value); }}
+                    disabled={historyBusy}
+                    className={`min-h-10 min-w-0 flex-1 rounded-lg border border-black/15 bg-white px-2 text-xs ${focusClass}`}>
+                    {!conversations.some(item => item.id === conversationId) && <option value={conversationId}>Cuộc trò chuyện hiện tại</option>}
+                    {conversations.map(item => <option key={item.id} value={item.id}>{item.title} · {item.messageCount} tin</option>)}
+                  </select>
+                  {hasConversationMessages && !!conversationId && <button ref={deleteButtonRef} type="button" disabled={historyBusy}
+                    aria-label="Xóa cuộc trò chuyện này" title="Xóa cuộc trò chuyện này" aria-expanded={deleteReview}
+                    aria-controls={`${transcriptId}-delete-review`} onClick={() => setDeleteReview(value => !value)}
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-black/15 text-black/60 hover:bg-black/5 hover:text-black disabled:opacity-40 ${focusClass}`}>
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>}
+                </div>
+                <p className="text-[10px] text-black/50">Lịch sử được lưu riêng theo tài khoản.</p>
+                {deleteReview && hasConversationMessages && <div id={`${transcriptId}-delete-review`} className="rounded-lg border border-black/15 p-2" role="group" aria-label="Xác nhận xóa cuộc trò chuyện">
+                  <p>Xóa cuộc trò chuyện này? Không thể khôi phục. Đơn hàng đã tạo vẫn được giữ.</p>
+                  <button ref={deleteConfirmRef} type="button" onClick={() => void deleteConversation()} disabled={historyBusy} className={`min-h-9 pr-4 font-semibold underline ${focusClass}`}>Xác nhận xóa</button>
+                  <button type="button" onClick={() => { setDeleteReview(false); deleteButtonRef.current?.focus(); }} disabled={historyBusy} className={`min-h-9 underline ${focusClass}`}>Giữ lại</button>
+                </div>}
                 {listError && <p role="status">{listError} <button type="button" onClick={() => void refreshConversationList()} className="min-h-9 underline">Tải lại danh sách</button></p>}
                 {!historyReady && <p role="status" className="text-amber-800">Kho lịch sử tạm mất kết nối. Tin mới được giữ trong hàng đợi; chưa tải được tin cũ.
                   <button type="button" disabled={waiting || typing || orderBusy || historyLoading} onClick={() => {setHistoryLoading(true);setHistoryVersion(value => value+1);}}

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/ui/confirm-dialog";
 import { exchangesApi, exchangeStatuses, type Exchange } from "@/services/exchanges";
 import { dateTime, type OrderDetail, type OrderItem } from "@/services/order-api";
-import { OrderStatusBadge, ProcessingTimeline } from "@/components/store/order-presentation";
+import { OrderStatusBadge, ProcessingTimeline, ReturnShipmentBox } from "@/components/store/order-presentation";
 
 function ExchangeForm({ item, done, notify }: { item: OrderItem; done: () => void; notify: (msg: string, type: "success" | "error") => void }) {
   const query = useQuery({ queryKey: ["exchange-options", item.id], queryFn: () => exchangesApi.options(item.id), staleTime: 0 });
@@ -38,12 +38,21 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
   const client = useQueryClient();
   const [item, setItem] = useState<OrderItem | null>(null), [page, setPage] = useState(0);
   const [cancelTarget, setCancelTarget] = useState<Exchange | null>(null);
+  const [shipmentError, setShipmentError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);
   const notify = (message: string, type: "success" | "error") => setNotice({ id: ++noticeId.current, message, type });
   const query = useQuery({ queryKey: ["exchanges", "mine", order.id, page], queryFn: () => exchangesApi.list(false, order.id, "", page), refetchInterval: 30000 });
-  const refresh = async () => { await client.invalidateQueries({ queryKey: ["exchanges"] }); await client.invalidateQueries({ queryKey: ["exchange-options"] }); };
+  const refresh = async () => {
+    await Promise.all(["exchanges", "exchange-options", "after-sales", "catalog"].map(queryKey => client.invalidateQueries({ queryKey: [queryKey] })));
+  };
+  const shipment = useMutation({
+    mutationFn: ({ id, carrier, trackingCode, version }: { id: string; carrier: string; trackingCode: string; version: number }) =>
+      exchangesApi.submitShipment(id, carrier, trackingCode, version),
+    onSuccess: () => { setShipmentError(null); notify("Đã cập nhật mã vận đơn gửi hàng đổi và gia hạn giữ size.", "success"); void refresh(); },
+    onError: error => setShipmentError(error.message),
+  });
   const cancel = useMutation({
     mutationFn: exchangesApi.cancel,
     onSuccess: () => { setCancelTarget(null); notify("Đã hủy yêu cầu đổi hàng.", "success"); void refresh(); },
@@ -77,6 +86,17 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
     {query.data?.items.map(exchange => <article key={exchange.id} className="border border-[var(--rule)] rounded-xl p-4 grid gap-2">
       <div className="ops-card-heading"><strong>Yêu cầu đổi hàng #{exchange.id}</strong><OrderStatusBadge status={exchange.status} label={exchangeStatuses[exchange.status]} /></div><p>{exchange.productName} × {exchange.quantity}: {exchange.originalColor} / {exchange.originalSize} → {exchange.replacementColor} / {exchange.replacementSize}</p>
       {exchange.status === "APPROVED" && exchange.reserveExpiresAt && <p className="order-guidance">Shop đang giữ size {exchange.replacementSize} cho bạn đến <strong>{dateTime(exchange.reserveExpiresAt)}</strong>. Vui lòng gửi hàng về trước hạn này.</p>}
+      {exchange.status === "APPROVED" && <ReturnShipmentBox
+        returnCarrier={exchange.returnCarrier}
+        returnTrackingCode={exchange.returnTrackingCode}
+        returnShippedAt={exchange.returnShippedAt}
+        busy={shipment.isPending}
+        error={shipmentError}
+        onSubmitShipment={(carrier, trackingCode) => shipment.mutate({ id: exchange.id, carrier, trackingCode, version: exchange.version })}
+      />}
+      {exchange.status === "COMPLETED" && (exchange.outboundCarrier || exchange.outboundTrackingCode) && <p className="order-guidance">
+        Đơn gửi size mới: <strong>{exchange.outboundCarrier || "Đơn vị vận chuyển"}</strong>{exchange.outboundTrackingCode ? <> · Mã vận đơn: <strong>{exchange.outboundTrackingCode}</strong></> : null}
+      </p>}
       <p>Lý do: {exchange.reason}</p>{exchange.staffNote && <p>Cửa hàng: {exchange.staffNote}</p>}
       <details className="order-disclosure"><summary>Lịch sử xử lý · {exchange.history.length} cập nhật</summary><ProcessingTimeline events={exchange.history.map(event => ({ status: event.status, label: exchangeStatuses[event.status], time: event.occurredAt, note: event.note }))} /></details>
       {exchange.status === "REQUESTED" && <Button variant="outline" disabled={cancel.isPending} onClick={() => setCancelTarget(exchange)}>Hủy yêu cầu</Button>}

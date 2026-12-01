@@ -23,6 +23,12 @@ public class PaymentResponse {
     private Integer paymentRevision;
     private String reference;
     private LocalDateTime dueAt;
+    private LocalDateTime cancelAfterAt;
+    private String claimStatus;
+    private String claimReference;
+    private String claimNote;
+    private String claimStaffNote;
+    private LocalDateTime claimedAt;
     private Long confirmedBy;
     private LocalDateTime confirmedAt;
     private LocalDateTime createdAt;

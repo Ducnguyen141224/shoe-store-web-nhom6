@@ -128,21 +128,58 @@ public class BankHookReconciliationService {
                     payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
         }
 
+        boolean amountMatched = signal.transferAmount().compareTo(payment.getAmount()) == 0;
+        String orderStatus = String.valueOf(order.get("status"));
+        LocalDateTime nowUtc = LocalDateTime.now(ZoneOffset.UTC);
+
         if (payment.getMethod() != PaymentMethod.BANK_QR) {
+            if (payment.getMethod() == PaymentMethod.COD
+                    && ("PENDING_CONFIRMATION".equals(orderStatus) || "CONFIRMED".equals(orderStatus))
+                    && payment.getStatus() == PaymentStatus.UNPAID
+                    && amountMatched) {
+                data.update("UPDATE orders SET payment_method='BANK_QR', updated_at=?, version=version+1 WHERE id=?", nowUtc, target.orderId());
+                payment.setMethod(PaymentMethod.BANK_QR);
+                payment.setStatus(PaymentStatus.PAID);
+                if (payment.getClaimStatus() != null) {
+                    payment.setClaimStatus("RESOLVED");
+                }
+                payment.setConfirmedAt(nowUtc);
+                payment.setConfirmedBy(null);
+                paymentRepository.saveAndFlush(payment);
+                recordEvent(payment, "PAYMENT_RECEIVED", eventKey, signal.transferAmount(), storedPayload, "PROCESSED");
+                data.update(
+                        "INSERT INTO order_status_history(order_id,from_status,to_status,actor_id,actor_name_snapshot,reason) VALUES(?,?,?,?,?,?)",
+                        target.orderId(), orderStatus, orderStatus, null, "Hệ thống (BankHook)",
+                        "Hệ thống ghi nhận chuyển khoản QR (trước khi đổi COD) — tự động cập nhật Đã thanh toán, không thu tiền COD"
+                );
+                if (autoConfirmOrder && "PENDING_CONFIRMATION".equals(orderStatus)) {
+                    autoConfirmPaidOrder(order, eventKey, nowUtc);
+                }
+                return new ReconcileResult("PAID", "Đã tự động ghi nhận chuyển khoản QR trước khi đổi COD.",
+                        payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
+            }
+            if (payment.getMethod() == PaymentMethod.COD
+                    && "CANCELLED".equals(orderStatus)
+                    && payment.getStatus() == PaymentStatus.CANCELLED
+                    && amountMatched) {
+                payment.setMethod(PaymentMethod.BANK_QR);
+                return handleLateReceiptAfterCancel(target, order, payment, signal, eventKey, storedPayload, true, nowUtc);
+            }
             recordEvent(payment, "METHOD_MISMATCH", eventKey, signal.transferAmount(), storedPayload, "REJECTED");
             return new ReconcileResult("REJECTED", "Đơn hàng không sử dụng phương thức chuyển khoản QR.",
                     payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
         }
 
-        if (target.matchedWithoutRevision() && payment.getPaymentRevision() != null && payment.getPaymentRevision() > 0) {
-            recordEvent(payment, "STALE_REFERENCE", eventKey, signal.transferAmount(), storedPayload, "REJECTED");
-            return new ReconcileResult("REJECTED", "Đơn hàng đã chỉnh sửa số tiền; nội dung thiếu mã revision mới.",
-                    payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
+        if ("CANCELLED".equals(orderStatus) && payment.getStatus() == PaymentStatus.CANCELLED) {
+            return handleLateReceiptAfterCancel(target, order, payment, signal, eventKey, storedPayload, amountMatched, nowUtc);
         }
 
-        boolean amountMatched = signal.transferAmount().compareTo(payment.getAmount()) == 0;
-        String orderStatus = String.valueOf(order.get("status"));
-        LocalDateTime nowUtc = LocalDateTime.now(ZoneOffset.UTC);
+        if (!normalizeReferenceToken(target.reference()).equals(normalizeReferenceToken(payment.getReference()))
+                || target.matchedWithoutRevision() && payment.getPaymentRevision() != null && payment.getPaymentRevision() > 0) {
+            recordEvent(payment, "STALE_REFERENCE", eventKey, signal.transferAmount(), storedPayload, "REJECTED");
+            return new ReconcileResult("REJECTED", "Mã thanh toán đã thay đổi; cần đối soát đúng mã hiện tại của đơn.",
+                    payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
+        }
 
         if (("PENDING_CONFIRMATION".equals(orderStatus) || "CONFIRMED".equals(orderStatus))
                 && payment.getStatus() == PaymentStatus.UNPAID) {
@@ -151,13 +188,17 @@ public class BankHookReconciliationService {
                 return new ReconcileResult("AMOUNT_MISMATCH", "Số tiền chuyển khoản không khớp số tiền cần thanh toán.",
                         payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
             }
-            if (payment.getDueAt() != null && !payment.getDueAt().isAfter(nowUtc)) {
+            LocalDateTime holdDeadline = payment.getCancelAfterAt() != null ? payment.getCancelAfterAt() : payment.getDueAt();
+            if (holdDeadline != null && !holdDeadline.isAfter(nowUtc)) {
                 // Leave eventKey unconsumed so once expireQrOrders() cancels the order, the next sync transitions it to REFUND_PENDING.
                 return new ReconcileResult("EXPIRED_QR", "Mã QR đã quá hạn; chờ hệ thống hủy đơn để ghi nhận hoàn tiền.",
                         payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
             }
 
             payment.setStatus(PaymentStatus.PAID);
+            if (payment.getClaimStatus() != null) {
+                payment.setClaimStatus("RESOLVED");
+            }
             payment.setConfirmedAt(nowUtc);
             payment.setConfirmedBy(null);
             paymentRepository.saveAndFlush(payment);
@@ -167,32 +208,6 @@ public class BankHookReconciliationService {
                 autoConfirmPaidOrder(order, eventKey, nowUtc);
             }
             return new ReconcileResult("PAID", "Đã tự động xác nhận thanh toán QR.",
-                    payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
-        }
-
-        if ("CANCELLED".equals(orderStatus) && payment.getStatus() == PaymentStatus.CANCELLED) {
-            if (!amountMatched) {
-                recordEvent(payment, "AMOUNT_MISMATCH", eventKey, signal.transferAmount(), storedPayload, "REJECTED");
-                return new ReconcileResult("AMOUNT_MISMATCH", "Tiền đến muộn nhưng số tiền không khớp đơn đã hủy.",
-                        payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
-            }
-            String refundKey = "late-receipt-" + payment.getId();
-            if (refundRepository.findByOperationKey(refundKey).isEmpty()) {
-                refundRepository.save(Refund.builder()
-                        .paymentId(payment.getId())
-                        .operationKey(refundKey)
-                        .amount(payment.getAmount())
-                        .reason("Nhận tiền chuyển khoản QR sau khi đơn đã hủy (" + eventKey + "); không khôi phục đơn/tồn kho.")
-                        .status(RefundStatus.PENDING)
-                        .build());
-            }
-            payment.setStatus(PaymentStatus.REFUND_PENDING);
-            payment.setConfirmedAt(nowUtc);
-            payment.setConfirmedBy(null);
-            paymentRepository.saveAndFlush(payment);
-            recordEvent(payment, "LATE_RECEIPT", eventKey, signal.transferAmount(), storedPayload, "PROCESSED");
-            return new ReconcileResult("LATE_RECEIPT_REFUND_PENDING",
-                    "Đơn đã hủy trước đó; hệ thống đã chuyển sang chờ hoàn tiền.",
                     payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
         }
 
@@ -209,8 +224,77 @@ public class BankHookReconciliationService {
                 payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
     }
 
+    private ReconcileResult handleLateReceiptAfterCancel(TargetMatch target,
+                                                         Map<String, Object> order,
+                                                         Payment payment,
+                                                         BankTransactionSignal signal,
+                                                         String eventKey,
+                                                         String storedPayload,
+                                                         boolean amountMatched,
+                                                         LocalDateTime nowUtc) {
+        if (!amountMatched) {
+            recordEvent(payment, "AMOUNT_MISMATCH", eventKey, signal.transferAmount(), storedPayload, "REJECTED");
+            return new ReconcileResult("AMOUNT_MISMATCH", "Tiền đến muộn nhưng số tiền không khớp đơn đã hủy.",
+                    payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
+        }
+        String refundKey = "late-receipt-" + payment.getId();
+        boolean hasSavedBank = false;
+        if (refundRepository.findByOperationKey(refundKey).isEmpty()) {
+            var userBank = data.one("SELECT refund_bank_name, refund_account_number, refund_account_holder FROM users WHERE id=?", target.userId());
+            String bName = userBank == null || userBank.get("refund_bank_name") == null ? null : String.valueOf(userBank.get("refund_bank_name"));
+            String aNum = userBank == null || userBank.get("refund_account_number") == null ? null : String.valueOf(userBank.get("refund_account_number"));
+            String aHolder = userBank == null || userBank.get("refund_account_holder") == null ? null : String.valueOf(userBank.get("refund_account_holder"));
+            hasSavedBank = bName != null && !bName.isBlank() && aNum != null && !aNum.isBlank() && aHolder != null && !aHolder.isBlank();
+            var builder = Refund.builder()
+                    .paymentId(payment.getId())
+                    .operationKey(refundKey)
+                    .amount(payment.getAmount())
+                    .reason("Nhận tiền chuyển khoản QR sau khi đơn đã hủy (" + eventKey + "); không khôi phục đơn/tồn kho.")
+                    .status(RefundStatus.PENDING);
+            if (hasSavedBank) {
+                builder.bankName(bName.trim()).accountNumber(aNum.trim()).accountHolder(aHolder.trim()).bankAccountUpdatedAt(nowUtc);
+            }
+            refundRepository.save(builder.build());
+        }
+        payment.setStatus(PaymentStatus.REFUND_PENDING);
+        if (payment.getClaimStatus() != null) {
+            payment.setClaimStatus("RESOLVED");
+        }
+        payment.setConfirmedAt(nowUtc);
+        payment.setConfirmedBy(null);
+        paymentRepository.saveAndFlush(payment);
+        recordEvent(payment, "LATE_RECEIPT", eventKey, signal.transferAmount(), storedPayload, "PROCESSED");
+        if (order.get("recipient_email") != null && order.get("user_id") != null) {
+            String msg = hasSavedBank
+                    ? "Hệ thống đã nhận khoản chuyển khoản đến sau khi đơn hủy (" + payment.getAmount().toPlainString() + " VND) và đang xử lý hoàn về tài khoản ngân hàng mặc định của bạn."
+                    : "Hệ thống đã nhận khoản chuyển khoản đến sau khi đơn hủy (" + payment.getAmount().toPlainString() + " VND). Vui lòng mở chi tiết đơn hàng để nhập số tài khoản ngân hàng nhận tiền hoàn.";
+            data.update(
+                    "INSERT IGNORE INTO email_outbox(event_key,user_id,template_code,recipient_email,payload) VALUES(?,?,?,?,?)",
+                    "late-receipt-" + payment.getId(),
+                    order.get("user_id"),
+                    "ORDER_UPDATED",
+                    order.get("recipient_email"),
+                    encodeJson(Map.of(
+                            "orderId", String.valueOf(target.orderId()),
+                            "orderCode", target.orderCode(),
+                            "fullName", order.get("recipient_name") == null ? "" : String.valueOf(order.get("recipient_name")),
+                            "totalAmount", payment.getAmount().toPlainString(),
+                            "status", "REFUND_PENDING",
+                            "message", msg
+                    ))
+            );
+        }
+        return new ReconcileResult("LATE_RECEIPT_REFUND_PENDING",
+                "Đơn đã hủy trước đó; hệ thống đã chuyển sang chờ hoàn tiền.",
+                payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
+    }
+
     private void autoConfirmPaidOrder(Map<String, Object> order, String eventKey, LocalDateTime nowUtc) {
         long orderId = ((Number) order.get("id")).longValue();
+        var pendingCancel = data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED'", orderId);
+        if (pendingCancel != null && pendingCancel.get("id") != null) {
+            return;
+        }
         String orderCode = String.valueOf(order.get("order_code"));
         long currentVersion = ((Number) order.get("version")).longValue();
         int updated = data.update(
@@ -269,7 +353,7 @@ public class BankHookReconciliationService {
                     JOIN orders o ON o.id = p.order_id
                     WHERE UPPER(REPLACE(p.reference, '-', '')) = ?
                     """, candidate);
-            if (exact != null) {
+            if (exact != null && exact.get("payment_id") != null) {
                 return toMatch(exact, false);
             }
         }
@@ -280,8 +364,29 @@ public class BankHookReconciliationService {
                     JOIN orders o ON o.id = p.order_id
                     WHERE UPPER(REPLACE(o.order_code, '-', '')) = ?
                     """, candidate);
-            if (fallback != null) {
+            if (fallback != null && fallback.get("payment_id") != null) {
                 return toMatch(fallback, true);
+            }
+        }
+        for (String candidate : candidates) {
+            String orderCodeOnly = candidate.replaceFirst("R\\d+$", "");
+            if (!orderCodeOnly.equals(candidate)) {
+                var byPrefix = data.one("""
+                        SELECT p.id AS payment_id, p.order_id, o.user_id, o.order_code, p.reference, p.payment_revision
+                        FROM payments p
+                        JOIN orders o ON o.id = p.order_id
+                        WHERE UPPER(REPLACE(o.order_code, '-', '')) = ?
+                        """, orderCodeOnly);
+                if (byPrefix != null && byPrefix.get("payment_id") != null) {
+                    return new TargetMatch(
+                            ((Number) byPrefix.get("payment_id")).longValue(),
+                            ((Number) byPrefix.get("order_id")).longValue(),
+                            ((Number) byPrefix.get("user_id")).longValue(),
+                            String.valueOf(byPrefix.get("order_code")),
+                            candidate,
+                            false
+                    );
+                }
             }
         }
         return null;

@@ -1,10 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Bell, Boxes, ChevronRight, FolderTree, LayoutDashboard, Menu, Moon, PackageCheck, PanelLeftClose, PanelLeftOpen, RotateCcw, Search, ShoppingBag, Sun, Undo2, Users, Wallet, X, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertCircle, ArrowUpRight, Bell, BellRing, Boxes, ChevronRight, FolderTree, LayoutDashboard, Menu, Moon, PackageCheck, PanelLeftClose, PanelLeftOpen, RotateCcw, Search, ShoppingBag, Sun, Undo2, Users, Wallet, X, XCircle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/services/http";
-import { afterSalesApi } from "@/services/after-sales";
+import { afterSalesApi, type PendingCounts } from "@/services/after-sales";
 import { dateTime, type OrderPage } from "@/services/order-api";
 import { useAuth } from "@/components/store/auth-provider";
 
@@ -19,6 +19,8 @@ const navItems = [
 ] as const;
 const visibleNav = (role?: string) => navItems.filter(([, , href]) => role !== "STAFF" || href === "/admin/hau-mai");
 type AdminTheme = "light" | "dark";
+type PendingSnapshot = Pick<PendingCounts, "orders" | "paymentClaims" | "cancel" | "exchange" | "returns" | "refunds">;
+const AUTO_HIDE_MS = 6000;
 
 function getInitialAdminTheme(): AdminTheme {
   try {
@@ -41,18 +43,117 @@ function AdminNav({ close, afterSalesCount = 0 }: { close?: boolean; afterSalesC
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const { pathname } = useLocation();
   const [, , , title, description] = navItems.find(([, , href]) => pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`))) ?? navItems[0];
   const [theme, setTheme] = useState<AdminTheme>(getInitialAdminTheme);
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState("");
+  const lastSnapshotRef = useRef<PendingSnapshot | null>(null);
+  const lastUserIdRef = useRef<string | number | null>(null);
+  const [toastMode, setToastMode] = useState<"initial" | "new" | null>(null);
+  const [toastKey, setToastKey] = useState(0);
+  const [toastPaused, setToastPaused] = useState(false);
+  const remainingRef = useRef(AUTO_HIDE_MS);
   const notifications = useQuery({ queryKey: ["orders", "notifications"], queryFn: () => apiRequest<OrderPage>("/admin/orders?status=PENDING_CONFIRMATION&size=10"), refetchInterval: 60000 });
-  const countsQuery = useQuery({ queryKey: ["after-sales", "pending-counts"], queryFn: () => afterSalesApi.pendingCounts(), refetchInterval: 15000 });
+  const countsQuery = useQuery({ queryKey: ["after-sales", "pending-counts"], queryFn: () => afterSalesApi.pendingCounts(), refetchInterval: 10000 });
   const counts = countsQuery.data;
-  const totalUnhandled = counts ? counts.orders + counts.cancel + counts.exchange + counts.returns + counts.refunds : 0;
-  const pending = notifications.data?.content.map(v => ({ code: v.order.orderCode, customer: v.order.recipientName, date: v.order.orderedAt })) ?? [];
+  const totalUnhandled = counts ? counts.orders + counts.paymentClaims + counts.cancel + counts.exchange + counts.returns + counts.refunds : 0;
+  const pendingItems = counts ? [
+    { key: "orders", count: counts.orders, label: "đơn chờ xác nhận", to: "/admin/hau-mai?tab=orders&status=PENDING_CONFIRMATION", Icon: PackageCheck },
+    { key: "paymentClaims", count: counts.paymentClaims, label: "khiếu nại thanh toán QR", to: "/admin/hau-mai?tab=orders&status=&claim=REPORTED", Icon: AlertCircle },
+    { key: "cancel", count: counts.cancel, label: "yêu cầu hủy", to: "/admin/hau-mai?tab=cancel&status=REQUESTED", Icon: XCircle },
+    { key: "exchange", count: counts.exchange, label: "đổi hàng", to: "/admin/hau-mai?tab=exchange", Icon: RotateCcw },
+    { key: "returns", count: counts.returns, label: "trả hàng", to: "/admin/hau-mai?tab=return", Icon: Undo2 },
+    { key: "refunds", count: counts.refunds, label: "chờ hoàn tiền", to: "/admin/hau-mai?tab=refunds", Icon: Wallet },
+  ].filter(item => item.count > 0) : [];
+  const pending = (notifications.data?.content ?? [])
+    .filter(v => v.order.paymentMethod === "COD" || v.payment?.status === "PAID")
+    .map(v => ({ code: v.order.orderCode, customer: v.order.recipientName, date: v.order.orderedAt }));
   const results = visibleNav(user?.role).filter(([, label]) => label.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
+
+  const closeToast = useCallback(() => {
+    setToastMode(null);
+    setToastPaused(false);
+  }, []);
+
+  const handleCountsUpdate = useCallback((nextCounts: PendingCounts | undefined, currentUserId: string | number | undefined) => {
+    if (!currentUserId || !nextCounts) return;
+    if (lastUserIdRef.current !== currentUserId) {
+      lastUserIdRef.current = currentUserId;
+      lastSnapshotRef.current = null;
+    }
+    const nextTotal = nextCounts.orders + nextCounts.paymentClaims + nextCounts.cancel + nextCounts.exchange + nextCounts.returns + nextCounts.refunds;
+    if (nextTotal === 0) {
+      lastSnapshotRef.current = { orders: 0, paymentClaims: 0, cancel: 0, exchange: 0, returns: 0, refunds: 0 };
+      closeToast();
+      return;
+    }
+    const currentSnapshot: PendingSnapshot = {
+      orders: nextCounts.orders,
+      paymentClaims: nextCounts.paymentClaims,
+      cancel: nextCounts.cancel,
+      exchange: nextCounts.exchange,
+      returns: nextCounts.returns,
+      refunds: nextCounts.refunds,
+    };
+    const prev = lastSnapshotRef.current;
+    const hasIncrease = prev !== null && (
+      currentSnapshot.orders > prev.orders
+      || currentSnapshot.paymentClaims > prev.paymentClaims
+      || currentSnapshot.cancel > prev.cancel
+      || currentSnapshot.exchange > prev.exchange
+      || currentSnapshot.returns > prev.returns
+      || currentSnapshot.refunds > prev.refunds
+    );
+    lastSnapshotRef.current = currentSnapshot;
+    if (prev === null || hasIncrease) {
+      remainingRef.current = AUTO_HIDE_MS;
+      setToastPaused(false);
+      setToastMode(hasIncrease ? "new" : "initial");
+      setToastKey(value => value + 1);
+    }
+  }, [closeToast]);
+
+  useEffect(() => {
+    const existing = queryClient.getQueryData<PendingCounts>(["after-sales", "pending-counts"]);
+    let initTimer: number | undefined;
+    if (user?.id && existing && (lastSnapshotRef.current === null || lastUserIdRef.current !== user.id)) {
+      initTimer = window.setTimeout(() => handleCountsUpdate(existing, user.id), 0);
+    }
+    const unsubscribe = queryClient.getQueryCache().subscribe(event => {
+      if (
+        event.type === "updated"
+        && event.action.type === "success"
+        && event.query.queryKey[0] === "after-sales"
+        && event.query.queryKey[1] === "pending-counts"
+      ) {
+        handleCountsUpdate(event.query.state.data as PendingCounts | undefined, user?.id);
+      }
+    });
+    return () => {
+      if (initTimer !== undefined) window.clearTimeout(initTimer);
+      unsubscribe();
+    };
+  }, [handleCountsUpdate, queryClient, user?.id]);
+
+  useEffect(() => {
+    if (!toastMode || toastPaused) return;
+    const startedAt = Date.now();
+    const timer = window.setTimeout(closeToast, remainingRef.current);
+    return () => {
+      window.clearTimeout(timer);
+      remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAt));
+    };
+  }, [closeToast, toastKey, toastMode, toastPaused]);
+
+  useEffect(() => {
+    if (!toastMode) return;
+    const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") closeToast(); };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [closeToast, toastMode]);
 
   useEffect(() => {
     document.documentElement.dataset.adminTheme = theme;
@@ -83,11 +184,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <Link className="admin-primary-action admin-topbar-cta" to="/admin/hau-mai?tab=orders" aria-label="Xử lý đơn hàng" title="Xử lý đơn hàng"><PackageCheck size={17} aria-hidden="true" /><span>Xử lý đơn hàng</span></Link>
           <button className="admin-icon-button admin-mobile-theme" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối" onClick={toggleTheme}>{theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}</button>
           <Dialog.Root><Dialog.Trigger asChild><button className="admin-icon-button admin-notification-trigger" title="Thông báo" aria-label={`Thông báo, ${totalUnhandled} mục chờ xử lý`}><Bell size={20} />{totalUnhandled > 0 && <span className="admin-bell-badge">{totalUnhandled > 99 ? "99+" : totalUnhandled}</span>}</button></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="admin-product-dialog-overlay" /><Dialog.Content className="admin-product-dialog admin-notification-dialog"><header className="admin-product-dialog-head"><div><Dialog.Title>Thông báo xử lý ({totalUnhandled})</Dialog.Title><Dialog.Description>Các đơn hàng và yêu cầu hậu mãi đang chờ xử lý.</Dialog.Description></div><Dialog.Close asChild><button className="admin-icon-button" aria-label="Đóng thông báo"><X size={20} /></button></Dialog.Close></header><div className="admin-notification-list">
+            {counts && counts.paymentClaims > 0 && <Dialog.Close asChild><Link to="/admin/hau-mai?tab=orders&status=&claim=REPORTED"><span className="admin-notification-icon"><AlertCircle size={20} /></span><span><strong>{counts.paymentClaims} khiếu nại thanh toán QR</strong><small>Khách báo đã chuyển khoản · Chuyển tới kiểm tra</small></span><ChevronRight size={18} /></Link></Dialog.Close>}
             {counts && counts.cancel > 0 && <Dialog.Close asChild><Link to="/admin/hau-mai?tab=cancel"><span className="admin-notification-icon"><XCircle size={20} /></span><span><strong>{counts.cancel} yêu cầu hủy đơn chờ duyệt</strong><small>Chuyển tới tab Yêu cầu hủy</small></span><ChevronRight size={18} /></Link></Dialog.Close>}
             {counts && counts.exchange > 0 && <Dialog.Close asChild><Link to="/admin/hau-mai?tab=exchange"><span className="admin-notification-icon"><RotateCcw size={20} /></span><span><strong>{counts.exchange} yêu cầu đổi hàng chưa hoàn tất</strong><small>Chuyển tới tab Đổi hàng</small></span><ChevronRight size={18} /></Link></Dialog.Close>}
             {counts && counts.returns > 0 && <Dialog.Close asChild><Link to="/admin/hau-mai?tab=return"><span className="admin-notification-icon"><Undo2 size={20} /></span><span><strong>{counts.returns} yêu cầu trả hàng chưa hoàn tất</strong><small>Chuyển tới tab Trả hàng</small></span><ChevronRight size={18} /></Link></Dialog.Close>}
             {counts && counts.refunds > 0 && <Dialog.Close asChild><Link to="/admin/hau-mai?tab=refunds"><span className="admin-notification-icon"><Wallet size={20} /></span><span><strong>{counts.refunds} khoản tiền đang chờ hoàn</strong><small>Chuyển tới tab Hoàn tiền</small></span><ChevronRight size={18} /></Link></Dialog.Close>}
-            {pending.map(order => <Dialog.Close asChild key={order.code}><Link to="/admin/hau-mai?tab=orders"><span className="admin-notification-icon"><PackageCheck size={20} /></span><span><strong>Đơn {order.code} chờ xác nhận</strong><small>{order.customer} · {dateTime(order.date)}</small></span><ChevronRight size={18} /></Link></Dialog.Close>)}
+            {pending.map(order => <Dialog.Close asChild key={order.code}><Link to={`/admin/hau-mai?tab=orders&status=&q=${encodeURIComponent(order.code)}`}><span className="admin-notification-icon"><PackageCheck size={20} /></span><span><strong>Đơn {order.code} chờ xác nhận</strong><small>{order.customer} · {dateTime(order.date)}</small></span><ChevronRight size={18} /></Link></Dialog.Close>)}
             {totalUnhandled === 0 && !pending.length && <p>Không có yêu cầu nào đang chờ xử lý.</p>}
           </div></Dialog.Content></Dialog.Portal></Dialog.Root>
           <div className="admin-user"><span className="admin-avatar">{user?.fullName.trim().charAt(0).toLocaleUpperCase("vi")}</span><span><strong>{user?.fullName}</strong><small>{user?.role === "STAFF" ? "Nhân viên" : "Quản trị viên"}</small></span></div>
@@ -96,5 +198,38 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <main id="admin-content" className="admin-main" aria-labelledby="admin-page-title" tabIndex={-1}>{children}</main>
       <footer className="admin-workspace-footer"><span>Không gian vận hành cửa hàng</span></footer>
     </div>
+    {toastMode && totalUnhandled > 0 && (
+      <aside
+        className="admin-pending-toast"
+        role="status"
+        aria-live="polite"
+        aria-label="Thông báo yêu cầu chờ xử lý"
+        data-paused={toastPaused}
+        onMouseEnter={() => setToastPaused(true)}
+        onMouseLeave={() => setToastPaused(false)}
+        onFocus={() => setToastPaused(true)}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setToastPaused(false); }}
+      >
+        <div className="admin-pending-toast-head">
+          <span className="admin-pending-toast-icon" aria-hidden="true"><BellRing size={19} /></span>
+          <div className="admin-pending-toast-copy">
+            <strong>{toastMode === "new" ? `Vừa có yêu cầu mới (${totalUnhandled} mục chờ xử lý)` : `Có ${totalUnhandled} mục đang chờ xử lý`}</strong>
+            <p>Bấm vào từng mục để xử lý ngay. Tự ẩn sau vài giây.</p>
+          </div>
+          <button type="button" className="admin-pending-toast-close" aria-label="Đóng thông báo" title="Đóng thông báo" onClick={closeToast}><X size={17} aria-hidden="true" /></button>
+        </div>
+        <div className="admin-pending-toast-pills">
+          {pendingItems.map(({ key, count, label, to, Icon }) => (
+            <Link key={key} to={to} className="admin-pending-pill" onClick={closeToast}>
+              <Icon size={15} aria-hidden="true" />
+              <strong className="admin-pending-pill-count">{count}</strong>
+              <span>{label}</span>
+              <ChevronRight size={13} aria-hidden="true" />
+            </Link>
+          ))}
+        </div>
+        <span key={toastKey} className="admin-pending-toast-progress" aria-hidden="true" />
+      </aside>
+    )}
   </div>;
 }

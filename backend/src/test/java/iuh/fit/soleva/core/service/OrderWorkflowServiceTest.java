@@ -2,6 +2,7 @@ package iuh.fit.soleva.core.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.soleva.core.entity.*;
+import iuh.fit.soleva.core.model.*;
 import iuh.fit.soleva.core.repository.CheckoutDataRepository;
 import iuh.fit.soleva.core.repository.OrderItemRepository;
 import iuh.fit.soleva.core.repository.OrderRepository;
@@ -72,6 +73,9 @@ class OrderWorkflowServiceTest {
         lenient().when(data.one(eq("SELECT full_name FROM users WHERE id=?"), anyLong())).thenReturn(Map.of("full_name", "Admin Test"));
         when(orders.findLockedById(order.getId())).thenReturn(Optional.of(order));
         when(data.one("SELECT * FROM payments WHERE order_id=? FOR UPDATE", order.getId())).thenReturn(lockedPayment);
+        lenient().when(data.one(contains("FROM after_sales_requests WHERE order_id=?"), anyLong())).thenReturn(null);
+        lenient().when(data.one(contains("SELECT refund_bank_name, refund_account_number, refund_account_holder FROM users WHERE id=?"), anyLong())).thenReturn(null);
+        lenient().when(data.one(contains("FROM refunds r JOIN payments p"), anyLong())).thenReturn(null);
         lenient().when(pricing.encode(any())).thenReturn("{}");
     }
 
@@ -104,14 +108,14 @@ class OrderWorkflowServiceTest {
         stubOrderTx(order, payment);
         when(items.findAllByOrder_IdOrderByIdAsc(65L)).thenReturn(List.of(sampleItem(33L, 2)));
         when(data.update(contains("UPDATE product_variants SET stock_quantity=stock_quantity+?"), anyInt(), eq(33L), anyInt())).thenReturn(1);
-        when(data.one("SELECT status,method,amount,reference,due_at FROM payments WHERE order_id=?", 65L))
+        when(data.one("SELECT status,method,amount,reference,due_at,cancel_after_at,claim_status,claim_reference,claim_note,claim_staff_note,claimed_at FROM payments WHERE order_id=?", 65L))
                 .thenReturn(new HashMap<>(Map.of("status", "CANCELLED", "method", "COD", "amount", new BigDecimal("698500"), "reference", "SLVTEST12345R0")));
 
         OrderWorkflowService.OrderView result = service.cancel(65L, 1L, true, "Khách từ chối nhận COD", 1L, true);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(order.getStockRestoredAt()).isNotNull();
-        verify(data).update("UPDATE payments SET status='CANCELLED',version=version+1 WHERE id=?", 500L);
+        verify(data).update("UPDATE payments SET status='CANCELLED', claim_status=CASE WHEN claim_status='REPORTED' THEN 'RESOLVED' ELSE claim_status END, version=version+1 WHERE id=?", 500L);
         verify(data, never()).update(contains("INSERT INTO refunds"), any(), any(), any(), any());
         assertThat(result.allowedActions()).doesNotContain("CANCEL");
     }
@@ -123,7 +127,7 @@ class OrderWorkflowServiceTest {
         stubOrderTx(order, payment);
         when(items.findAllByOrder_IdOrderByIdAsc(66L)).thenReturn(List.of(sampleItem(34L, 1)));
         when(data.update(contains("UPDATE product_variants SET stock_quantity=stock_quantity+?"), anyInt(), eq(34L), anyInt())).thenReturn(1);
-        when(data.one("SELECT status,method,amount,reference,due_at FROM payments WHERE order_id=?", 66L))
+        when(data.one("SELECT status,method,amount,reference,due_at,cancel_after_at,claim_status,claim_reference,claim_note,claim_staff_note,claimed_at FROM payments WHERE order_id=?", 66L))
                 .thenReturn(new HashMap<>(Map.of("status", "REFUND_PENDING", "method", "BANK_QR", "amount", new BigDecimal("698500"), "reference", "SLVTEST12345R0")));
 
         service.cancel(66L, 1L, true, "Khách không nghe máy khi giao", 1L, true);
@@ -133,5 +137,88 @@ class OrderWorkflowServiceTest {
         verify(data).update("INSERT INTO refunds(payment_id,operation_key,amount,reason) VALUES(?,?,?,?)",
                 501L, "cancel-66", new BigDecimal("698500"), "Khách không nghe máy khi giao");
         verify(data).update("UPDATE payments SET status='REFUND_PENDING',version=version+1 WHERE id=?", 501L);
+    }
+
+    @Test
+    void customerSwitchesUnpaidQrToCodAndIsBlockedWhenClaimReported() {
+        Order order = sampleOrder(67L, OrderStatus.PENDING_CONFIRMATION, PaymentMethod.BANK_QR);
+        Map<String, Object> reportedPayment = new HashMap<>(Map.of("id", 502L, "status", "UNPAID", "payment_revision", 0, "claim_status", "REPORTED"));
+        stubOrderTx(order, reportedPayment);
+
+        assertThatThrownBy(() -> service.switchQrOrderToCod(67L, 10L, 1L))
+                .isInstanceOf(OrderConflictException.class)
+                .hasMessageContaining("chờ cửa hàng kiểm tra");
+
+        reportedPayment.put("claim_status", "REJECTED");
+        when(data.one("SELECT status,method,amount,reference,due_at,cancel_after_at,claim_status,claim_reference,claim_note,claim_staff_note,claimed_at FROM payments WHERE order_id=?", 67L))
+                .thenReturn(new HashMap<>(Map.of("status", "UNPAID", "method", "COD", "amount", new BigDecimal("698500"), "reference", "SLVTEST12345R1")));
+
+        service.switchQrOrderToCod(67L, 10L, 1L);
+
+        assertThat(order.getPaymentMethod()).isEqualTo(PaymentMethod.COD);
+        verify(data).update(contains("SET method='COD'"), eq(1), eq("SLVTEST12345R1"), eq(502L));
+    }
+
+    @Test
+    void expireQrOrdersSkipsReportedClaimEvenPastCancelAfterAt() {
+        Order reportedOrder = sampleOrder(68L, OrderStatus.PENDING_CONFIRMATION, PaymentMethod.BANK_QR);
+        Map<String, Object> claimedPay = new HashMap<>();
+        claimedPay.put("id", 503L);
+        claimedPay.put("status", "UNPAID");
+        claimedPay.put("claim_status", "REPORTED");
+        claimedPay.put("cancel_after_at", java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(5));
+        when(data.query(contains("COALESCE(p.claim_status, '') <> 'REPORTED'"))).thenReturn(List.of(Map.of("id", 68L)));
+        stubOrderTx(reportedOrder, claimedPay);
+
+        service.expireQrOrders();
+
+        assertThat(reportedOrder.getStatus()).isEqualTo(OrderStatus.PENDING_CONFIRMATION);
+        verify(data, never()).update(contains("SET status='CANCELLED'"), any());
+    }
+
+    @Test
+    void customerCanUpdateShippingInfoOnlyWhilePendingConfirmation() {
+        Order pending = sampleOrder(69L, OrderStatus.PENDING_CONFIRMATION, PaymentMethod.COD);
+        when(data.one("SELECT user_id FROM orders WHERE id=?", 69L)).thenReturn(Map.of("user_id", 10L));
+        when(data.one(eq("SELECT id FROM users WHERE id=? FOR UPDATE"), anyLong())).thenReturn(Map.of("id", 10L));
+        when(data.one(eq("SELECT full_name FROM users WHERE id=?"), anyLong())).thenReturn(Map.of("full_name", "Nguyen Van Duc"));
+        when(orders.findLockedById(69L)).thenReturn(Optional.of(pending));
+        when(pricing.encode(any())).thenReturn("{}");
+        when(data.one(contains("FROM payments WHERE order_id=?"), eq(69L)))
+                .thenReturn(new HashMap<>(Map.of("status", "UNPAID", "method", "COD", "amount", new BigDecimal("698500"), "reference", "SLVTEST12345R0")));
+
+        service.updateCustomerShippingInfo(69L, 10L, new iuh.fit.soleva.core.dto.OrderMutationRequest.ShippingInfo(
+                "Tran Minh", "0912345678", "45 Le Loi, Quan 1, TP HCM", "Giao gio hanh chinh", 1L));
+
+        assertThat(pending.getRecipientName()).isEqualTo("Tran Minh");
+        assertThat(pending.getRecipientPhone()).isEqualTo("0912345678");
+        assertThat(pending.getShippingAddress()).isEqualTo("45 Le Loi, Quan 1, TP HCM");
+
+        pending.setStatus(OrderStatus.SHIPPING);
+        assertThatThrownBy(() -> service.updateCustomerShippingInfo(69L, 10L, new iuh.fit.soleva.core.dto.OrderMutationRequest.ShippingInfo(
+                "Tran Minh", "0912345678", "45 Le Loi, Quan 1, TP HCM", "", 1L)))
+                .isInstanceOf(OrderConflictException.class)
+                .hasMessageContaining("chờ xác nhận");
+    }
+
+    @Test
+    void createBlocksFourthConcurrentUnpaidBankQrOrderForSameUser() {
+        var cart = new CheckoutCart("cart-1");
+        cart.version = 1L;
+        var line = new CheckoutQuote.Line(10L, 1, "P1", "SKU1", "Shoe", "Black", "40", new BigDecimal("500000"), null, null, null);
+        cart.quote = new CheckoutQuote("tok-1", "fp-1", 1L, java.time.Instant.now().plusSeconds(300), 10L,
+                List.of(line), new BigDecimal("500000"), BigDecimal.ZERO, new BigDecimal("30000"),
+                new BigDecimal("530000"), new BigDecimal("1500000"), new BigDecimal("30000"), null);
+        when(pricing.encode(any())).thenReturn("{}");
+        when(data.one("SELECT status FROM users WHERE id=? FOR UPDATE", 10L)).thenReturn(Map.of("status", "ACTIVE"));
+        when(data.one(eq("SELECT * FROM order_requests WHERE user_id=? AND idempotency_key=?"), eq(10L), anyString())).thenReturn(null);
+        when(data.one(eq("SELECT id FROM order_requests WHERE user_id=? AND idempotency_key=?"), eq(10L), anyString())).thenReturn(null);
+        when(data.one(contains("p.method='BANK_QR' AND p.status='UNPAID'"), eq(10L))).thenReturn(Map.of("n", 3L));
+
+        var req = new iuh.fit.soleva.core.dto.CheckoutRequest("tok-1", 1L, "Duc", "duc@example.com", "0983823558",
+                "12 Nguyen Van Bao", "", PaymentMethod.BANK_QR);
+        assertThatThrownBy(() -> service.create(10L, cart, req, "idem-qr-limit-01"))
+                .isInstanceOf(OrderConflictException.class)
+                .hasMessageContaining("quá nhiều đơn chuyển khoản QR");
     }
 }

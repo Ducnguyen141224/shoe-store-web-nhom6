@@ -17,20 +17,26 @@ export type AfterSalesRequest = {
   reason: string; status: RequestStatus; refundAmount: string; refundId: string | null; refundStatus: string | null;
   staffNote: string | null; restockReturned: boolean; version: number; createdAt: string;
   history: { status: RequestStatus; note: string; actorName: string; occurredAt: string }[];
+  returnCarrier?: string | null; returnTrackingCode?: string | null; returnShippedAt?: string | null;
 };
 export type AfterSalesOptions = {
-  cancellationEligible: boolean; cancellationRequiresApproval: boolean; cancellationMessage: string; returnEligible: boolean; returnMessage: string;
+  cancellationEligible: boolean; cancellationRequiresApproval: boolean; cancellationRequiresRefundBankAccount: boolean;
+  cancellationMessage: string; returnEligible: boolean; returnMessage: string;
   lines: { id: string; productName: string; color: string; size: string; remainingQuantity: number }[];
+  returnWarehouseName?: string | null; returnWarehousePhone?: string | null; returnWarehouseAddress?: string | null;
 };
 export type RefundRow = RefundSummary & {
   id: string; orderId: string; orderCode: string; customerName: string; customerEmail: string; paymentId: string;
   amount: string; status: "PENDING" | "COMPLETED" | "FAILED"; reason: string; reference: string | null; createdAt: string;
 };
 export type PendingCounts = {
-  orders: number; cancel: number; exchange: number; returns: number; refunds: number;
+  orders: number; paymentClaims: number; cancel: number; exchange: number; returns: number; refunds: number;
   statusCounts?: Record<"orders" | "cancel" | "exchange" | "return" | "refunds", Record<string, number>>;
 };
-export type RequestInput = { requestKey: string; type: RequestType; orderId: string; orderItemId?: string; quantity?: number; reason: string };
+export type RequestInput = {
+  requestKey: string; type: RequestType; orderId: string; orderItemId?: string; quantity?: number; reason: string;
+  bankName?: string; accountNumber?: string; accountHolder?: string;
+};
 export const afterSalesApi = {
   options: (orderId: string) => apiRequest<AfterSalesOptions>(`/me/orders/${orderId}/after-sales-options`),
   list: (operator: boolean, orderId?: string, type = "", status = "", page = 0) => apiRequest<Page<AfterSalesRequest>>(
@@ -38,8 +44,11 @@ export const afterSalesApi = {
   create: (input: RequestInput) => json<AfterSalesRequest>("/me/after-sales", {
     requestKey: input.requestKey, type: input.type, orderId: input.orderId, reason: input.reason,
     ...(input.type === "RETURN" ? { orderItemId: input.orderItemId, quantity: input.quantity } : {}),
+    ...(input.bankName ? { bankName: input.bankName, accountNumber: input.accountNumber, accountHolder: input.accountHolder } : {}),
   }),
   withdraw: (request: AfterSalesRequest) => json<AfterSalesRequest>(`/me/after-sales/${request.id}/withdraw`, { version: request.version }),
+  submitShipment: (id: string, carrier: string, trackingCode: string, version: number) => json<AfterSalesRequest>(
+    `/me/after-sales/${id}/shipment`, { carrier: carrier.trim(), trackingCode: trackingCode.trim(), version }),
   process: (request: AfterSalesRequest, status: string, note: string, receivedReturned: boolean, restockReturned: boolean) =>
     json<AfterSalesRequest>(`/admin/after-sales/${request.id}/process`, { status, note, receivedReturned, restockReturned, version: request.version }),
   quickComplete: (request: AfterSalesRequest, note: string, receivedReturned: boolean, restockReturned: boolean) =>

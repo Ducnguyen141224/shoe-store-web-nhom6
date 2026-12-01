@@ -23,7 +23,7 @@ public class AfterSalesRepository {
         """+(lock?" FOR UPDATE":""),item);}
     public int claimed(long item,boolean lock){
         int returned=returns(item,lock).stream().mapToInt(r->((Number)r.get("quantity")).intValue()).sum();
-        return returned+query("SELECT quantity FROM exchange_requests WHERE order_item_id=? AND status IN ('REQUESTED','APPROVED','COMPLETED')"+(lock?" FOR UPDATE":""),item)
+        return returned+query("SELECT quantity FROM exchange_requests WHERE order_item_id=? AND status IN ('REQUESTED','APPROVED')"+(lock?" FOR UPDATE":""),item)
                 .stream().mapToInt(r->((Number)r.get("quantity")).intValue()).sum();
     }
 }

@@ -96,6 +96,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password").permitAll()
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/wishlist/**").permitAll()
                         .requestMatchers(HttpMethod.GET,"/api/v1/payments/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reports/export/orders/*/pdf").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers("/api/v1/payments/**", "/api/v1/inventory/**", "/api/v1/reports/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/orders", "/api/v1/admin/orders/**",
                                 "/api/v1/admin/exchanges", "/api/v1/admin/exchanges/**",
@@ -103,7 +104,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/me/refunds/**", "/api/v1/me/exchanges", "/api/v1/me/exchanges/**",
                                 "/api/v1/me/order-items/*/exchange-options", "/api/v1/me/after-sales", "/api/v1/me/after-sales/**",
-                                "/api/v1/me/orders/*/after-sales-options", "/api/v1/me/orders/*/cancel").hasRole("CUSTOMER")
+                                "/api/v1/me/orders/*/after-sales-options", "/api/v1/me/orders/*/cancel",
+                                "/api/v1/me/orders/*/shipping-info",
+                                "/api/v1/me/orders/*/refresh-qr", "/api/v1/me/orders/*/switch-to-cod",
+                                "/api/v1/me/orders/*/payment-claim").hasRole("CUSTOMER")
                         .requestMatchers("/api/v1/assistant/**").hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/interactions").hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/**").authenticated()

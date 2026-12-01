@@ -15,9 +15,9 @@ public class AdminOrderController {
     @GetMapping
     public OrderWorkflowService.OrderPage list(@AuthenticationPrincipal UserIdPrincipal principal,
             @RequestParam(defaultValue="") String q, @RequestParam(defaultValue="") String status,
-            @RequestParam(defaultValue="") String date,
+            @RequestParam(defaultValue="") String date, @RequestParam(defaultValue="") String claim,
             @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
-        return workflow.list(principal.getUserId(),true,q,status,date,page,size);
+        return workflow.list(principal.getUserId(),true,q,status,date,claim,page,size);
     }
     @GetMapping("/{id}")
     public OrderWorkflowService.OrderView detail(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal) {
@@ -31,7 +31,12 @@ public class AdminOrderController {
     @PostMapping("/{id}/transitions")
     public OrderWorkflowService.OrderView transition(@PathVariable long id,
             @AuthenticationPrincipal UserIdPrincipal principal, @Valid @RequestBody OrderMutationRequest.Transition request) {
-        return workflow.transition(id,request.status(),request.reason(),request.version(),principal.getUserId());
+        return workflow.transition(id,request.status(),request.reason(),request.shippingCarrier(),request.trackingCode(),request.version(),principal.getUserId());
+    }
+    @PatchMapping("/{id}/tracking")
+    public OrderWorkflowService.OrderView updateTracking(@PathVariable long id,
+            @AuthenticationPrincipal UserIdPrincipal principal, @Valid @RequestBody OrderMutationRequest.Tracking request) {
+        return workflow.updateTracking(id,request.shippingCarrier(),request.trackingCode(),request.version(),principal.getUserId());
     }
     @PostMapping("/{id}/cancel")
     public OrderWorkflowService.OrderView cancel(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,

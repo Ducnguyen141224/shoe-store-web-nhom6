@@ -19,6 +19,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Pulls incoming bank transfer transactions from a fixed BankHook server/worker URL.
@@ -35,6 +38,11 @@ public class BankHookSyncService {
     private final boolean syncEnabled;
     private final String baseUrl;
     private final String adminApiKey;
+    private long catchUpPaymentId;
+    private long nextCatchUpAt;
+
+    @Value("${soleva.payment.bankhook.catch-up-ms:60000}")
+    private long catchUpMs = 60000;
 
     public BankHookSyncService(
             BankHookReconciliationService reconciliation,
@@ -65,7 +73,7 @@ public class BankHookSyncService {
             return;
         }
         try {
-            if (!hasPendingOrRecentCancelledQr()) {
+            if (!hasUnresolvedQr()) {
                 return;
             }
             SyncSummary summary = syncNow();
@@ -77,24 +85,35 @@ public class BankHookSyncService {
         }
     }
 
-    public SyncSummary syncNow() {
+    public synchronized SyncSummary syncNow() {
         if (baseUrl.isBlank()) {
             return new SyncSummary(0, 0, 0, 0, 0, 0);
         }
-        String url = baseUrl + "/api/v1/transactions?limit=50";
-        RestClient.RequestHeadersSpec<?> request = restClient.get().uri(url);
-        if (!adminApiKey.isBlank()) {
-            request = request.header("X-Admin-Key", adminApiKey);
+        Map<String, ItemNode> unique = new LinkedHashMap<>();
+        addItems(unique, fetchTransactions(null));
+        // The deployed Worker supports orderCode filtering, but not cursor pagination.
+        // Revisit unresolved payments in bounded batches so an offline period cannot hide an older transfer.
+        if (System.currentTimeMillis() >= nextCatchUpAt) {
+            try {
+                var targets = catchUpTargets(catchUpPaymentId);
+                if (targets.isEmpty() && catchUpPaymentId != 0) {
+                    catchUpPaymentId = 0;
+                    targets = catchUpTargets(0);
+                }
+                for (var target : targets) {
+                    String reference = String.valueOf(target.get("reference"));
+                    String orderCode = String.valueOf(target.get("order_code"));
+                    addItems(unique, fetchTransactions(reference));
+                    if (!orderCode.equals(reference)) addItems(unique, fetchTransactions(orderCode));
+                }
+                // Advance only after every lookup succeeds; a network failure is retried next time.
+                if (!targets.isEmpty()) catchUpPaymentId = ((Number) targets.getLast().get("id")).longValue();
+            } catch (RuntimeException error) {
+                log.warn("BankHook catch-up will retry ({})", error.getClass().getSimpleName());
+            }
+            nextCatchUpAt = System.currentTimeMillis() + Math.max(1000, catchUpMs);
         }
-
-        String responseBody = request.retrieve().body(String.class);
-        if (responseBody == null || responseBody.isBlank()) {
-            return new SyncSummary(0, 0, 0, 0, 0, 0);
-        }
-
-        List<ItemNode> items = parseItems(responseBody);
-        // BankHook lists newest first; process oldest to newest so sequence is deterministic.
-        Collections.reverse(items);
+        List<ItemNode> items = new ArrayList<>(unique.values());
 
         int paid = 0;
         int lateReceipts = 0;
@@ -109,23 +128,67 @@ public class BankHookSyncService {
                 case "LATE_RECEIPT_REFUND_PENDING" -> lateReceipts++;
                 case "DUPLICATE" -> duplicates++;
                 case "UNMATCHED" -> unmatched++;
-                case "IGNORED", "EXPIRED_QR" -> {
-                    // Ignore non-incoming rows or expired unpaid rows awaiting cancellation.
-                }
+                case "IGNORED", "EXPIRED_QR" -> { }
                 default -> rejected++;
             }
         }
         return new SyncSummary(items.size(), paid, lateReceipts, duplicates, unmatched, rejected);
     }
 
-    private boolean hasPendingOrRecentCancelledQr() {
+    private List<ItemNode> fetchTransactions(String orderCode) {
+        var uri = UriComponentsBuilder.fromUriString(baseUrl + "/api/v1/transactions")
+                .queryParam("limit", 200);
+        if (orderCode != null) uri.queryParam("orderCode", orderCode);
+        String url = uri.build().encode().toUriString();
+        RestClient.RequestHeadersSpec<?> request = restClient.get().uri(url);
+        if (!adminApiKey.isBlank()) {
+            request = request.header("X-Admin-Key", adminApiKey);
+        }
+
+        String responseBody = request.retrieve().body(String.class);
+        if (responseBody == null || responseBody.isBlank()) {
+            throw new IllegalStateException("BankHook trả về phản hồi trống; sẽ thử đồng bộ lại.");
+        }
+
+        List<ItemNode> items = parseItems(responseBody);
+        // BankHook lists newest first; process oldest to newest so sequence is deterministic.
+        Collections.reverse(items);
+
+        return items;
+    }
+
+    private void addItems(Map<String, ItemNode> unique, List<ItemNode> items) {
+        for (ItemNode item : items) unique.putIfAbsent(item.rawJson(), item);
+    }
+
+    private List<Map<String,Object>> catchUpTargets(long afterId) {
+        return data.query("""
+                SELECT p.id,p.reference,o.order_code FROM payments p JOIN orders o ON o.id=p.order_id
+                WHERE p.id>? AND (
+                    (p.method='BANK_QR'
+                      AND (p.status='UNPAID'
+                           OR (o.status='CANCELLED' AND p.status='CANCELLED'
+                               AND o.updated_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 7 DAY))))
+                    OR (p.method='COD' AND p.status='UNPAID' AND p.payment_revision>0
+                        AND o.status IN ('PENDING_CONFIRMATION','CONFIRMED')
+                        AND o.ordered_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY))
+                )
+                ORDER BY p.id LIMIT 10
+                """, afterId);
+    }
+
+    private boolean hasUnresolvedQr() {
         var row = data.one("""
                 SELECT COUNT(*) AS n
                 FROM payments p
                 JOIN orders o ON o.id = p.order_id
-                WHERE p.method = 'BANK_QR'
-                  AND (p.status = 'UNPAID'
-                       OR (o.status = 'CANCELLED' AND p.status = 'CANCELLED' AND o.updated_at >= UTC_TIMESTAMP() - INTERVAL 24 HOUR))
+                WHERE (p.method = 'BANK_QR'
+                       AND (p.status = 'UNPAID'
+                            OR (o.status = 'CANCELLED' AND p.status = 'CANCELLED'
+                                AND o.updated_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 7 DAY))))
+                   OR (p.method = 'COD' AND p.status = 'UNPAID' AND p.payment_revision > 0
+                       AND o.status IN ('PENDING_CONFIRMATION','CONFIRMED')
+                       AND o.ordered_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY))
                 """);
         return row != null && ((Number) row.get("n")).longValue() > 0;
     }
@@ -135,7 +198,7 @@ public class BankHookSyncService {
             JsonNode root = objectMapper.readTree(body);
             JsonNode itemsNode = root.path("items");
             if (!itemsNode.isArray()) {
-                return List.of();
+                throw new IllegalStateException("BankHook thiếu danh sách giao dịch.");
             }
             List<ItemNode> items = new ArrayList<>();
             for (JsonNode node : itemsNode) {

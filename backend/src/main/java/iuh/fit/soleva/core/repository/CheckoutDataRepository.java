@@ -46,6 +46,15 @@ public class CheckoutDataRepository {
             """ + (lock ? " FOR UPDATE" : ""), id);
     }
 
+    public int exchangeReservedStock(long variantId, boolean lock) {
+        return query("""
+            SELECT quantity FROM exchange_requests
+            WHERE replacement_variant_id=? AND status='APPROVED'
+              AND reserve_expires_at>UTC_TIMESTAMP(6)
+            """ + (lock ? " FOR UPDATE" : ""), variantId).stream()
+                .mapToInt(row -> ((Number) row.get("quantity")).intValue()).sum();
+    }
+
     public List<Map<String,Object>> variants(long productId) {
         return query("""
             SELECT v.id, v.product_id, v.sku, v.stock_quantity, c.name color_name, c.hex_value,

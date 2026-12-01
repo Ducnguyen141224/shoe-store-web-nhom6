@@ -428,7 +428,7 @@ class OrderWorkflowIntegrationTest {
         var created=workflow.create(buyer,cart,request(cart,PaymentMethod.BANK_QR),"expiry-key-0001");
         assertThatThrownBy(() -> workflow.transition(id(created),OrderStatus.CONFIRMED,"",created.order().getVersion(),admin))
                 .isInstanceOf(OrderConflictException.class);
-        data.update("UPDATE payments SET due_at=UTC_TIMESTAMP()-INTERVAL 1 MINUTE WHERE order_id=?",id(created));
+        data.update("UPDATE payments SET due_at=UTC_TIMESTAMP()-INTERVAL 1 MINUTE, cancel_after_at=UTC_TIMESTAMP()-INTERVAL 1 MINUTE WHERE order_id=?",id(created));
         workflow.expireQrOrders();
         assertThat(workflow.detail(id(created),buyer,false).order().getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(stock()).isEqualTo(10);

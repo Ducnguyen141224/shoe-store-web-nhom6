@@ -36,7 +36,8 @@ public class AccountService {
         return new UserView(String.valueOf(user.getId()), user.getFullName(), user.getEmail(),
                 user.getPhone(), user.getAddress(), user.getDateOfBirth(),
                 user.getRole().getCode(), user.getStatus(), user.getCustomerGroup(),
-                user.getPasswordHash() != null && !user.getPasswordHash().isBlank());
+                user.getPasswordHash() != null && !user.getPasswordHash().isBlank(),
+                user.getRefundBankName(), user.getRefundAccountNumber(), user.getRefundAccountHolder());
     }
 
     public UserAccount requireUser(Long id) {
@@ -75,6 +76,26 @@ public class AccountService {
         user.setPhone(request.phone() == null || request.phone().isBlank() ? null : request.phone().trim());
         user.setAddress(request.address() == null || request.address().isBlank() ? null : request.address().trim());
         user.setDateOfBirth(request.dateOfBirth());
+        if (request.refundBankName() != null || request.refundAccountNumber() != null || request.refundAccountHolder() != null) {
+            String bankName = request.refundBankName() == null || request.refundBankName().isBlank() ? null : request.refundBankName().trim();
+            String accountNumber = request.refundAccountNumber() == null || request.refundAccountNumber().isBlank() ? null : request.refundAccountNumber().replaceAll("\\s+", "");
+            String accountHolder = request.refundAccountHolder() == null || request.refundAccountHolder().isBlank() ? null : request.refundAccountHolder().trim();
+            if (bankName == null && accountNumber == null && accountHolder == null) {
+                user.setRefundBankName(null);
+                user.setRefundAccountNumber(null);
+                user.setRefundAccountHolder(null);
+            } else {
+                if (bankName == null || bankName.length() < 2 || bankName.length() > 160
+                        || accountNumber == null || !accountNumber.matches("[A-Za-z0-9]{4,40}")
+                        || accountHolder == null || accountHolder.length() < 2 || accountHolder.length() > 160) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REFUND_BANK",
+                            "Vui lòng nhập đầy đủ ngân hàng, số tài khoản (4-40 ký tự chữ/số) và tên chủ tài khoản nhận hoàn, hoặc xóa trống cả 3.");
+                }
+                user.setRefundBankName(bankName);
+                user.setRefundAccountNumber(accountNumber);
+                user.setRefundAccountHolder(accountHolder);
+            }
+        }
         return view(user);
     }
 

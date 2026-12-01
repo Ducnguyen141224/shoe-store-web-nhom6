@@ -54,7 +54,7 @@ public class CheckoutPricingService {
         BigDecimal subtotal = BigDecimal.ZERO;
         for (var entry : cart.lines.stream().sorted(Comparator.comparingLong(CheckoutCart.Line::variantId)).toList()) {
             var row = data.variant(entry.variantId(), lock);
-            requireAvailable(row, entry.quantity());
+            requirePurchasable(row, entry.quantity(), lock);
             BigDecimal price = unitPrice(row);
             lines.add(new CheckoutQuote.Line(entry.variantId(), entry.quantity(),
                     (String)row.get("code"), (String)row.get("sku"), (String)row.get("name"),
@@ -88,6 +88,20 @@ public class CheckoutPricingService {
     public BigDecimal unitPrice(Map<String,Object> row) {
         BigDecimal base = row.get("price") instanceof BigDecimal p ? p : BigDecimal.ZERO;
         return promotions.price(((Number) row.get("product_id")).longValue(), base);
+    }
+
+    public int purchasableStock(Map<String,Object> row, boolean lock) {
+        if (row == null) return 0;
+        int stock = ((Number) row.get("stock_quantity")).intValue();
+        int reserved = data.exchangeReservedStock(((Number) row.get("id")).longValue(), lock);
+        return Math.max(0, stock - reserved);
+    }
+
+    public void requirePurchasable(Map<String,Object> row, int quantity, boolean lock) {
+        requireAvailable(row, quantity);
+        if (purchasableStock(row, lock) < quantity)
+            throw conflict("INSUFFICIENT_STOCK", "Không đủ tồn khả dụng cho SKU " + row.get("sku")
+                    + ". Một phần hàng đang được giữ cho yêu cầu đổi hàng.");
     }
 
     private CheckoutQuote.CouponPolicy coupon(String code, Long userId, BigDecimal subtotal, boolean lock) {

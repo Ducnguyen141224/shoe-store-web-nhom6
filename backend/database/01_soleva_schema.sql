@@ -1,13 +1,14 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 42 bảng (gộp V1..V17).
--- Đã gồm đổi hàng, hủy/trả hàng, hoàn tiền, giỏ tài khoản và các bảng hỗ trợ AI.
--- Đã tổng hợp cấu trúc cuối cùng V1..V17; database mới chỉ chạy file 01 rồi file 02.
+-- File 1/2: Tạo database `soleva` và toàn bộ 42 bảng (gộp V1..V20).
+-- Đã gồm đổi hàng, hủy/trả hàng, hoàn tiền, giữ đơn QR 24h, đối soát khiếu nại, giỏ tài khoản và các bảng hỗ trợ AI.
+-- Đã tổng hợp cấu trúc cuối cùng V1..V20; database mới chỉ chạy file 01 rồi file 02.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
 --   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/01_soleva_schema.sql
 -- Hoặc trong HeidiSQL: mở toàn bộ file này trong Query tab mới và nhấn F9.
 -- Lưu ý:
 -- - Không chạy lại vào database đang có sẵn bảng (CREATE TABLE sẽ dừng khi trùng bảng).
+-- - Nếu database cũ thiếu thông tin tài khoản nhận hoàn, chỉ chạy khối NÂNG CẤP REFUNDS ở cuối file.
 -- - Bảng vector AI `soleva_vectors_gemini_001_v1` sẽ được Spring AI tự tạo khi bật AI_RAG_ENABLED=true.
 -- - Múi giờ chuẩn UTC DATETIME(6); tiền tệ VND lưu dạng DECIMAL(19,0).
 -- - Giỏ Guest và báo giá nằm trong HttpSession; giỏ tài khoản lưu trong account_carts.
@@ -38,6 +39,9 @@ CREATE TABLE users (
   password_hash VARCHAR(255) NULL,
   address VARCHAR(500) NULL,
   date_of_birth DATE NULL,
+  refund_bank_name VARCHAR(160) NULL,
+  refund_account_number VARCHAR(40) NULL,
+  refund_account_holder VARCHAR(160) NULL,
   status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
   customer_group VARCHAR(24) NOT NULL DEFAULT 'NEW',
   security_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -262,6 +266,8 @@ CREATE TABLE orders (
   recipient_phone VARCHAR(30) NOT NULL,
   shipping_address VARCHAR(500) NOT NULL,
   customer_note VARCHAR(1000) NULL,
+  shipping_carrier VARCHAR(80) NULL,
+  tracking_code VARCHAR(80) NULL,
   status VARCHAR(32) NOT NULL DEFAULT 'PENDING_CONFIRMATION',
   payment_method VARCHAR(20) NOT NULL,
   currency CHAR(3) CHARACTER SET ascii NOT NULL DEFAULT 'VND',
@@ -395,6 +401,12 @@ CREATE TABLE payments (
   payment_revision INT UNSIGNED NOT NULL DEFAULT 0,
   reference VARCHAR(120) NULL,
   due_at DATETIME(6) NULL,
+  cancel_after_at DATETIME(6) NULL,
+  claim_status VARCHAR(24) NULL,
+  claim_reference VARCHAR(140) NULL,
+  claim_note VARCHAR(500) NULL,
+  claim_staff_note VARCHAR(500) NULL,
+  claimed_at DATETIME(6) NULL,
   confirmed_by BIGINT UNSIGNED NULL,
   confirmed_at DATETIME(6) NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -669,6 +681,11 @@ CREATE TABLE exchange_requests (
   processed_by BIGINT UNSIGNED NULL,
   restock_returned BOOLEAN NOT NULL DEFAULT FALSE,
   reserve_expires_at DATETIME(6) NULL,
+  return_carrier VARCHAR(80) NULL,
+  return_tracking_code VARCHAR(80) NULL,
+  return_shipped_at DATETIME(6) NULL,
+  outbound_carrier VARCHAR(80) NULL,
+  outbound_tracking_code VARCHAR(80) NULL,
   version BIGINT NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
@@ -744,6 +761,12 @@ CREATE TABLE after_sales_requests (
   staff_note VARCHAR(1000) NULL,
   processed_by BIGINT UNSIGNED NULL,
   restock_returned BOOLEAN NOT NULL DEFAULT FALSE,
+  refund_bank_name VARCHAR(160) NULL,
+  refund_account_number VARCHAR(40) NULL,
+  refund_account_holder VARCHAR(160) NULL,
+  return_carrier VARCHAR(80) NULL,
+  return_tracking_code VARCHAR(80) NULL,
+  return_shipped_at DATETIME(6) NULL,
   version BIGINT NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
@@ -782,3 +805,49 @@ CREATE TABLE catalog_code_sequences (
   sequence_name VARCHAR(40) NOT NULL PRIMARY KEY,
   last_value BIGINT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- NÂNG CẤP REFUNDS (V17): có thể chạy riêng trên database cũ, giữ nguyên dữ liệu.
+-- Tài khoản nhận hoàn do khách cung cấp; version chống ghi đè khi nhiều phiên cùng xử lý.
+ALTER TABLE refunds
+  ADD COLUMN IF NOT EXISTS bank_name VARCHAR(160) NULL,
+  ADD COLUMN IF NOT EXISTS account_number VARCHAR(40) NULL,
+  ADD COLUMN IF NOT EXISTS account_holder VARCHAR(160) NULL,
+  ADD COLUMN IF NOT EXISTS bank_account_updated_at DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0;
+
+-- NÂNG CẤP QR HOLD, KHIẾU NẠI & HẬU MÃI (V18..V20): có thể chạy riêng trên database cũ, giữ nguyên dữ liệu.
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS refund_bank_name VARCHAR(160) NULL,
+  ADD COLUMN IF NOT EXISTS refund_account_number VARCHAR(40) NULL,
+  ADD COLUMN IF NOT EXISTS refund_account_holder VARCHAR(160) NULL;
+
+ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS shipping_carrier VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS tracking_code VARCHAR(80) NULL;
+
+ALTER TABLE payments
+  ADD COLUMN IF NOT EXISTS cancel_after_at DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS claim_status VARCHAR(24) NULL,
+  ADD COLUMN IF NOT EXISTS claim_reference VARCHAR(140) NULL,
+  ADD COLUMN IF NOT EXISTS claim_note VARCHAR(500) NULL,
+  ADD COLUMN IF NOT EXISTS claim_staff_note VARCHAR(500) NULL,
+  ADD COLUMN IF NOT EXISTS claimed_at DATETIME(6) NULL;
+
+UPDATE payments
+SET cancel_after_at = DATE_ADD(created_at, INTERVAL 24 HOUR)
+WHERE method = 'BANK_QR' AND status = 'UNPAID' AND cancel_after_at IS NULL;
+
+ALTER TABLE after_sales_requests
+  ADD COLUMN IF NOT EXISTS refund_bank_name VARCHAR(160) NULL,
+  ADD COLUMN IF NOT EXISTS refund_account_number VARCHAR(40) NULL,
+  ADD COLUMN IF NOT EXISTS refund_account_holder VARCHAR(160) NULL,
+  ADD COLUMN IF NOT EXISTS return_carrier VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS return_tracking_code VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS return_shipped_at DATETIME(6) NULL;
+
+ALTER TABLE exchange_requests
+  ADD COLUMN IF NOT EXISTS return_carrier VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS return_tracking_code VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS return_shipped_at DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS outbound_carrier VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS outbound_tracking_code VARCHAR(80) NULL;

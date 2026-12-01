@@ -65,10 +65,31 @@ public class Payment {
     @Column(name = "reference", length = 120)
     private String reference;
 
-    /** Hạn chót thanh toán (đối với QR/chuyển khoản) */
+    /** Hạn chót phiên mã QR (thường 15 phút) */
     @Column(name = "due_at")
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.LOCAL_DATE_TIME)
     private LocalDateTime dueAt;
+
+    /** Hạn chót giữ đơn chờ đối soát chuyển khoản QR (mặc định 24 giờ) */
+    @Column(name = "cancel_after_at")
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.LOCAL_DATE_TIME)
+    private LocalDateTime cancelAfterAt;
+
+    @Column(name = "claim_status", length = 24)
+    private String claimStatus;
+
+    @Column(name = "claim_reference", length = 140)
+    private String claimReference;
+
+    @Column(name = "claim_note", length = 500)
+    private String claimNote;
+
+    @Column(name = "claim_staff_note", length = 500)
+    private String claimStaffNote;
+
+    @Column(name = "claimed_at")
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.LOCAL_DATE_TIME)
+    private LocalDateTime claimedAt;
 
     /** FK → users.id của Admin/Shipper đã xác nhận thu tiền */
     @Column(name = "confirmed_by")

@@ -26,12 +26,12 @@ public class CartReadService {
                     item.quantity(),0,BigDecimal.ZERO,BigDecimal.ZERO,"UNAVAILABLE")); continue;
             }
             String availability="AVAILABLE";
-            try { pricing.requireAvailable(row,item.quantity()); } catch(OrderConflictException e) { availability=e.getMessage(); }
+            try { pricing.requirePurchasable(row,item.quantity(),false); } catch(OrderConflictException e) { availability=e.getMessage(); }
             BigDecimal price=pricing.unitPrice(row), total=price.multiply(BigDecimal.valueOf(item.quantity())); subtotal=subtotal.add(total);
             lines.add(new Line(""+item.variantId(),row.get("product_id").toString(),(String)row.get("slug"),(String)row.get("name"),
                 (String)row.get("sku"),(String)row.get("color_name"),(String)row.get("size_label"),(String)row.get("storage_key"),
                 (String)row.get("media_kind"),row.get("sprite_index")==null?null:((Number)row.get("sprite_index")).intValue(),
-                item.quantity(),((Number)row.get("stock_quantity")).intValue(),price,total,availability));
+                item.quantity(),pricing.purchasableStock(row,false),price,total,availability));
         }
         BigDecimal discount=BigDecimal.ZERO,shipping=BigDecimal.ZERO; String problem=null; boolean ready=false;
         if(!lines.isEmpty()) {

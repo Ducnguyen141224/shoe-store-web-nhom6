@@ -256,4 +256,67 @@ class BankHookReconciliationServiceTest {
         assertThat(okResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(okResponse.getBody()).containsEntry("success", true).containsEntry("status", "PAID");
     }
+    @Test
+    void paymentReferenceChangedWhileWaitingForLockIsRejectedEvenWhenAmountIsUnchanged() {
+        stubMatch("SLV7K9M2P4Q8R0", "PENDING_CONFIRMATION", 0);
+        qrPayment.setPaymentRevision(1);
+        qrPayment.setReference("SLV7K9M2P4Q8R1");
+        var result = service.reconcile(signal("SLV7K9M2P4Q8R0", "SLV7K9M2P4Q8R0",
+                new BigDecimal("850000"), "RACE-OLD-REF"), "pull", "{}");
+        assertThat(result.status()).isEqualTo("REJECTED");
+        assertThat(qrPayment.getStatus()).isEqualTo(PaymentStatus.UNPAID);
+        verify(payments, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void incomingTransferAfterQrFifteenMinutesStillReconcilesWithinTwentyFourHourHoldAndResolvesClaim() {
+        qrPayment.setDueAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+        qrPayment.setCancelAfterAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(20));
+        qrPayment.setClaimStatus("REPORTED");
+        stubMatch("SLV7K9M2P4Q8R0", "PENDING_CONFIRMATION", 0);
+        when(data.one(contains("FROM payment_events WHERE source=?"), eq(BankHookReconciliationService.EVENT_SOURCE), eq("REF:LATEWITHINHOLD")))
+                .thenReturn(null);
+        when(payments.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        lenient().when(data.update(contains("UPDATE orders SET status='CONFIRMED'"), any(), eq(101L))).thenReturn(1);
+
+        var result = service.reconcile(
+                signal("SLV7K9M2P4Q8R0", "SLV7K9M2P4Q8R0", new BigDecimal("850000"), "LATEWITHINHOLD"),
+                "pull",
+                "{}"
+        );
+
+        assertThat(result.status()).isEqualTo("PAID");
+        assertThat(qrPayment.getStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(qrPayment.getClaimStatus()).isEqualTo("RESOLVED");
+    }
+
+    @Test
+    void qrTransferR0ArrivingAfterCustomerSwitchedToCodConvertsOrderBackToPaidQrInsteadOfDoubleCharging() {
+        qrPayment.setMethod(PaymentMethod.COD);
+        qrPayment.setPaymentRevision(1);
+        qrPayment.setReference("SLV7K9M2P4Q8R1");
+        when(data.one(contains("UPPER(REPLACE(p.reference"), eq("SLV7K9M2P4Q8R0"))).thenReturn(null);
+        when(data.one(contains("UPPER(REPLACE(o.order_code"), eq("SLV7K9M2P4Q8R0"))).thenReturn(null);
+        when(data.one(contains("UPPER(REPLACE(o.order_code"), eq("SLV7K9M2P4Q8"))).thenReturn(Map.of(
+                "payment_id", 11L, "order_id", 101L, "user_id", 7L,
+                "order_code", "SLV7K9M2P4Q8", "reference", "SLV7K9M2P4Q8R1", "payment_revision", 1
+        ));
+        stubOrderLock("PENDING_CONFIRMATION");
+        when(data.one(contains("FROM payment_events WHERE source=?"), eq(BankHookReconciliationService.EVENT_SOURCE), eq("REF:CODSWITCH1")))
+                .thenReturn(null);
+        when(payments.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        lenient().when(data.update(contains("UPDATE orders SET status='CONFIRMED'"), any(), eq(101L))).thenReturn(1);
+
+        var result = service.reconcile(
+                signal("SLV7K9M2P4Q8R0", "SLV7K9M2P4Q8R0", new BigDecimal("850000"), "CODSWITCH1"),
+                "pull",
+                "{}"
+        );
+
+        assertThat(result.status()).isEqualTo("PAID");
+        assertThat(qrPayment.getMethod()).isEqualTo(PaymentMethod.BANK_QR);
+        assertThat(qrPayment.getStatus()).isEqualTo(PaymentStatus.PAID);
+        verify(data).update(contains("UPDATE orders SET payment_method='BANK_QR'"), any(), eq(101L));
+    }
+
 }

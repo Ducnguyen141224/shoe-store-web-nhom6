@@ -39,7 +39,9 @@ public class OrderMapper {
                 order.getOrderedAt().toInstant(ZoneOffset.UTC),
                 order.getUpdatedAt().toInstant(ZoneOffset.UTC),
                 order.getVersion(),
-                itemResponses
+                itemResponses,
+                order.getShippingCarrier(),
+                order.getTrackingCode()
         );
     }
 

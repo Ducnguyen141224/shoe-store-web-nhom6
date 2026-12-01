@@ -24,6 +24,12 @@ public class ExchangeService {
     private long windowDays=14;
     @Value("${soleva.after-sales.exchange-reserve-days:7}")
     private long reserveDays=7;
+    @Value("${soleva.after-sales.return-warehouse-name:Kho Hậu Mãi SOLEVA}")
+    private String returnWarehouseName="Kho Hậu Mãi SOLEVA";
+    @Value("${soleva.after-sales.return-warehouse-phone:0983823558}")
+    private String returnWarehousePhone="0983823558";
+    @Value("${soleva.after-sales.return-warehouse-address:Số 12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh}")
+    private String returnWarehouseAddress="Số 12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh";
 
     private long windowDays() { return windowDays>0 ? windowDays : 14; }
     private long reserveDays() { return reserveDays>0 ? reserveDays : 7; }
@@ -50,8 +56,8 @@ public class ExchangeService {
         requireOwner(order,user);
         int remaining=Math.max(0,((Number)item.get("quantity")).intValue()-data.claimed(itemId));
         String problem=eligibility(order,false);
-        if(problem!=null) return new Options(false,remaining,problem,List.of());
-        if(remaining==0) return new Options(false,0,"Số lượng của dòng hàng đã được yêu cầu đổi hết.",List.of());
+        if(problem!=null) return new Options(false,remaining,problem,List.of(),returnWarehouseName,returnWarehousePhone,returnWarehouseAddress);
+        if(remaining==0) return new Options(false,0,"Số lượng của dòng hàng đã được yêu cầu đổi hết.",List.of(),returnWarehouseName,returnWarehousePhone,returnWarehouseAddress);
         long original=number(item,"variant_id"); long product=productId(original);
         var variants=data.query("""
             SELECT v.id,c.name color,s.label size,v.stock_quantity stock FROM product_variants v
@@ -66,7 +72,7 @@ public class ExchangeService {
                 int available=Math.max(0,stock-data.reserved(variantId,0L,false));
                 return new Variant(r.get("id").toString(),(String)r.get("color"),(String)r.get("size"),available);
             }).filter(v->v.stock()>0).toList();
-        return new Options(!variants.isEmpty(),remaining,variants.isEmpty()?"Chưa có size/màu khác còn hàng để đổi.":"Đổi size/màu cùng sản phẩm trong vòng "+windowDays()+" ngày, không thu chênh lệch giá. Shop giữ size mới "+reserveDays()+" ngày sau khi duyệt.",variants);
+        return new Options(!variants.isEmpty(),remaining,variants.isEmpty()?"Chưa có size/màu khác còn hàng để đổi.":"Đổi size/màu cùng sản phẩm trong vòng "+windowDays()+" ngày, không thu chênh lệch giá. Shop giữ size mới "+reserveDays()+" ngày sau khi duyệt.",variants,returnWarehouseName,returnWarehousePhone,returnWarehouseAddress);
     }
 
     public View create(long user,Create request) { return write(()->createInside(user,request)); }
@@ -110,6 +116,18 @@ public class ExchangeService {
         event(id,user,"CANCELLED","Khách hàng hủy yêu cầu."); return view(id);
     }
 
+    public View submitReturnShipment(long id,long user,Shipment request) { return write(()->submitReturnShipmentInside(id,user,request)); }
+    private View submitReturnShipmentInside(long id,long user,Shipment request) {
+        var row=locked(id); if(number(row,"user_id")!=user) throw missing();
+        if(!"APPROVED".equals(row.get("status"))) throw error(409,"EXCHANGE_STATE","Chỉ cập nhật vận đơn gửi trả khi shop đã duyệt giữ size.");
+        version(row,request.version());
+        String carrier=request.carrier().trim(), tracking=request.trackingCode().trim();
+        data.update("UPDATE exchange_requests SET return_carrier=?,return_tracking_code=?,return_shipped_at=UTC_TIMESTAMP(6),reserve_expires_at=GREATEST(COALESCE(reserve_expires_at,UTC_TIMESTAMP(6)),DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 14 DAY)),version=version+1 WHERE id=?",
+                carrier,tracking,id);
+        event(id,user,"APPROVED","Khách đã gửi hàng đổi qua "+carrier+" · MVĐ: "+tracking+" (gia hạn giữ size 14 ngày).");
+        return view(id);
+    }
+
     public View process(long id,long actor,Decision request) { return write(()->processInside(id,actor,request)); }
     public View quickComplete(long id,long actor,QuickComplete request) { return write(()->quickCompleteInside(id,actor,request)); }
 
@@ -123,7 +141,7 @@ public class ExchangeService {
         String note=resolveExchangeNote(request.status(),request.note());
         LocalDateTime reserveExpiresAt=null;
         if("APPROVED".equals(request.status()) || "COMPLETED".equals(request.status())) {
-            var order=order(number(row,"order_id"),false); String problem=eligibility(order,true);
+            var order=order(number(row,"order_id"),false); String problem=eligibility(order,true,date(row.get("created_at")));
             if(problem!=null) throw error(409,"EXCHANGE_NOT_ELIGIBLE",problem);
         }
         if("APPROVED".equals(request.status())) {
@@ -136,11 +154,17 @@ public class ExchangeService {
             if(available<quantity) throw error(409,"INSUFFICIENT_STOCK","Size/màu thay thế không đủ tồn kho khả dụng để giữ chỗ.");
             reserveExpiresAt=LocalDateTime.now(ZoneOffset.UTC).plusDays(reserveDays());
         }
+        String outCarrier=blankOrNull(request.outboundCarrier()), outTracking=blankOrNull(request.outboundTrackingCode());
         if("COMPLETED".equals(request.status())) {
             completeExchangeStock(row,id,actor,request.receivedReturned(),request.restockReturned());
         }
-        data.update("UPDATE exchange_requests SET status=?,staff_note=?,processed_by=?,restock_returned=?,reserve_expires_at=?,version=version+1 WHERE id=?",
-                request.status(),note,actor,"COMPLETED".equals(request.status()) && request.restockReturned(),reserveExpiresAt,id);
+        if("COMPLETED".equals(request.status()) && (outCarrier!=null || outTracking!=null)) {
+            data.update("UPDATE exchange_requests SET status=?,staff_note=?,processed_by=?,restock_returned=?,reserve_expires_at=?,outbound_carrier=?,outbound_tracking_code=?,version=version+1 WHERE id=?",
+                    request.status(),note,actor,request.restockReturned(),reserveExpiresAt,outCarrier,outTracking,id);
+        } else {
+            data.update("UPDATE exchange_requests SET status=?,staff_note=?,processed_by=?,restock_returned=?,reserve_expires_at=?,version=version+1 WHERE id=?",
+                    request.status(),note,actor,"COMPLETED".equals(request.status()) && request.restockReturned(),reserveExpiresAt,id);
+        }
         event(id,actor,request.status(),note);
         notifyExchange(row,id,request.status(),note);
         return view(id);
@@ -151,16 +175,24 @@ public class ExchangeService {
         if("COMPLETED".equals(before)) return view(id);
         version(row,request.version());
         if(!"REQUESTED".equals(before)) throw error(409,"EXCHANGE_STATE","Chỉ hoàn tất trực tiếp cho yêu cầu đang chờ duyệt.");
-        var order=order(number(row,"order_id"),false); String problem=eligibility(order,true);
+        var order=order(number(row,"order_id"),false); String problem=eligibility(order,true,date(row.get("created_at")));
         if(problem!=null) throw error(409,"EXCHANGE_NOT_ELIGIBLE",problem);
         completeExchangeStock(row,id,actor,request.receivedReturned(),request.restockReturned());
         String note=resolveExchangeNote("COMPLETED",request.note());
-        data.update("UPDATE exchange_requests SET status='COMPLETED',staff_note=?,processed_by=?,restock_returned=?,reserve_expires_at=NULL,version=version+1 WHERE id=?",
-                note,actor,request.restockReturned(),id);
+        String outCarrier=blankOrNull(request.outboundCarrier()), outTracking=blankOrNull(request.outboundTrackingCode());
+        if(outCarrier!=null || outTracking!=null) {
+            data.update("UPDATE exchange_requests SET status='COMPLETED',staff_note=?,processed_by=?,restock_returned=?,reserve_expires_at=NULL,outbound_carrier=?,outbound_tracking_code=?,version=version+1 WHERE id=?",
+                    note,actor,request.restockReturned(),outCarrier,outTracking,id);
+        } else {
+            data.update("UPDATE exchange_requests SET status='COMPLETED',staff_note=?,processed_by=?,restock_returned=?,reserve_expires_at=NULL,version=version+1 WHERE id=?",
+                    note,actor,request.restockReturned(),id);
+        }
         event(id,actor,"COMPLETED",note);
         notifyExchange(row,id,"COMPLETED",note);
         return view(id);
     }
+
+    private static String blankOrNull(String v) { return v==null||v.isBlank()?null:v.trim(); }
 
     private void completeExchangeStock(Map<String,Object> row,long id,long actor,boolean receivedReturned,boolean restockReturned) {
         if(!receivedReturned) throw error(400,"RETURN_NOT_RECEIVED","Cần xác nhận đã nhận và kiểm tra hàng trả trước khi hoàn tất.");
@@ -227,8 +259,11 @@ public class ExchangeService {
     private long productId(long variant) { var row=data.one("SELECT product_id FROM product_variants WHERE id=?",variant); if(row==null) throw missing(); return number(row,"product_id"); }
     private void requireOwner(Map<String,Object> order,long user) { if(number(order,"user_id")!=user) throw missing(); }
     private String eligibility(Map<String,Object> order,boolean lock) {
+        return eligibility(order,lock,LocalDateTime.now(ZoneOffset.UTC));
+    }
+    private String eligibility(Map<String,Object> order,boolean lock,LocalDateTime submittedAt) {
         if(!"COMPLETED".equals(order.get("status"))) return "Chỉ yêu cầu đổi hàng sau khi đơn đã hoàn thành.";
-        if(order.get("updated_at")!=null && date(order.get("updated_at")).plusDays(windowDays()).isBefore(LocalDateTime.now(ZoneOffset.UTC)))
+        if(order.get("updated_at")!=null && date(order.get("updated_at")).plusDays(windowDays()).isBefore(submittedAt==null?LocalDateTime.now(ZoneOffset.UTC):submittedAt))
             return "Đã quá thời hạn đổi hàng "+windowDays()+" ngày kể từ khi đơn hàng hoàn thành.";
         var payment=data.one("SELECT status FROM payments WHERE order_id=?"+(lock?" FOR UPDATE":""),number(order,"id"));
         return payment==null || !List.of("PAID","PARTIALLY_REFUNDED","REFUND_PENDING").contains(payment.get("status"))?"Đơn cần được xác nhận đã thanh toán và chưa hoàn tiền toàn bộ.":null;
@@ -252,7 +287,9 @@ public class ExchangeService {
                 (String)r.get("order_code"),(String)r.get("customer_name"),(String)r.get("customer_email"),(String)r.get("product_name"),
                 (String)r.get("original_color"),(String)r.get("original_size"),(String)r.get("replacement_color"),(String)r.get("replacement_size"),
                 ((Number)r.get("quantity")).intValue(),(String)r.get("reason"),(String)r.get("status"),(String)r.get("staff_note"),truth(r.get("restock_returned")),
-                number(r,"version"),date(r.get("created_at")),date(r.get("updated_at")),date(r.get("reserve_expires_at")),history);
+                number(r,"version"),date(r.get("created_at")),date(r.get("updated_at")),date(r.get("reserve_expires_at")),history,
+                (String)r.get("return_carrier"),(String)r.get("return_tracking_code"),date(r.get("return_shipped_at")),
+                (String)r.get("outbound_carrier"),(String)r.get("outbound_tracking_code"));
     }
     private long number(Map<String,Object> row,String key) { return ((Number)row.get(key)).longValue(); }
     private <T> T write(java.util.function.Supplier<T> work) {

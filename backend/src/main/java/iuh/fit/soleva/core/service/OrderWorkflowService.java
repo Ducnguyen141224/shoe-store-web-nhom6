@@ -31,9 +31,19 @@ public class OrderWorkflowService {
 
     @Value("${soleva.payment.vietqr.expire-minutes:15}")
     private long qrExpireMinutes = 15;
+    @Value("${soleva.payment.vietqr.order-hold-hours:24}")
+    private long qrOrderHoldHours = 24;
+    @Value("${soleva.orders.max-unpaid-qr-per-user:3}")
+    private int maxUnpaidQrPerUser = 3;
 
     private long qrExpireMinutes() {
         return qrExpireMinutes > 0 ? qrExpireMinutes : 15;
+    }
+    private long qrOrderHoldHours() {
+        return qrOrderHoldHours > 0 ? qrOrderHoldHours : 24;
+    }
+    private int maxUnpaidQrPerUser() {
+        return maxUnpaidQrPerUser > 0 ? maxUnpaidQrPerUser : 3;
     }
 
     public record OrderView(OrderDetailResponse order, Map<String,Object> payment,
@@ -73,6 +83,16 @@ public class OrderWorkflowService {
             String cartKey = "cart-" + hash(cart.identity + ":" + cart.version);
             if (data.one("SELECT id FROM order_requests WHERE user_id=? AND idempotency_key=?", userId, cartKey) != null)
                 throw conflict("CART_ALREADY_ORDERED", "Phiên bản giỏ này đã được đặt.");
+            if (request.paymentMethod() == PaymentMethod.BANK_QR) {
+                var unpaidQrRow = data.one("""
+                    SELECT COUNT(*) n FROM orders o JOIN payments p ON p.order_id=o.id
+                    WHERE o.user_id=? AND o.status IN ('PENDING_CONFIRMATION','CONFIRMED')
+                      AND p.method='BANK_QR' AND p.status='UNPAID'
+                    """, userId);
+                if (unpaidQrRow != null && unpaidQrRow.get("n") instanceof Number n && n.intValue() >= maxUnpaidQrPerUser()) {
+                    throw conflict("TOO_MANY_UNPAID_QR", "Bạn đang có quá nhiều đơn chuyển khoản QR chưa thanh toán. Vui lòng hoàn tất thanh toán, đổi sang COD hoặc hủy đơn cũ trước khi đặt thêm đơn QR.");
+                }
+            }
             var selectedIds = quoted.lines().stream().map(CheckoutQuote.Line::variantId).toList();
             CheckoutQuote current = pricing.calculate(CheckoutPricingService.select(cart, null, selectedIds), userId, true);
             if (!quoted.fingerprint().equals(current.fingerprint()))
@@ -122,12 +142,14 @@ public class OrderWorkflowService {
                 data.update("INSERT INTO coupon_redemptions(coupon_id,user_id,order_id,discount_amount) VALUES(?,?,?,?)",
                         order.getCouponId(), userId, order.getId(), order.getDiscountAmount());
             }
+            LocalDateTime nowUtc = LocalDateTime.now(ZoneOffset.UTC);
             data.update("""
-                INSERT INTO payments(order_id,method,amount,reference,due_at)
-                VALUES(?,?,?,?,?)
+                INSERT INTO payments(order_id,method,amount,reference,due_at,cancel_after_at)
+                VALUES(?,?,?,?,?,?)
                 """, order.getId(), order.getPaymentMethod().name(), order.getTotalAmount(),
                     order.getOrderCode() + "R0",
-                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(qrExpireMinutes()) : null);
+                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? nowUtc.plusMinutes(qrExpireMinutes()) : null,
+                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? nowUtc.plusHours(qrOrderHoldHours()) : null);
             history(order, null, order.getStatus(), userId, "Đặt hàng");
             outbox(order, "ORDER_CREATED", "created-" + order.getId());
             for (String requestKey : List.of(key, cartKey))
@@ -154,6 +176,10 @@ public class OrderWorkflowService {
     }
 
     public OrderPage list(long userId, boolean admin, String q, String filter, String date, int page, int size) {
+        return list(userId, admin, q, filter, date, "", page, size);
+    }
+
+    public OrderPage list(long userId, boolean admin, String q, String filter, String date, String claim, int page, int size) {
         if (page < 0 || size < 1 || size > 50 || page > 100000)
             throw conflict("INVALID_PAGE", "Trang không hợp lệ; kích thước trang tối đa 50.");
         return tx.execute(s -> {
@@ -167,6 +193,9 @@ public class OrderWorkflowService {
             if (filter != null && !filter.isBlank()) {
                 try { OrderStatus.valueOf(filter); } catch (IllegalArgumentException e) { throw conflict("INVALID_STATUS", "Trạng thái không hợp lệ."); }
                 where.append(" AND status=?"); args.add(filter);
+            }
+            if (admin && "REPORTED".equalsIgnoreCase(claim == null ? "" : claim.trim())) {
+                where.append(" AND status IN ('PENDING_CONFIRMATION','CONFIRMED') AND EXISTS (SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.method = 'BANK_QR' AND p.status = 'UNPAID' AND p.claim_status = 'REPORTED')");
             }
             if (date != null && !date.isBlank()) {
                 LocalDate day;
@@ -190,12 +219,17 @@ public class OrderWorkflowService {
             if (!List.of(OrderStatus.PENDING_CONFIRMATION, OrderStatus.CONFIRMED).contains(order.getStatus())
                     || !"UNPAID".equals(payment.get("status")))
                 throw conflict("ORDER_NOT_EDITABLE", "Chỉ sửa đơn chưa giao và chưa thanh toán.");
+            if ("REPORTED".equals(payment.get("claim_status")))
+                throw conflict("CLAIM_PENDING", "Đơn đang có khiếu nại chuyển khoản chờ kiểm tra, không thể chỉnh sửa số lượng.");
+            var pendingCancel = data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED' FOR UPDATE", id);
+            if (pendingCancel != null && pendingCancel.get("id") != null)
+                throw conflict("CANCELLATION_PENDING", "Đơn đang có yêu cầu hủy chờ duyệt, không thể chỉnh sửa số lượng.");
             var lines = items.findAllByOrder_IdOrderByIdAsc(id);
             OrderItem target = lines.stream().filter(i -> i.getId() == itemId).findFirst().orElseThrow(OrderNotFoundException::new);
             if (quantity < 1 || quantity > 999) throw conflict("INVALID_QUANTITY", "Số lượng phải từ 1 đến 999.");
             lockVariants(lines);
             int delta = quantity - target.getQuantity();
-            if (delta > 0) pricing.requireAvailable(data.variant(target.getVariantId(), true), delta);
+            if (delta > 0) pricing.requirePurchasable(data.variant(target.getVariantId(), true), delta, true);
             if (delta != 0) changeStock(target.getVariantId(), -delta, id, "ORDER_ITEM_EDIT",
                     "edit-" + id + "-" + itemId + "-" + version, actor);
             target.setQuantity(quantity);
@@ -210,10 +244,12 @@ public class OrderWorkflowService {
             if (order.getCouponId() != null)
                 data.update("UPDATE coupon_redemptions SET discount_amount=? WHERE order_id=?", order.getDiscountAmount(), id);
             int revision = ((Number)payment.get("payment_revision")).intValue() + 1;
+            LocalDateTime editNow = LocalDateTime.now(ZoneOffset.UTC);
             data.update("""
-                UPDATE payments SET amount=?, payment_revision=?, reference=?, due_at=?,version=version+1 WHERE order_id=?
+                UPDATE payments SET amount=?, payment_revision=?, reference=?, due_at=?, cancel_after_at=?, version=version+1 WHERE order_id=?
                 """, order.getTotalAmount(), revision, order.getOrderCode() + "R" + revision,
-                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? LocalDateTime.now(ZoneOffset.UTC).plusMinutes(qrExpireMinutes()) : null, id);
+                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? editNow.plusMinutes(qrExpireMinutes()) : null,
+                    order.getPaymentMethod() == PaymentMethod.BANK_QR ? editNow.plusHours(qrOrderHoldHours()) : null, id);
             touch(order);
             history(order, order.getStatus(), order.getStatus(), actor, "Sửa số lượng SKU " + target.getSkuSnapshot() + " thành " + quantity);
             outbox(order, "ORDER_UPDATED", "edit-" + id + "-" + order.getVersion());
@@ -222,12 +258,17 @@ public class OrderWorkflowService {
     }
 
     public OrderView transition(long id, OrderStatus next, String reason, long version, long actor) {
+        return transition(id, next, reason, null, null, version, actor);
+    }
+
+    public OrderView transition(long id, OrderStatus next, String reason, String shippingCarrier, String trackingCode, long version, long actor) {
         return orderTransaction(id, actor, s -> {
             Order order = owned(id, actor, true, true);
             checkVersion(order, version);
             var payment = payment(order, true);
-            if (next == OrderStatus.CANCELLED) return cancelInside(order, payment, reason, actor, true, true);
-            if(data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED' FOR UPDATE",id)!=null)
+            if (next == OrderStatus.CANCELLED) return cancelInside(order, payment, reason, actor, true, true, true);
+            var pendingCancel = data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED' FOR UPDATE",id);
+            if(pendingCancel != null && pendingCancel.get("id") != null)
                 throw conflict("CANCELLATION_PENDING","Đơn có yêu cầu hủy chờ duyệt. Hãy xử lý tại Hủy / Đổi / Trả trước.");
             OrderStatus before = order.getStatus();
             boolean valid = before == OrderStatus.PENDING_CONFIRMATION && next == OrderStatus.CONFIRMED
@@ -238,11 +279,58 @@ public class OrderWorkflowService {
                 throw conflict("PAYMENT_REQUIRED", "Đơn QR cần xác nhận thanh toán trước khi xử lý tiếp.");
             if (next == OrderStatus.COMPLETED && !"PAID".equals(payment.get("status")))
                 throw conflict("PAYMENT_REQUIRED", "Cần xác nhận đã thu COD trước khi hoàn thành đơn.");
+            String historyReason = reason;
+            if (next == OrderStatus.SHIPPING) {
+                String carrier = shippingCarrier == null || shippingCarrier.isBlank() ? null : shippingCarrier.trim();
+                String tracking = trackingCode == null || trackingCode.isBlank() ? null : trackingCode.trim();
+                if (carrier != null) order.setShippingCarrier(carrier);
+                if (tracking != null) order.setTrackingCode(tracking);
+                if ((historyReason == null || historyReason.isBlank()) && (carrier != null || tracking != null)) {
+                    historyReason = "Bàn giao vận chuyển" + (carrier != null ? ": " + carrier : "") + (tracking != null ? " · MVĐ: " + tracking : "");
+                }
+            }
             order.setStatus(next);
             touch(order);
-            history(order, before, next, actor, reason);
-            outbox(order, "ORDER_UPDATED", "transition-" + id + "-" + order.getVersion(), reason, (String) payment.get("status"));
+            history(order, before, next, actor, historyReason);
+            outbox(order, "ORDER_UPDATED", "transition-" + id + "-" + order.getVersion(), historyReason, (String) payment.get("status"));
             return view(order, true);
+        });
+    }
+
+    public OrderView updateTracking(long id, String shippingCarrier, String trackingCode, long version, long actor) {
+        return orderTransaction(id, actor, s -> {
+            Order order = owned(id, actor, true, true);
+            checkVersion(order, version);
+            if (!List.of(OrderStatus.CONFIRMED, OrderStatus.SHIPPING).contains(order.getStatus()))
+                throw conflict("TRACKING_NOT_EDITABLE", "Chỉ cập nhật mã vận đơn khi đơn đã xác nhận hoặc đang giao hàng.");
+            String carrier = shippingCarrier == null || shippingCarrier.isBlank() ? null : shippingCarrier.trim();
+            String tracking = trackingCode == null || trackingCode.isBlank() ? null : trackingCode.trim();
+            order.setShippingCarrier(carrier);
+            order.setTrackingCode(tracking);
+            touch(order);
+            String note = (carrier == null && tracking == null)
+                    ? "Đã xóa thông tin mã vận đơn"
+                    : "Cập nhật vận đơn" + (carrier != null ? ": " + carrier : "") + (tracking != null ? " · MVĐ: " + tracking : "");
+            history(order, order.getStatus(), order.getStatus(), actor, note);
+            outbox(order, "ORDER_UPDATED", "tracking-" + id + "-" + order.getVersion(), note, null);
+            return view(order, true);
+        });
+    }
+
+    public OrderView updateCustomerShippingInfo(long id, long userId, OrderMutationRequest.ShippingInfo request) {
+        return orderTransaction(id, userId, s -> {
+            Order order = owned(id, userId, false, true);
+            checkVersion(order, request.version());
+            if (order.getStatus() != OrderStatus.PENDING_CONFIRMATION)
+                throw conflict("SHIPPING_INFO_LOCKED", "Chỉ sửa thông tin nhận hàng khi đơn còn chờ xác nhận.");
+            order.setRecipientName(request.recipientName().trim());
+            order.setRecipientPhone(request.recipientPhone().trim());
+            order.setShippingAddress(request.shippingAddress().trim());
+            order.setCustomerNote(request.customerNote() == null || request.customerNote().isBlank() ? null : request.customerNote().trim());
+            touch(order);
+            history(order, order.getStatus(), order.getStatus(), userId, "Khách cập nhật thông tin người nhận / địa chỉ giao hàng");
+            outbox(order, "ORDER_UPDATED", "shipping-info-" + id + "-" + order.getVersion(), "Đã cập nhật thông tin người nhận hàng.", null);
+            return view(order, false);
         });
     }
 
@@ -255,11 +343,20 @@ public class OrderWorkflowService {
             Order order = owned(id, userId, admin, true);
             if (order.getStatus() == OrderStatus.CANCELLED) return view(order, admin);
             checkVersion(order, version);
-            return cancelInside(order, payment(order, true), reason, userId, admin, returnedStockReceived);
+            return cancelInside(order, payment(order, true), reason, userId, admin, returnedStockReceived, true);
         });
     }
 
-    private OrderView cancelInside(Order order, Map<String,Object> payment, String reason, Long actor, boolean admin, boolean returnedStockReceived) {
+    public OrderView cancelFromAfterSales(long id, long userId, boolean admin, String reason, long version) {
+        return orderTransaction(id, userId, s -> {
+            Order order = owned(id, userId, admin, true);
+            if (order.getStatus() == OrderStatus.CANCELLED) return view(order, admin);
+            checkVersion(order, version);
+            return cancelInside(order, payment(order, true), reason, userId, admin, true, false);
+        });
+    }
+
+    private OrderView cancelInside(Order order, Map<String,Object> payment, String reason, Long actor, boolean admin, boolean returnedStockReceived, boolean closePendingCancel) {
         if (reason == null || reason.isBlank() || reason.length() > 1000)
             throw conflict("REASON_REQUIRED", "Cần lý do hủy tối đa 1000 ký tự.");
         if (order.getStatus() != OrderStatus.PENDING_CONFIRMATION
@@ -267,6 +364,10 @@ public class OrderWorkflowService {
             throw conflict("ORDER_NOT_CANCELLABLE", "Đơn không còn được phép hủy.");
         if (order.getStatus() == OrderStatus.SHIPPING && !returnedStockReceived)
             throw conflict("GOODS_NOT_RECEIVED", "Cần xác nhận đã nhận lại hàng hoàn về kho trước khi hủy đơn đang giao.");
+        Map<String, Object> pendingCancel = closePendingCancel
+                ? data.one("SELECT id, refund_bank_name, refund_account_number, refund_account_holder FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED' FOR UPDATE", order.getId())
+                : null;
+        boolean hasPendingCancel = pendingCancel != null && pendingCancel.get("id") != null;
         OrderStatus before = order.getStatus();
         var lines = items.findAllByOrder_IdOrderByIdAsc(order.getId());
         lockVariants(lines);
@@ -282,19 +383,75 @@ public class OrderWorkflowService {
         }
         String nextPaymentStatus = (String) payment.get("status");
         if ("PAID".equals(payment.get("status"))) {
-            data.update("INSERT INTO refunds(payment_id,operation_key,amount,reason) VALUES(?,?,?,?)",
-                    payment.get("id"), "cancel-" + order.getId(), payment.get("amount"), reason);
+            String bName = hasPendingCancel && pendingCancel.get("refund_bank_name") != null ? String.valueOf(pendingCancel.get("refund_bank_name")).trim() : null;
+            String aNum = hasPendingCancel && pendingCancel.get("refund_account_number") != null ? String.valueOf(pendingCancel.get("refund_account_number")).trim() : null;
+            String aHolder = hasPendingCancel && pendingCancel.get("refund_account_holder") != null ? String.valueOf(pendingCancel.get("refund_account_holder")).trim() : null;
+            if (bName == null || bName.isBlank() || aNum == null || aNum.isBlank() || aHolder == null || aHolder.isBlank()) {
+                var uBank = data.one("SELECT refund_bank_name, refund_account_number, refund_account_holder FROM users WHERE id=?", order.getUserId());
+                if (uBank != null && uBank.get("refund_bank_name") != null && uBank.get("refund_account_number") != null && uBank.get("refund_account_holder") != null) {
+                    bName = String.valueOf(uBank.get("refund_bank_name")).trim();
+                    aNum = String.valueOf(uBank.get("refund_account_number")).trim();
+                    aHolder = String.valueOf(uBank.get("refund_account_holder")).trim();
+                }
+            }
+            if (bName != null && !bName.isBlank() && aNum != null && !aNum.isBlank() && aHolder != null && !aHolder.isBlank()) {
+                data.update("INSERT INTO refunds(payment_id,operation_key,amount,reason,bank_name,account_number,account_holder,bank_account_updated_at) VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
+                        payment.get("id"), "cancel-" + order.getId(), payment.get("amount"), reason, bName, aNum, aHolder);
+            } else {
+                data.update("INSERT INTO refunds(payment_id,operation_key,amount,reason) VALUES(?,?,?,?)",
+                        payment.get("id"), "cancel-" + order.getId(), payment.get("amount"), reason);
+            }
             data.update("UPDATE payments SET status='REFUND_PENDING',version=version+1 WHERE id=?", payment.get("id"));
             nextPaymentStatus = "REFUND_PENDING";
         } else if ("UNPAID".equals(payment.get("status"))) {
-            data.update("UPDATE payments SET status='CANCELLED',version=version+1 WHERE id=?", payment.get("id"));
+            data.update("UPDATE payments SET status='CANCELLED', claim_status=CASE WHEN claim_status='REPORTED' THEN 'RESOLVED' ELSE claim_status END, version=version+1 WHERE id=?", payment.get("id"));
             nextPaymentStatus = "CANCELLED";
+        }
+        if (hasPendingCancel) {
+            long reqId = ((Number) pendingCancel.get("id")).longValue();
+            var refRow = "REFUND_PENDING".equals(nextPaymentStatus)
+                    ? data.one("SELECT id, amount FROM refunds WHERE operation_key=?", "cancel-" + order.getId())
+                    : null;
+            Long refId = refRow != null && refRow.get("id") != null ? ((Number) refRow.get("id")).longValue() : null;
+            BigDecimal refAmt = refRow != null && refRow.get("amount") != null ? (BigDecimal) refRow.get("amount") : BigDecimal.ZERO;
+            Long processActor = actor != null ? actor : order.getUserId();
+            data.update("UPDATE after_sales_requests SET status='COMPLETED', staff_note=?, processed_by=?, refund_id=?, refund_amount=?, version=version+1 WHERE id=?",
+                    reason, processActor, refId, refAmt, reqId);
+            data.update("INSERT INTO after_sales_events(request_id,actor_id,status,note) VALUES(?,?,?,?)",
+                    reqId, processActor, "COMPLETED", reason);
         }
         order.setStatus(OrderStatus.CANCELLED);
         touch(order);
         history(order, before, order.getStatus(), actor, reason);
         outbox(order, "ORDER_CANCELLED", "cancel-" + order.getId(), reason, nextPaymentStatus);
         return view(order, admin);
+    }
+
+    public OrderView switchQrOrderToCod(long id, long userId, long version) {
+        return orderTransaction(id, userId, s -> {
+            Order order = owned(id, userId, false, true);
+            checkVersion(order, version);
+            if (order.getStatus() != OrderStatus.PENDING_CONFIRMATION || order.getPaymentMethod() != PaymentMethod.BANK_QR)
+                throw conflict("SWITCH_COD_NOT_ALLOWED", "Chỉ đổi sang COD khi đơn chuyển khoản QR đang chờ xác nhận.");
+            var payment = payment(order, true);
+            if (!"UNPAID".equals(payment.get("status")))
+                throw conflict("SWITCH_COD_NOT_ALLOWED", "Đơn hàng đã xử lý thanh toán, không thể đổi phương thức.");
+            if ("REPORTED".equals(payment.get("claim_status")))
+                throw conflict("CLAIM_PENDING", "Đơn đang chờ cửa hàng kiểm tra chuyển khoản bạn đã báo, không thể đổi sang COD.");
+            order.setPaymentMethod(PaymentMethod.COD);
+            touch(order);
+            int rev = ((Number) payment.get("payment_revision")).intValue() + 1;
+            data.update("""
+                UPDATE payments SET method='COD', payment_revision=?, reference=?, due_at=NULL, cancel_after_at=NULL,
+                    claim_status=NULL, claim_reference=NULL, claim_note=NULL, claim_staff_note=NULL, claimed_at=NULL,
+                    version=version+1 WHERE id=?
+                """, rev, order.getOrderCode() + "R" + rev, payment.get("id"));
+            history(order, OrderStatus.PENDING_CONFIRMATION, OrderStatus.PENDING_CONFIRMATION, userId,
+                    "Khách đổi phương thức thanh toán từ Chuyển khoản QR sang COD");
+            outbox(order, "ORDER_UPDATED", "switch-cod-" + id + "-" + order.getVersion(),
+                    "Đã đổi sang thanh toán khi nhận hàng (COD)", "UNPAID");
+            return view(order, false);
+        });
     }
 
     public List<Map<String,Object>> reorderPreview(long id, long userId) {
@@ -307,7 +464,7 @@ public class OrderWorkflowService {
                 result.put("name", item.getProductNameSnapshot());
                 var row = data.variant(item.getVariantId(), false);
                 try {
-                    pricing.requireAvailable(row, item.getQuantity());
+                    pricing.requirePurchasable(row, item.getQuantity(), false);
                     result.put("available", true);
                     result.put("unitPrice", pricing.unitPrice(row).toPlainString());
                 } catch (OrderConflictException e) {
@@ -392,13 +549,18 @@ public class OrderWorkflowService {
                 key, order.getUserId(), template, order.getRecipientEmail(), pricing.encode(payload));
     }
     private OrderView view(Order order, boolean admin) {
-        var payment = data.one("SELECT status,method,amount,reference,due_at FROM payments WHERE order_id=?", order.getId());
+        var payment = data.one("SELECT status,method,amount,reference,due_at,cancel_after_at,claim_status,claim_reference,claim_note,claim_staff_note,claimed_at FROM payments WHERE order_id=?", order.getId());
         if (payment != null && payment.get("amount") != null) payment.put("amount", payment.get("amount").toString());
+        if (payment != null && "REFUND_PENDING".equals(payment.get("status"))) {
+            var missingRow = data.one("SELECT r.id FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=? AND r.status='PENDING' AND (r.bank_name IS NULL OR r.account_number IS NULL OR r.account_holder IS NULL) LIMIT 1", order.getId());
+            payment.put("missing_refund_bank", missingRow != null && missingRow.get("id") != null);
+        }
         var actions = new ArrayList<String>();
         String paid = payment == null ? "MISSING" : (String)payment.get("status");
         if (admin && List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED,OrderStatus.SHIPPING).contains(order.getStatus()))
             actions.add("CANCEL");
         if (!admin && List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED).contains(order.getStatus())) actions.add("REQUEST_CANCEL");
+        if (!admin && order.getStatus() == OrderStatus.PENDING_CONFIRMATION) actions.add("EDIT_SHIPPING_INFO");
         if (admin) {
             if (List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED).contains(order.getStatus()) && "UNPAID".equals(paid)) actions.add("EDIT_ITEMS");
             if (order.getStatus() == OrderStatus.PENDING_CONFIRMATION && (order.getPaymentMethod() == PaymentMethod.COD || "PAID".equals(paid))) actions.add("CONFIRMED");
@@ -425,19 +587,26 @@ public class OrderWorkflowService {
     public void expireQrOrders() {
         var due = data.query("""
             SELECT o.id FROM orders o JOIN payments p ON p.order_id=o.id
-            WHERE p.method='BANK_QR' AND p.status='UNPAID' AND p.due_at<UTC_TIMESTAMP(6)
-              AND o.status IN ('PENDING_CONFIRMATION','CONFIRMED') LIMIT 100
+            WHERE p.method='BANK_QR' AND p.status='UNPAID' AND COALESCE(p.cancel_after_at, p.due_at)<UTC_TIMESTAMP(6)
+              AND COALESCE(p.claim_status, '') <> 'REPORTED'
+              AND o.status IN ('PENDING_CONFIRMATION','CONFIRMED')
+            ORDER BY COALESCE(p.cancel_after_at, p.due_at) ASC LIMIT 100
             """);
         for (var row : due) {
-            orderTransaction(((Number)row.get("id")).longValue(), null, s -> {
-                Order order = orders.findLockedById(((Number)row.get("id")).longValue()).orElseThrow();
-                var pay = payment(order, true);
-                if ("UNPAID".equals(pay.get("status")) && pay.get("due_at") != null
-                        && date(pay.get("due_at")).isBefore(LocalDateTime.now(ZoneOffset.UTC))
-                        && List.of(OrderStatus.PENDING_CONFIRMATION, OrderStatus.CONFIRMED).contains(order.getStatus()))
-                    cancelInside(order, pay, "Thanh toán không thành công: hết hạn chuyển khoản QR", null, true, true);
-                return null;
-            });
+            try {
+                orderTransaction(((Number)row.get("id")).longValue(), null, s -> {
+                    Order order = orders.findLockedById(((Number)row.get("id")).longValue()).orElseThrow();
+                    var pay = payment(order, true);
+                    Object deadline = pay.get("cancel_after_at") != null ? pay.get("cancel_after_at") : pay.get("due_at");
+                    if ("UNPAID".equals(pay.get("status")) && !"REPORTED".equals(pay.get("claim_status"))
+                            && deadline != null && date(deadline).isBefore(LocalDateTime.now(ZoneOffset.UTC))
+                            && List.of(OrderStatus.PENDING_CONFIRMATION, OrderStatus.CONFIRMED).contains(order.getStatus()))
+                        cancelInside(order, pay, "Thanh toán không thành công: quá hạn 24 giờ chưa nhận được chuyển khoản QR", null, true, true, true);
+                    return null;
+                });
+            } catch (RuntimeException ignored) {
+                // Keep batch resilient so one failing row cannot stall subsequent expired QR orders.
+            }
         }
     }
 }

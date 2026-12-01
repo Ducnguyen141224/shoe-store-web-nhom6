@@ -39,6 +39,15 @@ public class UserAccount {
     @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;
 
+    @Column(name = "refund_bank_name", length = 160)
+    private String refundBankName;
+
+    @Column(name = "refund_account_number", length = 40)
+    private String refundAccountNumber;
+
+    @Column(name = "refund_account_holder", length = 160)
+    private String refundAccountHolder;
+
     @Column(nullable = false, length = 24)
     private String status = "ACTIVE";
 

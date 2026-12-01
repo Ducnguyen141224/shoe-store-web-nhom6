@@ -45,8 +45,14 @@ public class PaymentController {
     @PostMapping("/{id}/late-receipt") public PaymentResponse late(@PathVariable Long id,@Valid @RequestBody ConfirmPaymentRequest r,@AuthenticationPrincipal AccountPrincipal user) {
         r.setConfirmedBy(user.id()); return service.recordLateReceipt(id,r);
     }
+    @PostMapping("/{id}/reject-claim") public PaymentResponse rejectClaim(@PathVariable Long id,@Valid @RequestBody PaymentClaimDtos.Reject r,@AuthenticationPrincipal AccountPrincipal user) {
+        return service.rejectPaymentClaim(id,user.id(),r);
+    }
     @PostMapping("/refund") public RefundResponse refund(@Valid @RequestBody CreateRefundRequest r,@AuthenticationPrincipal AccountPrincipal user) {
         return service.requestRefund(r,user.id());
+    }
+    @PatchMapping("/refund/{id}/bank-account") public RefundResponse updateRefundBank(@PathVariable long id,@Valid @RequestBody RefundBankAccountDtos.Input request,@AuthenticationPrincipal AccountPrincipal user) {
+        return service.adminUpdateRefundBankAccount(id,user.id(),request);
     }
     @PostMapping("/refund/{id}/confirm") public RefundResponse confirmRefund(@PathVariable Long id,@RequestParam String reference,@RequestParam long version,@AuthenticationPrincipal AccountPrincipal user) {
         return service.confirmRefund(id,user.id(),reference,version);

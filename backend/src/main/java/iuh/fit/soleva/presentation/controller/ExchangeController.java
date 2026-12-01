@@ -24,6 +24,8 @@ public class ExchangeController {
     public View create(@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Create request) { return exchanges.create(user.id(),request); }
     @PostMapping("/me/exchanges/{id}/cancel")
     public View cancel(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Cancel request) { return exchanges.cancel(id,user.id(),request.version()); }
+    @PostMapping("/me/exchanges/{id}/shipment")
+    public View shipment(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Shipment request) { return exchanges.submitReturnShipment(id,user.id(),request); }
     @GetMapping("/admin/exchanges")
     public PageResponse<View> list(@AuthenticationPrincipal AccountPrincipal user,@RequestParam(required=false) Long orderId,
             @RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {

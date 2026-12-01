@@ -23,6 +23,8 @@ public class AfterSalesController {
     public View create(@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Create request){return service.create(user.id(),request);}
     @PostMapping("/me/after-sales/{id}/withdraw")
     public View withdraw(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Withdraw request){return service.withdraw(id,user.id(),request.version());}
+    @PostMapping("/me/after-sales/{id}/shipment")
+    public View shipment(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Shipment request){return service.submitReturnShipment(id,user.id(),request);}
     @GetMapping("/admin/after-sales")
     public PageResponse<View> list(@AuthenticationPrincipal AccountPrincipal user,@RequestParam(required=false) Long orderId,
             @RequestParam(defaultValue="") String type,@RequestParam(defaultValue="") String status,
