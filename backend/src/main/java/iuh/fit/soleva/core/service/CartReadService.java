@@ -14,7 +14,7 @@ public class CartReadService {
     private final CheckoutPricingService pricing;
     public record Line(String variantId,String productId,String slug,String name,String sku,String color,String size,
         String storageKey,String mediaKind,Integer spriteIndex,int quantity,int stock,BigDecimal unitPrice,BigDecimal lineTotal,String availability) {}
-    public record View(long version,List<Line> lines,int totalQuantity,String couponCode,BigDecimal subtotal,
+    public record View(String cartId,long version,List<Line> lines,int totalQuantity,String couponCode,BigDecimal subtotal,
         BigDecimal discountAmount,BigDecimal shippingFee,BigDecimal totalAmount,boolean checkoutAllowed,String problem) {}
     @Transactional(readOnly=true)
     public View view(CheckoutCart cart,Long user) {
@@ -38,7 +38,7 @@ public class CartReadService {
             try { var quote=pricing.calculate(cart,user,false); subtotal=quote.subtotal(); discount=quote.discountAmount(); shipping=quote.shippingFee(); ready=true; }
             catch(OrderConflictException e) { problem=e.getMessage(); }
         }
-        return new View(cart.version,List.copyOf(lines),lines.stream().mapToInt(Line::quantity).sum(),cart.couponCode,subtotal,discount,shipping,
+        return new View(cart.identity,cart.version,List.copyOf(lines),lines.stream().mapToInt(Line::quantity).sum(),cart.couponCode,subtotal,discount,shipping,
             subtotal.subtract(discount).add(shipping),ready,problem);
     }
 }

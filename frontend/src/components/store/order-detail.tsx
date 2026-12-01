@@ -225,7 +225,7 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
       <ul>{preview.lines.map(line => <li key={line.variantId}>{line.name} × {line.quantity}: {line.available ? money(line.unitPrice!) : line.reason}</li>)}</ul>
       <Button disabled={reorder.isPending || preview.lines.some(line => !line.available)} onClick={() => reorder.mutate()}>Xác nhận thêm vào giỏ</Button>
     </section>}
-    {reordered && <p role="status">Đã thêm vào giỏ hàng. <Link to="/thanh-toan?source=reorder">Tiến hành thanh toán</Link></p>}
+    {reordered && <p role="status">Đã thêm vào giỏ hàng. <Link to="/gio-hang">Chọn sản phẩm thanh toán</Link></p>}
     {[previewMutation.error, reorder.error].filter(Boolean).map((error, i) => <p role="alert" key={i}>{error!.message}</p>)}
   </section>;
 }

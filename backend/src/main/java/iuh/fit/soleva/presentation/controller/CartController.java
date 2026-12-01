@@ -30,10 +30,17 @@ public class CartController {
  @DeleteMapping public OrderSessionController.CartResponse clear(HttpSession session,@RequestParam long expectedCartVersion,@AuthenticationPrincipal UserIdPrincipal user) {
    return carts.access(session,user==null?null:user.getUserId(),c -> update(c,expectedCartVersion,List.of(),null));
  }
- @PutMapping("/coupon") public OrderSessionController.CartResponse coupon(HttpSession session,@Valid @RequestBody CouponSelection request,@AuthenticationPrincipal UserIdPrincipal user) {
-   return carts.access(session,user==null?null:user.getUserId(),c -> { var candidate=new CheckoutCart(); candidate.lines=c.lines; candidate.couponCode=request.code();
-     pricing.calculate(candidate,user==null?null:user.getUserId(),false);
-     return update(c,request.expectedCartVersion(),lines(c),request.code()); });
+ @PutMapping("/coupon") public OrderSessionController.CartResponse coupon(HttpSession session, @Valid @RequestBody CouponSelection request,
+         @AuthenticationPrincipal UserIdPrincipal user, @RequestParam(required = false) String cartId,
+         @RequestParam(required = false) List<Long> variantIds) {
+   Long userId = user == null ? null : user.getUserId();
+   return carts.access(session, userId, cart -> {
+     var candidate = new CheckoutCart();
+     candidate.lines = CheckoutPricingService.select(cart, cartId, variantIds).lines;
+     candidate.couponCode = request.code();
+     pricing.calculate(candidate, userId, false);
+     return update(cart, request.expectedCartVersion(), lines(cart), request.code());
+   });
  }
  @DeleteMapping("/coupon") public OrderSessionController.CartResponse removeCoupon(HttpSession session,@RequestParam long expectedCartVersion,@AuthenticationPrincipal UserIdPrincipal user) {
    return carts.access(session,user==null?null:user.getUserId(),c -> update(c,expectedCartVersion,lines(c),null));

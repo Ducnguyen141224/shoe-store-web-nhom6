@@ -73,7 +73,8 @@ public class OrderWorkflowService {
             String cartKey = "cart-" + hash(cart.identity + ":" + cart.version);
             if (data.one("SELECT id FROM order_requests WHERE user_id=? AND idempotency_key=?", userId, cartKey) != null)
                 throw conflict("CART_ALREADY_ORDERED", "Phiên bản giỏ này đã được đặt.");
-            CheckoutQuote current = pricing.calculate(cart, userId, true);
+            var selectedIds = quoted.lines().stream().map(CheckoutQuote.Line::variantId).toList();
+            CheckoutQuote current = pricing.calculate(CheckoutPricingService.select(cart, null, selectedIds), userId, true);
             if (!quoted.fingerprint().equals(current.fingerprint()))
                 throw conflict("QUOTE_CHANGED", "Giá hoặc chính sách đã đổi. Hãy xác nhận báo giá mới.");
             Order order = new Order();

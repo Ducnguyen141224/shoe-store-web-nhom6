@@ -1,17 +1,17 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cartApi, type CartLine } from "@/services/cart";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cartApi, type CartLine, type CartSelection } from "@/services/cart";
 import type { Product } from "@/types/product";
 import type { AuthUser } from "@/types/auth";
 import { trackInteraction } from "@/services/interactions";
 
 type Value = {
-  items: CartLine[]; count: number; subtotal: number; version: number; loading: boolean; pending: boolean; error: Error | null;
-  checkoutAllowed: boolean; couponCode: string; problem: string | null; total: string; shipping: string; discount: string;
+  cartId: string; items: CartLine[]; count: number; version: number; loading: boolean; pending: boolean; error: Error | null;
+  couponCode: string;
   addItem: (product: Product, size: number, color: string, quantity?: number) => Promise<void>;
   addVariant: (id: string | number, quantity?: number) => Promise<void>;
   updateQuantity: (id: string, quantity: number) => Promise<void>; removeItem: (id: string) => Promise<void>;
-  applyCoupon: (code: string) => Promise<void>; clearCart: () => Promise<void>; clear: () => void; retry: () => void;
+  applyCoupon: (code: string, selection?: CartSelection) => Promise<void>; clearCart: () => Promise<void>; clear: () => void; retry: () => void;
 };
 const CartContext = createContext<Value | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -37,9 +37,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const existing = current.lines.find(line => line.variantId === String(id));
       await mutateAsync(() => cartApi.put(String(id), (existing?.quantity ?? 0) + quantity, current.version));
     };
-    return { items: cart?.lines ?? [], count: cart?.totalQuantity ?? 0, subtotal: Number(cart?.subtotal ?? 0), version: cart?.version ?? 0,
-      total: cart?.totalAmount ?? "0", shipping: cart?.shippingFee ?? "0", discount: cart?.discountAmount ?? "0",
-      checkoutAllowed: cart?.checkoutAllowed ?? false, couponCode: cart?.couponCode ?? "", problem: cart?.problem ?? null,
+    return { cartId: cart?.cartId ?? "", items: cart?.lines ?? [], count: cart?.totalQuantity ?? 0, version: cart?.version ?? 0,
+      couponCode: cart?.couponCode ?? "",
       loading: query.isPending, pending: isPending, error: query.error, clear,
       retry: () => { void refetch(); }, addVariant,
       addItem: async (product, size, color, quantity = 1) => {
@@ -51,7 +50,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       updateQuantity: async (id, quantity) => { const c = requireCart(); await mutateAsync(() => cartApi.put(id, quantity, c.version)); },
       removeItem: async id => { const c = requireCart(); await mutateAsync(() => cartApi.remove(id, c.version)); },
       clearCart: async () => { const c = requireCart(); await mutateAsync(() => cartApi.clear(c.version)); },
-      applyCoupon: async code => { const c = requireCart(); await mutateAsync(() => cartApi.coupon(code, c.version)); }
+      applyCoupon: async (code, selection) => { const c = requireCart(); await mutateAsync(() => cartApi.coupon(code, c.version, selection)); }
     };
   }, [cart, query.isPending, query.error, refetch, isPending, mutateAsync, clear, client]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
@@ -60,4 +59,11 @@ export function useCart() {
   const value = useContext(CartContext);
   if (!value) throw new Error("useCart must be used inside CartProvider");
   return value;
+}
+export function useCartPreview(selection: CartSelection | null) {
+  return useQuery({
+    queryKey: ["cart", "selection", selection?.cartId, selection?.variantIds],
+    queryFn: selection ? () => cartApi.preview(selection) : skipToken,
+    retry: false
+  });
 }
