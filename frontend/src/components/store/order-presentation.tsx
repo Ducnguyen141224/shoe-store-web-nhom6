@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, CheckCircle2, Clock3, MapPin, RotateCcw, Truck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dateTime, paymentNames, statusNames, type OrderStatus, type OrderView } from "@/services/order-api";
@@ -12,6 +12,28 @@ export const DEFAULT_RETURN_WAREHOUSE = {
   address: "Số 12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh",
 };
 
+export function ReturnWarehouseHeader({
+  warehouseName,
+  warehousePhone,
+  warehouseAddress,
+}: {
+  warehouseName?: string | null;
+  warehousePhone?: string | null;
+  warehouseAddress?: string | null;
+}) {
+  const name = warehouseName || DEFAULT_RETURN_WAREHOUSE.name;
+  const phone = warehousePhone || DEFAULT_RETURN_WAREHOUSE.phone;
+  const address = warehouseAddress || DEFAULT_RETURN_WAREHOUSE.address;
+  return <div className="flex items-start gap-2 text-sm">
+    <MapPin size={16} className="mt-0.5 shrink-0 text-[var(--cobalt)]" aria-hidden="true" />
+    <div className="grid gap-1">
+      <strong>Địa chỉ kho nhận hàng hoàn / đổi</strong>
+      <p className="text-xs leading-relaxed">{name} · SĐT: <strong>{phone}</strong><br />{address}</p>
+      <p className="text-xs text-[var(--order-text)]">Đóng gói nguyên hộp giày + ghi chú mã đơn hàng trên kiện trước khi gửi.</p>
+    </div>
+  </div>;
+}
+
 export function ReturnShipmentBox({
   warehouseName,
   warehousePhone,
@@ -22,6 +44,9 @@ export function ReturnShipmentBox({
   onSubmitShipment,
   busy,
   error,
+  children,
+  submitLabel,
+  submitDisabled,
 }: {
   warehouseName?: string | null;
   warehousePhone?: string | null;
@@ -32,30 +57,24 @@ export function ReturnShipmentBox({
   onSubmitShipment: (carrier: string, trackingCode: string) => void;
   busy?: boolean;
   error?: string | null;
+  children?: ReactNode;
+  submitLabel?: string;
+  submitDisabled?: boolean;
 }) {
   const [carrier, setCarrier] = useState(returnCarrier ?? "");
   const [tracking, setTracking] = useState(returnTrackingCode ?? "");
-  const name = warehouseName || DEFAULT_RETURN_WAREHOUSE.name;
-  const phone = warehousePhone || DEFAULT_RETURN_WAREHOUSE.phone;
-  const address = warehouseAddress || DEFAULT_RETURN_WAREHOUSE.address;
   return <div className="grid gap-3 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
-    <div className="flex items-start gap-2 text-sm">
-      <MapPin size={16} className="mt-0.5 shrink-0 text-[var(--cobalt)]" aria-hidden="true" />
-      <div className="grid gap-1">
-        <strong>Địa chỉ kho nhận hàng hoàn / đổi</strong>
-        <p className="text-xs leading-relaxed">{name} · SĐT: <strong>{phone}</strong><br />{address}</p>
-        <p className="text-xs text-[var(--order-text)]">Đóng gói nguyên hộp giày + ghi chú mã đơn hàng trên kiện trước khi gửi.</p>
-      </div>
-    </div>
+    <ReturnWarehouseHeader warehouseName={warehouseName} warehousePhone={warehousePhone} warehouseAddress={warehouseAddress} />
     {returnTrackingCode ? <p className="text-xs font-medium text-[var(--order-success)]">
       Đã báo gửi hàng qua <strong>{returnCarrier}</strong> · Mã vận đơn: <strong>{returnTrackingCode}</strong>
       {returnShippedAt ? ` (${dateTime(returnShippedAt)})` : ""}
     </p> : <form className="grid gap-2 border-t border-[var(--order-border)] pt-2" onSubmit={e => {
       e.preventDefault();
-      if (!carrier.trim() || !tracking.trim()) return;
+      if (submitDisabled || !carrier.trim() || !tracking.trim()) return;
       onSubmitShipment(carrier, tracking);
     }}>
       <strong className="text-xs font-bold">Báo đã gửi hàng (nhập mã vận đơn để cửa hàng theo dõi &amp; gia hạn giữ size)</strong>
+      {children}
       <div className="order-reason-chips" aria-label="Chọn nhanh đơn vị vận chuyển">
         {SHIPPING_CARRIERS.map(c => <button type="button" key={c} onClick={() => setCarrier(c)}>{c}</button>)}
       </div>
@@ -63,7 +82,7 @@ export function ReturnShipmentBox({
         <label className="field">Đơn vị vận chuyển<input required maxLength={80} placeholder="VD: GHN, GHTK…" value={carrier} disabled={busy} onChange={e => setCarrier(e.target.value)} /></label>
         <label className="field">Mã vận đơn gửi trả<input required maxLength={80} placeholder="VD: GHTK889900" value={tracking} disabled={busy} onChange={e => setTracking(e.target.value)} /></label>
       </div>
-      <div><Button type="submit" size="sm" variant="outline" disabled={busy || !carrier.trim() || !tracking.trim()}>{busy ? "Đang gửi…" : "Xác nhận đã gửi hàng"}</Button></div>
+      <div><Button type="submit" size="sm" variant="outline" disabled={busy || submitDisabled || !carrier.trim() || !tracking.trim()}>{busy ? "Đang gửi…" : (submitLabel ?? "Xác nhận đã gửi hàng")}</Button></div>
       {error && <p className="text-xs text-[var(--danger)]" role="alert">{error}</p>}
     </form>}
   </div>;
