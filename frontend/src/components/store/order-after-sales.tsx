@@ -37,7 +37,7 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
   const options = useQuery({ queryKey: ["after-sales", "options", order.id, order.version], queryFn: () => afterSalesApi.options(order.id), refetchInterval: 30000 });
   const history = useQuery({ queryKey: ["after-sales", "mine", order.id, page], queryFn: () => afterSalesApi.list(false, order.id, "", "", page), refetchInterval: 30000 });
   const refresh = async () => {
-    await Promise.all(["after-sales", "exchange-options", "orders", "payment", "refunds", "catalog"].map(queryKey => client.invalidateQueries({ queryKey: [queryKey] })));
+    await Promise.all(["after-sales", "exchange-options", "exchange-holdings", "orders", "payment", "refunds", "catalog"].map(queryKey => client.invalidateQueries({ queryKey: [queryKey] })));
   };
   const needsRefundBank = type === "RETURN" || (type === "CANCEL" && Boolean(options.data?.cancellationRequiresRefundBankAccount));
   const bankReady = !needsRefundBank || (
@@ -48,7 +48,7 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
   const save = useMutation({
     mutationFn: () => afterSalesApi.create({
       requestKey: key, type: type!, orderId: order.id, reason: reason.trim(),
-      ...(type === "RETURN" ? { orderItemId: itemId, quantity } : {}),
+      ...(type === "RETURN" ? { orderItemId: selectedReturnLine?.id, sourceExchangeId: selectedReturnLine?.sourceExchangeId, quantity } : {}),
       ...(needsRefundBank ? { bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountHolder: accountHolder.trim() } : {}),
     }),
     onSuccess: async result => {
@@ -63,8 +63,10 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
   const withdraw = useMutation({ mutationFn: afterSalesApi.withdraw,
     onSuccess: async () => { setWithdrawTarget(null); notify("Đã rút yêu cầu đang chờ duyệt.", "success"); await refresh(); },
     onError: async error => { setWithdrawTarget(null); notify(errorMessage(error), "error"); await refresh(); } });
-  const line = options.data?.lines.find(item => item.id === itemId);
-  const orderLine = order.items.find(item => item.id === itemId);
+  const returnKey = (item: { id: string; sourceExchangeId?: string | null }) => `${item.id}:${item.sourceExchangeId ?? "original"}`;
+  const selectedReturnLine = options.data?.lines.find(item => returnKey(item) === itemId);
+  const line = selectedReturnLine;
+  const orderLine = order.items.find(item => item.id === selectedReturnLine?.id);
   const subtotalNum = Number(order.subtotal);
   const netNum = Math.max(0, subtotalNum - Number(order.discountAmount));
   const estimatedRefund = orderLine && subtotalNum > 0 && quantity > 0
@@ -121,7 +123,7 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
       <p>{type === "CANCEL" ? options.data?.cancellationMessage : options.data?.returnMessage}</p>
       <fieldset className="grid gap-3" disabled={save.isPending}>
         {type === "RETURN" && <><label className="field">Sản phẩm<select required value={itemId} onChange={e => { setItemId(e.target.value); setQuantity(1); }}>
-          <option value="">Chọn sản phẩm trong đơn</option>{options.data?.lines.filter(item => item.remainingQuantity > 0).map(item => <option key={item.id} value={item.id}>{item.productName} · {item.color} · Size {item.size} · Còn được trả {item.remainingQuantity}</option>)}</select></label>
+          <option value="">Chọn sản phẩm đang giữ</option>{options.data?.lines.filter(item => item.remainingQuantity > 0).map(item => <option key={returnKey(item)} value={returnKey(item)}>{item.productName} · {item.color} · Size {item.size}{item.sourceExchangeId ? ` · Nhận từ lần đổi #${item.sourceExchangeId}` : " · Đơn gốc"} · Còn được trả {item.remainingQuantity}</option>)}</select></label>
           <label className="field">Số lượng trả<input required type="number" min={1} max={line?.remainingQuantity ?? 1} value={quantity} onChange={e => setQuantity(Number(e.target.value))} /></label>
           {line && estimatedRefund > 0 && <p className="text-xs font-semibold text-[var(--cobalt)]">Dự kiến hoàn lại: {money(estimatedRefund)} (theo giá thực trả sau giảm giá, chưa gồm phí vận chuyển)</p>}</>}
         <label className="field">{type === "CANCEL" ? "Lý do hủy đơn" : "Lý do và tình trạng sản phẩm"}<textarea required maxLength={1000} rows={3} value={reason} onChange={e => setReason(e.target.value)} /></label>

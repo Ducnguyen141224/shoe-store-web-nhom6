@@ -54,6 +54,7 @@ class AfterSalesIntegrationTest {
     @BeforeEach void fixture(){
         CatalogPurchaseFixture.account(jdbc,buyer,"CUSTOMER");CatalogPurchaseFixture.account(jdbc,other,"CUSTOMER");
         CatalogPurchaseFixture.account(jdbc,admin,"ADMIN");
+        jdbc.update("UPDATE users SET refund_bank_name=NULL,refund_account_number=NULL,refund_account_holder=NULL WHERE id=?",buyer);
         variant=jdbc.queryForObject("SELECT MIN(id) FROM product_variants",Long.class);
         replacement=jdbc.queryForObject("SELECT MIN(id) FROM product_variants WHERE product_id=(SELECT product_id FROM product_variants WHERE id=?) AND id<>?",Long.class,variant,variant);
         jdbc.update("UPDATE categories SET active=1");jdbc.update("UPDATE colors SET active=1");jdbc.update("UPDATE sizes SET active=1");
@@ -238,8 +239,11 @@ class AfterSalesIntegrationTest {
         jdbc.update("UPDATE payments SET status='UNPAID' WHERE id=?",payment);
         String path="/api/v1/me/orders/"+order+"/cancel";
         String body="{\"version\":0,\"reason\":\"Khách muốn hủy\"}";
-        for(int attempt=0;attempt<2;attempt++)mvc.perform(post(path).with(user(principal(buyer))).with(csrf()).contentType("application/json").content(body))
+        mvc.perform(post(path).with(user(principal(buyer))).with(csrf()).contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+        mvc.perform(post(path).with(user(principal(buyer))).with(csrf()).contentType("application/json").content(body))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CANCEL_NOT_ALLOWED"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL'",Integer.class,order)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("CANCELLED");
         assertThat(stock()).isEqualTo(13);
         assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id=?",String.class,payment)).isEqualTo("CANCELLED");
@@ -336,7 +340,8 @@ class AfterSalesIntegrationTest {
         var approved=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
         jdbc.update("UPDATE orders SET updated_at=UTC_TIMESTAMP()-INTERVAL 16 DAY WHERE id=?",order);
         jdbc.update("UPDATE exchange_requests SET created_at=UTC_TIMESTAMP()-INTERVAL 3 DAY WHERE id=?",Long.parseLong(req.id()));
-        var done=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("COMPLETED","",true,true,approved.version()));
+        var sent=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("SHIPPING","",true,true,approved.version(),"GHN","TIMELY-EXCHANGE"));
+        var done=exchanges.confirmReceipt(Long.parseLong(req.id()),buyer,new ExchangeDtos.Receipt(sent.version()));
         assertThat(done.status()).isEqualTo("COMPLETED");
         assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"))).hasMessageContaining("14 ngày");
     }

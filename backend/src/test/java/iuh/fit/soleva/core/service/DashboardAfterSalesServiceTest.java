@@ -45,6 +45,8 @@ class DashboardAfterSalesServiceTest {
         when(repository.requests(anyString(),anyString())).thenReturn(List.of(
             Map.of("kind","EXCHANGE","status","REQUESTED","total",2),
             Map.of("kind","EXCHANGE","status","APPROVED","total",1),
+            Map.of("kind","EXCHANGE","status","SHIPPING","total",2),
+            Map.of("kind","EXCHANGE","status","DELIVERY_FAILED","total",1),
             Map.of("kind","EXCHANGE","status","COMPLETED","total",4),
             Map.of("kind","EXCHANGE","status","REJECTED","total",1),
             Map.of("kind","RETURN","status","COMPLETED","total",2)));
@@ -54,8 +56,8 @@ class DashboardAfterSalesServiceTest {
         row.put("createdAt",LocalDateTime.of(2026,11,29,17,30));
         when(repository.recent(anyString(),anyString())).thenReturn(List.of(row));
         var result=service.summary(day,day);
-        assertThat(result.exchanges().total()).isEqualTo(8);
-        assertThat(result.exchanges().waiting()).isEqualTo(3);
+        assertThat(result.exchanges().total()).isEqualTo(11);
+        assertThat(result.exchanges().waiting()).isEqualTo(6);
         assertThat(result.exchanges().completed()).isEqualTo(4);
         assertThat(result.returns().total()).isEqualTo(2);
         assertThat(result.recentRequests().getFirst().amount()).isNull();

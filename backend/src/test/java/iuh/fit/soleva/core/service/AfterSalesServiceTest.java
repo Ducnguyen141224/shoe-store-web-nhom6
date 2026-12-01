@@ -42,7 +42,7 @@ class AfterSalesServiceTest {
             }
         };
         service = new AfterSalesService(data, orders, pricing, tx, payments);
-        lenient().when(data.one(contains("FROM exchange_requests"), anyLong())).thenReturn(null);
+        lenient().when(data.one(contains("FROM order_status_history"), anyLong())).thenReturn(null);
     }
 
     @Test
@@ -174,7 +174,7 @@ class AfterSalesServiceTest {
         when(data.one("SELECT * FROM payments WHERE order_id=? FOR UPDATE", 10L))
                 .thenReturn(Map.of("id", 50L, "status", "PAID", "amount", new BigDecimal("530000")));
         when(data.one("SELECT * FROM order_items WHERE id=? AND order_id=? FOR UPDATE", 20L, 10L))
-                .thenReturn(Map.of("id", 20L, "quantity", 2, "line_total", new BigDecimal("500000")));
+                .thenReturn(Map.of("id", 20L, "variant_id", 101L, "quantity", 2, "line_total", new BigDecimal("500000")));
         when(data.one("SELECT COALESCE(SUM(line_total),0) amount FROM order_items WHERE order_id=? AND id<?", 10L, 20L))
                 .thenReturn(Map.of("amount", BigDecimal.ZERO));
 
@@ -220,7 +220,7 @@ class AfterSalesServiceTest {
 
         var unpaidResult = service.create(7L, paidWithoutBank);
         assertThat(unpaidResult.status()).isEqualTo("REQUESTED");
-        verify(data).update(contains("INSERT INTO after_sales_requests"), any(), eq("CANCEL"), eq(7L), eq(11L), isNull(), isNull(), eq("Đổi ý"), eq(BigDecimal.ZERO), isNull(), isNull(), isNull());
+        verify(data).update(contains("INSERT INTO after_sales_requests"), any(), eq("CANCEL"), eq(7L), eq(11L), isNull(), isNull(), eq("Đổi ý"), eq(BigDecimal.ZERO), isNull(), isNull(), isNull(), isNull(), isNull());
     }
 
     @Test
@@ -296,17 +296,16 @@ class AfterSalesServiceTest {
                 "updated_at", LocalDateTime.now(ZoneOffset.UTC).minusDays(16)));
         stubWriteContext(10L, 7L, order);
         when(data.one("SELECT order_code,recipient_name,recipient_email,user_id FROM orders WHERE id=?", 10L)).thenReturn(order);
-        when(data.one("SELECT MAX(updated_at) latest FROM exchange_requests WHERE order_id=? AND status='COMPLETED'", 10L))
-                .thenReturn(Map.of("latest", LocalDateTime.now(ZoneOffset.UTC).minusDays(2)));
+        when(data.one("SELECT received_at FROM exchange_requests WHERE id=? AND order_item_id=? AND status='COMPLETED'", 11L, 20L))
+                .thenReturn(Map.of("received_at", LocalDateTime.now(ZoneOffset.UTC).minusDays(2)));
         Map<String, Object> req = new HashMap<>();
         req.put("id", 12L); req.put("order_id", 10L); req.put("order_item_id", 20L); req.put("quantity", 1);
         req.put("request_type", "RETURN"); req.put("status", "REQUESTED");
+        req.put("source_exchange_id", 11L); req.put("return_variant_id", 202L);
         req.put("refund_amount", new BigDecimal("500000")); req.put("version", 0L);
         when(data.one("SELECT * FROM after_sales_requests WHERE id=? FOR UPDATE", 12L)).thenReturn(req);
         when(data.one("SELECT * FROM payments WHERE order_id=? FOR UPDATE", 10L))
                 .thenReturn(new HashMap<>(Map.of("id", 50L, "status", "PAID", "amount", new BigDecimal("500000"))));
-        when(data.one("SELECT replacement_variant_id FROM exchange_requests WHERE order_item_id=? AND status='COMPLETED' ORDER BY id DESC LIMIT 1", 20L))
-                .thenReturn(Map.of("replacement_variant_id", 202L));
         when(data.one("SELECT id FROM product_variants WHERE id=? FOR UPDATE", 202L)).thenReturn(Map.of("id", 202L));
         when(data.query("SELECT amount FROM refunds WHERE payment_id=? AND status<>'FAILED' FOR UPDATE", 50L)).thenReturn(List.of());
         when(data.one("SELECT LAST_INSERT_ID() id")).thenReturn(Map.of("id", 105L));

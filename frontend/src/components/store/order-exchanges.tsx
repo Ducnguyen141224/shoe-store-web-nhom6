@@ -5,13 +5,15 @@ import { ActionNotice } from "@/components/ui/action-notice";
 import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/ui/confirm-dialog";
 import { exchangesApi, exchangeStatuses, type Exchange } from "@/services/exchanges";
-import { dateTime, type OrderDetail, type OrderItem } from "@/services/order-api";
+import { dateTime, type OrderDetail } from "@/services/order-api";
 import {
   OrderStatusBadge,
   ProcessingTimeline,
   ReturnShipmentBox,
   ReturnWarehouseHeader,
 } from "@/components/store/order-presentation";
+
+import { exchangeLines, type ExchangeLine } from "@/lib/exchange-lines";
 
 const EXCHANGE_REASON_CHIPS = [
   "Size hơi chật / rộng so với chân, giày chưa sử dụng và còn nguyên hộp.",
@@ -49,7 +51,7 @@ function BatchExchangeForm({
   onClose,
   notify,
 }: {
-  items: OrderItem[];
+  items: ExchangeLine[];
   drafts: Record<string, LineDraft>;
   onUpdateDraft: (itemId: string, patch: Partial<LineDraft>) => void;
   onRefreshAllKeys: () => void;
@@ -64,8 +66,8 @@ function BatchExchangeForm({
 
   const optionQueries = useQueries({
     queries: items.map(item => ({
-      queryKey: ["exchange-options", item.id],
-      queryFn: () => exchangesApi.options(item.id),
+      queryKey: ["exchange-options", item.id, item.sourceExchangeId ?? "original"],
+      queryFn: () => exchangesApi.options(item.id, item.sourceExchangeId),
       staleTime: 0,
     })),
   });
@@ -77,12 +79,12 @@ function BatchExchangeForm({
   const lineStates = items.map((item, idx) => {
     const query = optionQueries[idx];
     const opt = query?.data;
-    const draft = drafts[item.id] ?? newDraft();
+    const draft = drafts[item.selectionId] ?? newDraft();
     const usedElsewhere = (variantId: string) =>
       items.reduce(
         (sum, other) =>
-          other.id !== item.id && drafts[other.id]?.variantId === variantId
-            ? sum + (drafts[other.id]?.quantity ?? 0)
+          other.selectionId !== item.selectionId && drafts[other.selectionId]?.variantId === variantId
+            ? sum + (drafts[other.selectionId]?.quantity ?? 0)
             : sum,
         0,
       );
@@ -115,11 +117,12 @@ function BatchExchangeForm({
           await exchangesApi.create({
             requestKey: line.draft.requestKey,
             orderItemId: line.item.id,
+            sourceExchangeId: line.item.sourceExchangeId,
             replacementVariantId: line.draft.variantId,
             quantity: line.draft.quantity,
             reason: line.effectiveReason,
           });
-          succeededIds.push(line.item.id);
+          succeededIds.push(line.item.selectionId);
         } catch (error) {
           const message = error instanceof Error ? error.message : "Không thể gửi yêu cầu đổi hàng.";
           throw new PartialBatchError(message, succeededIds);
@@ -168,14 +171,14 @@ function BatchExchangeForm({
 
     <div className="grid gap-3">
       {lineStates.map(({ item, query, opt, draft, variants, selected, max }, idx) => (
-        <div key={item.id} className="grid gap-3 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
+        <div key={item.selectionId} className="grid gap-3 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong className="text-sm">
               {items.length > 1 ? `${idx + 1}. ` : ""}
               {item.productName} · {item.colorName} · Size {item.sizeLabel}
             </strong>
             {items.length > 1 && (
-              <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={() => onRemoveItem(item.id)}>
+              <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={() => onRemoveItem(item.selectionId)}>
                 Bỏ chọn
               </Button>
             )}
@@ -193,7 +196,7 @@ function BatchExchangeForm({
           {opt && !opt.eligible && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--danger)]">
               <p>{opt.message}</p>
-              <Button type="button" size="sm" variant="outline" disabled={save.isPending} onClick={() => onRemoveItem(item.id)}>
+              <Button type="button" size="sm" variant="outline" disabled={save.isPending} onClick={() => onRemoveItem(item.selectionId)}>
                 Gỡ khỏi danh sách
               </Button>
             </div>
@@ -208,7 +211,7 @@ function BatchExchangeForm({
                     required
                     value={draft.variantId}
                     disabled={save.isPending}
-                    onChange={e => onUpdateDraft(item.id, { variantId: e.target.value, quantity: 1 })}
+                    onChange={e => onUpdateDraft(item.selectionId, { variantId: e.target.value, quantity: 1 })}
                   >
                     <option value="">Chọn size/màu khác</option>
                     {variants.map(v => (
@@ -227,7 +230,7 @@ function BatchExchangeForm({
                     max={max || 1}
                     disabled={save.isPending || !selected || max < 1}
                     value={draft.quantity}
-                    onChange={e => onUpdateDraft(item.id, { quantity: Number(e.target.value) })}
+                    onChange={e => onUpdateDraft(item.selectionId, { quantity: Number(e.target.value) })}
                   />
                 </label>
               </div>
@@ -240,7 +243,7 @@ function BatchExchangeForm({
                     disabled={save.isPending}
                     value={draft.reason}
                     placeholder="Ví dụ: size hơi chật, sản phẩm chưa sử dụng."
-                    onChange={e => onUpdateDraft(item.id, { reason: e.target.value })}
+                    onChange={e => onUpdateDraft(item.selectionId, { reason: e.target.value })}
                   />
                 </label>
               )}
@@ -343,6 +346,9 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
   const closeNotice = useCallback(() => setNotice(null), []);
   const notify = (message: string, type: "success" | "error") => setNotice({ id: ++noticeId.current, message, type });
 
+  const holdings = useQuery({
+    queryKey: ["exchange-holdings", order.id], queryFn: () => exchangesApi.holdings(order.id), refetchInterval: 30000,
+  });
   const query = useQuery({
     queryKey: ["exchanges", "mine", order.id, page],
     queryFn: () => exchangesApi.list(false, order.id, "", page),
@@ -351,7 +357,7 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
 
   const refresh = async () => {
     await Promise.all(
-      ["exchanges", "exchange-options", "after-sales", "catalog"].map(queryKey =>
+      ["exchanges", "exchange-options", "exchange-holdings", "after-sales", "catalog", "orders", "cart"].map(queryKey =>
         client.invalidateQueries({ queryKey: [queryKey] }),
       ),
     );
@@ -414,17 +420,17 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
     },
   });
 
+  const [receiptTarget, setReceiptTarget] = useState<Exchange | null>(null);
+  const receipt = useMutation({
+    mutationFn: exchangesApi.received,
+    onSuccess: () => { setReceiptTarget(null); notify("Đã xác nhận nhận hàng đổi. Bạn có thể đổi tiếp trong 14 ngày từ hôm nay.", "success"); void refresh(); },
+    onError: error => { setReceiptTarget(null); notify(error.message, "error"); void refresh(); },
+  });
   const exchanges = query.data?.items ?? [];
   if (order.status !== "COMPLETED" && exchanges.length === 0) return null;
 
-  const claimedByExchange: Record<string, number> = {};
-  for (const ex of exchanges) {
-    if (ex.status === "REQUESTED" || ex.status === "APPROVED" || ex.status === "COMPLETED") {
-      claimedByExchange[ex.orderItemId] = (claimedByExchange[ex.orderItemId] ?? 0) + ex.quantity;
-    }
-  }
-  const selectableLines = order.items.filter(line => (claimedByExchange[line.id] ?? 0) < line.quantity);
-  const selectedItems = order.items.filter(line => selectedIds.includes(line.id));
+  const selectableLines = exchangeLines(order.items, holdings.data ?? []);
+  const selectedItems = selectableLines.filter(line => selectedIds.includes(line.selectionId));
 
   const toggleLine = (id: string) => {
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
@@ -507,40 +513,45 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
       }}
     />
 
-    <h3 className="font-bold text-xl">Yêu cầu đổi hàng</h3>
+    <ConfirmActionDialog open={!!receiptTarget} onOpenChange={open => { if (!open) setReceiptTarget(null); }}
+      busy={receipt.isPending} eyebrow="NHẬN HÀNG ĐỔI" title="Bạn đã nhận đủ hàng thay thế?"
+      description="Chỉ xác nhận khi bạn đã thực sự nhận và kiểm tra sản phẩm. Yêu cầu sẽ hoàn tất và thời hạn đổi tiếp là 14 ngày từ lúc xác nhận."
+      details={receiptTarget ? [{ label: "Sản phẩm", value: `${receiptTarget.productName} · ${receiptTarget.replacementColor} · Size ${receiptTarget.replacementSize} × ${receiptTarget.quantity}` }] : undefined}
+      confirmLabel="Tôi đã nhận đủ hàng" onConfirm={() => { if (receiptTarget) receipt.mutate(receiptTarget); }} />
+    <h3 className="font-bold text-xl">Đổi hàng và theo dõi giao hàng đổi</h3>
 
     {order.status === "COMPLETED" && (
       <>
         <p>
-          {order.items.length > 1
-            ? "Đổi size hoặc màu của cùng sản phẩm đã mua (trong vòng 14 ngày). Chọn một hoặc nhiều dòng hàng cần đổi:"
-            : "Đổi size hoặc màu của cùng sản phẩm đã mua (trong vòng 14 ngày). Chọn dòng hàng cần đổi:"}
+          Chọn sản phẩm đang giữ để đổi size hoặc màu. Hàng đổi đã nhận được đổi tiếp trong 14 ngày từ mốc khách hoặc hệ thống xác nhận nhận hàng. Mỗi lần nhận được theo dõi riêng.
         </p>
+        {holdings.isPending && <p role="status">Đang kiểm tra sản phẩm còn được đổi…</p>}
+        {holdings.error && <p role="alert">{holdings.error.message} <Button variant="outline" onClick={() => void holdings.refetch()}>Thử lại</Button></p>}
+        {!holdings.isPending && !holdings.error && selectableLines.length === 0 && <p className="order-guidance">Chưa có sản phẩm đủ điều kiện đổi tiếp. Hãy xác nhận nhận hàng đổi khi đã nhận được, hoặc xem các yêu cầu đang xử lý bên dưới.</p>}
         <div className="flex flex-wrap gap-2">
-          {order.items.map(line => {
-            const isSelected = selectedIds.includes(line.id);
-            const exhausted = (claimedByExchange[line.id] ?? 0) >= line.quantity;
+          {selectableLines.map(line => {
+            const isSelected = selectedIds.includes(line.selectionId);
             return (
               <Button
-                key={line.id}
+                key={line.selectionId}
                 variant={isSelected ? "cobalt" : "outline"}
                 aria-pressed={isSelected}
-                onClick={() => toggleLine(line.id)}
+                onClick={() => toggleLine(line.selectionId)}
               >
                 {isSelected && <Check size={15} aria-hidden="true" />}
                 {line.productName} · {line.colorName} · Size {line.sizeLabel}
-                {exhausted ? " (Đã gửi yêu cầu)" : ""}
+                {line.sourceExchangeId ? ` · Nhận từ lần đổi #${line.sourceExchangeId}` : " · Đơn gốc"} · Còn {line.quantity}
               </Button>
             );
           })}
-          {order.items.length > 1 &&
+          {selectableLines.length > 1 &&
             selectableLines.length >= 2 &&
-            !selectableLines.every(l => selectedIds.includes(l.id)) && (
-              <Button variant="secondary" onClick={() => selectAllLines(selectableLines.map(l => l.id))}>
+            !selectableLines.every(l => selectedIds.includes(l.selectionId)) && (
+              <Button variant="secondary" onClick={() => selectAllLines(selectableLines.map(l => l.selectionId))}>
                 Chọn tất cả ({selectableLines.length} sản phẩm)
               </Button>
             )}
-          {order.items.length > 1 && selectedIds.length > 1 && (
+          {selectableLines.length > 1 && selectedIds.length > 1 && (
             <Button
               variant="ghost"
               onClick={() => {
@@ -718,7 +729,7 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
                 <strong>Địa chỉ kho nhận hàng hoàn / đổi</strong> phía trên.
               </p>
             ))}
-          {exchange.status === "COMPLETED" && (exchange.outboundCarrier || exchange.outboundTrackingCode) && (
+          {["SHIPPING", "DELIVERY_FAILED", "COMPLETED"].includes(exchange.status) && (exchange.outboundCarrier || exchange.outboundTrackingCode) && (
             <p className="order-guidance">
               Đơn gửi size mới: <strong>{exchange.outboundCarrier || "Đơn vị vận chuyển"}</strong>
               {exchange.outboundTrackingCode ? (
@@ -729,6 +740,11 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
               ) : null}
             </p>
           )}
+          {exchange.outboundShippedAt && <p className="text-sm">Shop gửi hàng đổi: {dateTime(exchange.outboundShippedAt)}</p>}
+          {exchange.status === "SHIPPING" && <div className="order-guidance grid gap-2"><strong>Hàng thay thế đang được giao đến bạn.</strong><p>Đối chiếu mã vận đơn ở trên. Khi nhận đủ hàng, xác nhận để hoàn tất và mở thời hạn đổi tiếp. Nếu bạn chưa xác nhận, hệ thống sẽ tự xác nhận sau 14 ngày kể từ lần cửa hàng gửi hàng đổi gần nhất.</p><div><Button disabled={receipt.isPending} onClick={() => setReceiptTarget(exchange)}>Tôi đã nhận hàng đổi</Button></div></div>}
+          {exchange.status === "DELIVERY_FAILED" && <p className="order-guidance">Giao hàng đổi chưa thành công. Cửa hàng đang xử lý để giao lại; bạn chưa cần xác nhận nhận hàng.</p>}
+          {exchange.receivedAt && <p className="order-guidance">{exchange.receiptAutomatic ? "Hệ thống tự xác nhận nhận hàng đổi sau 14 ngày gửi hàng, mốc xác nhận" : "Bạn đã xác nhận nhận hàng ngày"} {dateTime(exchange.receivedAt)}. Thời hạn yêu cầu đổi tiếp là 14 ngày từ mốc này.</p>}
+          {exchange.sourceExchangeId && <p className="text-sm">Đổi tiếp sản phẩm đã nhận từ yêu cầu #{exchange.sourceExchangeId}.</p>}
           <p>Lý do: {exchange.reason}</p>
           {exchange.staffNote && <p>Cửa hàng: {exchange.staffNote}</p>}
           <details className="order-disclosure">
@@ -739,6 +755,7 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
                 label: exchangeStatuses[event.status],
                 time: event.occurredAt,
                 note: event.note,
+                actor: event.actorName,
               }))}
             />
           </details>

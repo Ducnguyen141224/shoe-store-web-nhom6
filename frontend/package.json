@@ -12,6 +12,7 @@
     "test:assistant": "node --experimental-vm-modules --test tests/assistant-image.test.mjs",
     "test:product-defaults": "node --experimental-vm-modules --test tests/product-defaults.test.mjs",
     "test:refunds": "node --experimental-vm-modules --test tests/refunds.test.mjs",
+    "test:exchanges": "node --experimental-vm-modules --test tests/exchanges.test.mjs",
     "test:promotions": "node --experimental-vm-modules --test tests/promotions.test.mjs"
   },
   "dependencies": {

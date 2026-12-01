@@ -89,7 +89,7 @@ export function ReturnShipmentBox({
 }
 
 export function OrderStatusBadge({ status, label, payment = false }: { status: string; label?: string; payment?: boolean }) {
-  const tone = ["CANCELLED", "REJECTED", "FAILED"].includes(status) ? "danger"
+  const tone = ["CANCELLED", "REJECTED", "FAILED", "DELIVERY_FAILED"].includes(status) ? "danger"
     : ["COMPLETED", "PAID", "REFUNDED"].includes(status) ? "success"
     : ["PENDING_CONFIRMATION", "REQUESTED", "PENDING", "UNPAID", "REFUND_PENDING", "CLAIM_REPORTED"].includes(status) ? "waiting" : "info";
   const Icon = tone === "danger" ? XCircle : tone === "success" ? CheckCircle2 : status === "SHIPPING" ? Truck : status.includes("REFUND") ? RotateCcw : Clock3;

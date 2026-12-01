@@ -15,22 +15,25 @@ public class ExchangeRepository {
     public Map<String,Object> view(long id) {
         return one("""
             SELECT e.*,o.order_code,u.full_name customer_name,u.email customer_email,
-              i.product_name_snapshot product_name,i.color_name_snapshot original_color,i.size_label_snapshot original_size,
+              i.product_name_snapshot product_name,oc.name original_color,os.label original_size,
               c.name replacement_color,s.label replacement_size
             FROM exchange_requests e JOIN orders o ON o.id=e.order_id JOIN users u ON u.id=e.user_id
             JOIN order_items i ON i.id=e.order_item_id JOIN product_variants v ON v.id=e.replacement_variant_id
+            JOIN product_variants ov ON ov.id=e.source_variant_id JOIN colors oc ON oc.id=ov.color_id JOIN sizes os ON os.id=ov.size_id
             JOIN colors c ON c.id=v.color_id JOIN sizes s ON s.id=v.size_id WHERE e.id=?
             """,id);
     }
     public int claimed(long itemId) {
-        return ((Number)one("SELECT COALESCE(SUM(quantity),0) n FROM exchange_requests WHERE order_item_id=? AND status IN ('REQUESTED','APPROVED','COMPLETED')",itemId).get("n")).intValue()
-                +((Number)one("SELECT COALESCE(SUM(quantity),0) n FROM after_sales_requests WHERE order_item_id=? AND request_type='RETURN' AND status IN ('REQUESTED','APPROVED','COMPLETED')",itemId).get("n")).intValue();
+        return claimed(itemId,null,false);
     }
     public int claimedForUpdate(long itemId) {
-        // A locking/current read is required after waiting for the parent order lock.
-        return query("SELECT quantity FROM exchange_requests WHERE order_item_id=? AND status IN ('REQUESTED','APPROVED','COMPLETED') FOR UPDATE",itemId)
+        return claimed(itemId,null,true);
+    }
+    public int claimed(long itemId,Long sourceExchangeId,boolean lock) {
+        // Completed exchanges consume their source lot, but create a separate received lot.
+        return query("SELECT quantity FROM exchange_requests WHERE order_item_id=? AND source_exchange_id <=> ? AND status IN ('REQUESTED','APPROVED','SHIPPING','DELIVERY_FAILED','COMPLETED')"+(lock?" FOR UPDATE":""),itemId,sourceExchangeId)
                 .stream().mapToInt(row->((Number)row.get("quantity")).intValue()).sum()
-                +query("SELECT quantity FROM after_sales_requests WHERE order_item_id=? AND request_type='RETURN' AND status IN ('REQUESTED','APPROVED','COMPLETED') FOR UPDATE",itemId)
+                +query("SELECT quantity FROM after_sales_requests WHERE order_item_id=? AND source_exchange_id <=> ? AND request_type='RETURN' AND status IN ('REQUESTED','APPROVED','COMPLETED')"+(lock?" FOR UPDATE":""),itemId,sourceExchangeId)
                 .stream().mapToInt(row->((Number)row.get("quantity")).intValue()).sum();
     }
     public int reserved(long replacementVariantId,long excludeExchangeId,boolean lock) {

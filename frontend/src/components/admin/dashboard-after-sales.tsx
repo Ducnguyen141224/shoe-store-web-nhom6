@@ -8,7 +8,7 @@ import { getAfterSalesDashboard } from "@/services/dashboard-after-sales";
 const number = (value: number) => new Intl.NumberFormat("vi-VN").format(value);
 const types = { CANCEL: "Hủy đơn", EXCHANGE: "Đổi hàng", RETURN: "Trả hàng", REFUND: "Hoàn tiền" };
 const statuses: Record<string,string> = {
-  REQUESTED: "Chờ duyệt", APPROVED: "Chờ nhận hàng", COMPLETED: "Đã xử lý",
+  REQUESTED: "Chờ duyệt", APPROVED: "Chờ nhận hàng", SHIPPING: "Đang giao hàng đổi", DELIVERY_FAILED: "Giao hàng đổi chưa thành công", COMPLETED: "Đã xử lý",
   REJECTED: "Đã từ chối", CANCELLED: "Đã rút yêu cầu", PENDING: "Chờ hoàn tiền", FAILED: "Hoàn tiền thất bại",
 };
 function requestLabel(type: keyof typeof types, status: string) {
@@ -17,10 +17,10 @@ function requestLabel(type: keyof typeof types, status: string) {
   return statuses[status] ?? status;
 }
 function requestTone(type: keyof typeof types, status: string): "success" | "warning" | "info" | "danger" | "muted" {
-  if (status === "REJECTED" || status === "FAILED" || (type === "CANCEL" && status === "COMPLETED")) return "danger";
+  if (status === "REJECTED" || status === "FAILED" || status === "DELIVERY_FAILED" || (type === "CANCEL" && status === "COMPLETED")) return "danger";
   if (status === "COMPLETED") return "success";
   if (status === "REQUESTED" || status === "PENDING") return "warning";
-  if (status === "APPROVED") return "info";
+  if (status === "APPROVED" || status === "SHIPPING") return "info";
   return "muted";
 }
 const date = (value: string) => new Intl.DateTimeFormat("vi-VN", {
