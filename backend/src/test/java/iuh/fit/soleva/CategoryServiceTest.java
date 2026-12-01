@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.Optional;
+import jakarta.validation.Validation;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,6 +63,68 @@ class CategoryServiceTest {
         assertThat(result.code()).isEqualTo("RUNNING");
         assertThat(result.name()).isEqualTo("Giày chạy bộ");
         assertThat(result.description()).isEqualTo("Mô tả");
+    }
+
+    @Test
+    void omittedSlugIsGeneratedFromVietnameseName() {
+        when(repository.saveAndFlush(any(Category.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var result = service.create(new CategoryRequest("SANDAL", " Giày Đế Bằng – Nữ 2026! ", null, null, true));
+        assertThat(result.slug()).isEqualTo("giay-de-bang-nu-2026");
+    }
+
+    @Test
+    void automaticSlugSkipsExistingSuffixesIncludingHiddenCategories() {
+        when(repository.findBySlugIgnoreCase("giay-sandal")).thenReturn(Optional.of(category(false)));
+        when(repository.findBySlugIgnoreCase("giay-sandal-2")).thenReturn(Optional.of(category(true)));
+        when(repository.saveAndFlush(any(Category.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var result = service.create(new CategoryRequest("SANDAL", "Giày sandal", null, null, true));
+        assertThat(result.slug()).isEqualTo("giay-sandal-3");
+    }
+
+    @Test
+    void emptySlugIsAlsoGenerated() {
+        when(repository.saveAndFlush(any(Category.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        assertThat(service.create(new CategoryRequest("SANDAL", "Giày sandal", "", null, true)).slug())
+                .isEqualTo("giay-sandal");
+    }
+
+    @Test
+    void generatedSlugHasSafeFallbackForNonLatinNames() {
+        when(repository.saveAndFlush(any(Category.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        assertThat(service.create(new CategoryRequest("SHOES", "鞋 👟", null, null, true)).slug()).isEqualTo("danh-muc");
+    }
+
+    @Test
+    void generatedSlugStaysWithinDatabaseLimitAfterAddingSuffix() {
+        String name = "a".repeat(160);
+        when(repository.findBySlugIgnoreCase(name)).thenReturn(Optional.of(category(true)));
+        when(repository.saveAndFlush(any(Category.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        assertThat(service.create(new CategoryRequest("LONG", name, null, null, true)).slug())
+                .isEqualTo(name + "-2").hasSizeLessThanOrEqualTo(180);
+    }
+
+    @Test
+    void renamingWithoutSlugKeepsExistingPublicLinks() {
+        var category = category(true);
+        category.setSlug("legacy-running-link");
+        when(repository.findById(1L)).thenReturn(Optional.of(category));
+        when(repository.findBySlugIgnoreCase(category.getSlug())).thenReturn(Optional.of(category));
+        when(repository.saveAndFlush(category)).thenReturn(category);
+        var result = service.update(1L, new CategoryRequest("RUNNING", "Tên mới", null, null, true));
+        assertThat(result.name()).isEqualTo("Tên mới");
+        assertThat(result.slug()).isEqualTo("legacy-running-link");
+        verify(catalogSync).categoryChanged(1L);
+    }
+
+    @Test
+    void optionalSlugStillValidatesExplicitInvalidSlugs() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            assertThat(validator.validate(new CategoryRequest("SANDAL", "Giày sandal", null, null, true))).isEmpty();
+            assertThat(validator.validate(new CategoryRequest("SANDAL", "Giày sandal", "", null, true))).isEmpty();
+            assertThat(validator.validate(new CategoryRequest("SANDAL", "Giày sandal", "Giày sandal!", null, true)))
+                    .anySatisfy(error -> assertThat(error.getPropertyPath().toString()).isEqualTo("slug"));
+        }
     }
 
     @Test

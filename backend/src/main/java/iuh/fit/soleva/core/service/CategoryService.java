@@ -100,13 +100,16 @@ public class CategoryService {
 
     private void applyRequest(Category category, CategoryRequest request) {
         String code = request.code().trim().toUpperCase(Locale.ROOT);
-        String slug = request.slug().trim().toLowerCase(Locale.ROOT);
 
         repository.findByCodeIgnoreCase(code).ifPresent(existing -> {
             if (!Objects.equals(existing.getId(), category.getId())) {
                 throw new CategoryException(DUPLICATE_CODE, "Mã danh mục đã tồn tại.");
             }
         });
+        String slug = request.slug() == null || request.slug().isBlank()
+                ? category.getSlug() == null || category.getSlug().isBlank()
+                    ? CatalogSlug.generate(request.name(), "danh-muc", value -> repository.findBySlugIgnoreCase(value).isPresent()) : category.getSlug()
+                : request.slug().trim().toLowerCase(Locale.ROOT);
         repository.findBySlugIgnoreCase(slug).ifPresent(existing -> {
             if (!Objects.equals(existing.getId(), category.getId())) {
                 throw new CategoryException(DUPLICATE_SLUG, "Slug danh mục đã tồn tại.");
