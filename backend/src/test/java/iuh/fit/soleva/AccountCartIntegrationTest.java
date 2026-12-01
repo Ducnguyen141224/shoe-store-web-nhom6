@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.ai.model.chat=none", "spring.ai.model.embedding=none", "spring.ai.model.image=none",
         "spring.ai.model.moderation=none", "spring.ai.model.audio.speech=none", "spring.ai.model.audio.transcription=none"})
 @AutoConfigureMockMvc
-@EnabledIfSystemProperty(named="soleva.test.url", matches="jdbc:mariadb://127\\.0\\.0\\.1:3306/soleva_account_cart_test_[a-f0-9]{10}")
+@EnabledIfSystemProperty(named="soleva.test.url", matches="jdbc:mariadb://127\\.0\\.0\\.1:[0-9]{1,5}/soleva_account_cart_test_[a-f0-9]{10}")
 class AccountCartIntegrationTest {
     @MockitoBean org.springframework.ai.chat.model.ChatModel chatModel;
     @MockitoBean(name="aiHttpClientCustomizer") org.springframework.boot.web.client.RestClientCustomizer aiHttpClientCustomizer;
@@ -318,5 +318,78 @@ class AccountCartIntegrationTest {
         var restored = new MockHttpSession(); login(restored,email);
         mvc.perform(get("/api/v1/cart").session(restored)).andExpect(jsonPath("$.lines").isEmpty());
         assertThat(jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,first)).isEqualTo(8);
+    }
+
+    @Test void checkoutOrdersOnlySelectedLinesAndPreservesTheRemainingCartOnRetry() throws Exception {
+        var session = new MockHttpSession();
+        login(session, email);
+        add(session, first, 2, 0);
+        add(session, second, 1, 1);
+
+        var cartResponse = mvc.perform(get("/api/v1/cart/detail").session(session))
+                .andExpect(status().isOk()).andReturn();
+        String cartId = json.readTree(cartResponse.getResponse().getContentAsString()).path("cartId").asText();
+        mvc.perform(get("/api/v1/cart/detail").session(session)
+                        .param("cartId", cartId).param("variantIds", first + "," + second))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lines.length()").value(2));
+        var preview = mvc.perform(get("/api/v1/cart/detail").session(session)
+                        .param("cartId", cartId).param("variantIds", Long.toString(first)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.lines[0].variantId").value(Long.toString(first)))
+                .andReturn();
+        var previewData = json.readTree(preview.getResponse().getContentAsString());
+        assertThat(previewData.path("subtotal").asText()).isEqualTo("1000000");
+        assertThat(previewData.path("shippingFee").asText()).isEqualTo("30000");
+
+        var quote = mvc.perform(get("/api/v1/checkout/quote").session(session)
+                        .param("cartId", cartId).param("variantIds", Long.toString(first)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andReturn();
+        var value = json.readTree(quote.getResponse().getContentAsString());
+        assertThat(value.path("totalAmount")).isEqualTo(previewData.path("totalAmount"));
+        var request = new CheckoutRequest(value.path("token").asText(), value.path("cartVersion").asLong(),
+                "Cart customer", email, "0901234567", "12 Test Street", "", PaymentMethod.COD);
+        String key = UUID.randomUUID().toString();
+        String body = json.writeValueAsString(request);
+        var result = mvc.perform(post("/api/v1/orders").session(session).with(csrf()).contentType("application/json")
+                        .header("Idempotency-Key", key).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.items.length()").value(1))
+                .andExpect(jsonPath("$.order.items[0].variantId").value(Long.toString(first)))
+                .andReturn();
+        String id = json.readTree(result.getResponse().getContentAsString()).path("order").path("id").asText();
+
+        var restored = new MockHttpSession();
+        login(restored, email);
+        expectCart(restored, second, 1);
+        mvc.perform(post("/api/v1/orders").session(session).with(csrf()).contentType("application/json")
+                        .header("Idempotency-Key", key).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.order.id").value(id));
+        expectCart(restored, second, 1);
+        assertThat(jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?", Integer.class, first)).isEqualTo(8);
+        assertThat(jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?", Integer.class, second)).isEqualTo(10);
+    }
+
+    @Test void mergedCartRequiresReselectionAndRejectsVariantsOutsideTheCart() throws Exception {
+        var saved = new MockHttpSession();
+        login(saved, email);
+        add(saved, first, 2, 0);
+        var guest = new MockHttpSession();
+        add(guest, second, 1, 0);
+        var detail = mvc.perform(get("/api/v1/cart/detail").session(guest)).andReturn();
+        String guestCartId = json.readTree(detail.getResponse().getContentAsString()).path("cartId").asText();
+        login(guest, email);
+
+        mvc.perform(get("/api/v1/checkout/quote").session(guest).param("variantIds", Long.toString(Long.MAX_VALUE)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CART_SELECTION_CHANGED"));
+        mvc.perform(get("/api/v1/checkout/quote").session(guest)
+                        .param("cartId", guestCartId).param("variantIds", Long.toString(first)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CART_SELECTION_CHANGED"));
+        expectCartLines(guest, Map.of(first, 2, second, 1));
+        mvc.perform(get("/api/v1/checkout/quote").session(guest).param("variantIds", Long.toString(second)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.lines[0].variantId").value(Long.toString(second)));
     }
 }

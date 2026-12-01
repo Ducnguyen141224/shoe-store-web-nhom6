@@ -93,7 +93,8 @@ public class OrderWorkflowService {
                     throw conflict("TOO_MANY_UNPAID_QR", "Bạn đang có quá nhiều đơn chuyển khoản QR chưa thanh toán. Vui lòng hoàn tất thanh toán, đổi sang COD hoặc hủy đơn cũ trước khi đặt thêm đơn QR.");
                 }
             }
-            CheckoutQuote current = pricing.calculate(cart, userId, true);
+            var selectedIds = quoted.lines().stream().map(CheckoutQuote.Line::variantId).toList();
+            CheckoutQuote current = pricing.calculate(CheckoutPricingService.select(cart, null, selectedIds), userId, true);
             if (!quoted.fingerprint().equals(current.fingerprint()))
                 throw conflict("QUOTE_CHANGED", "Giá hoặc chính sách đã đổi. Hãy xác nhận báo giá mới.");
             Order order = new Order();

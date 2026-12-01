@@ -179,12 +179,20 @@ public class ProductService {
 
     private void applyRequest(Product product, ProductRequest request) {
         String code = request.code().trim().toUpperCase(Locale.ROOT);
-        String slug = request.slug().trim().toLowerCase(Locale.ROOT);
         repository.findByCodeIgnoreCase(code).ifPresent(existing -> {
             if (!Objects.equals(existing.getId(), product.getId())) {
                 throw new ProductException(DUPLICATE_CODE, "Mã sản phẩm đã tồn tại.");
             }
         });
+        String slug = request.slug();
+        if (slug == null || slug.isBlank()) {
+            slug = product.getSlug();
+            if (slug == null || slug.isBlank()) {
+                slug = CatalogSlug.generate(request.name(), "san-pham", value -> repository.findBySlugIgnoreCase(value).isPresent());
+            }
+        } else {
+            slug = slug.trim().toLowerCase(Locale.ROOT);
+        }
         repository.findBySlugIgnoreCase(slug).ifPresent(existing -> {
             if (!Objects.equals(existing.getId(), product.getId())) {
                 throw new ProductException(DUPLICATE_SLUG, "Slug sản phẩm đã tồn tại.");

@@ -25,9 +25,31 @@ public class CheckoutPricingService {
     @Value("${soleva.shipping.fee:30000}")
     private BigDecimal fee;
 
+    public static CheckoutCart select(CheckoutCart cart, String cartId, List<Long> variantIds) {
+        if (cartId != null && !cart.identity.equals(cartId)) {
+            throw conflict("CART_SELECTION_CHANGED", "Giỏ hàng đã thay đổi. Vui lòng chọn lại sản phẩm.");
+        }
+        if (variantIds == null) return cart;
+
+        var selectedIds = new HashSet<>(variantIds);
+        if (selectedIds.isEmpty()) throw conflict("EMPTY_SELECTION", "Vui lòng chọn sản phẩm để thanh toán.");
+        if (selectedIds.size() != variantIds.size()) {
+            throw conflict("DUPLICATE_VARIANT", "Mỗi biến thể chỉ được chọn một lần.");
+        }
+        var lines = cart.lines.stream().filter(line -> selectedIds.contains(line.variantId())).toList();
+        if (lines.size() != selectedIds.size()) {
+            throw conflict("CART_SELECTION_CHANGED", "Sản phẩm đã chọn không còn trong giỏ. Vui lòng chọn lại.");
+        }
+        var selection = new CheckoutCart(cart.identity);
+        selection.lines = lines;
+        selection.version = cart.version;
+        selection.couponCode = cart.couponCode;
+        return selection;
+    }
+
     public CheckoutQuote calculate(CheckoutCart cart, Long userId, boolean lock) {
         if (cart.lines.isEmpty()) throw conflict("EMPTY_CART", "Giỏ hàng trống.");
-        if (cart.lines.size()>100) throw conflict("CART_LIMIT", "Giỏ sau khi gộp có hơn 100 mẫu màu/size. Vui lòng xóa bớt trước khi thanh toán.");
+        if (cart.lines.size()>100) throw conflict("CART_LIMIT", "Mỗi đơn hàng tối đa 100 biến thể. Vui lòng giảm số mẫu đã chọn.");
         var lines = new ArrayList<CheckoutQuote.Line>();
         BigDecimal subtotal = BigDecimal.ZERO;
         for (var entry : cart.lines.stream().sorted(Comparator.comparingLong(CheckoutCart.Line::variantId)).toList()) {
