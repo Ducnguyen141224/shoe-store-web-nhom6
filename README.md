@@ -16,7 +16,7 @@ SOLEVA gồm cửa hàng trực tuyến, khu vực quản trị và trợ lý AI
 
 - **Cửa hàng:** danh mục, tìm kiếm/lọc, chi tiết sản phẩm, ảnh theo màu, chọn size, yêu thích và đánh giá.
 - **Tài khoản:** đăng ký bằng OTP email, đăng nhập/đăng xuất, hồ sơ, đổi/đặt lại mật khẩu; Google OAuth khi đã cấu hình.
-- **Mua hàng:** giỏ Guest trong Session và giỏ tài khoản trong MariaDB; checkout, mã giảm giá, ưu đãi theo đợt, COD, lịch sử đơn và mua lại. Đăng nhập gộp giỏ Guest vào giỏ tài khoản: cộng số lượng cùng biến thể, giữ các biến thể khác và không cộng lại khi đăng nhập lần nữa. Giá và kho được kiểm tra lại khi đặt đơn.
+- **Mua hàng:** giỏ Guest trong Session và giỏ tài khoản trong MariaDB. Hỗ trợ checkout, mã giảm giá, ưu đãi theo đợt, COD, lịch sử đơn và mua lại. Khi đăng nhập, hệ thống ưu tiên giỏ tài khoản đã có sản phẩm. Giỏ tài khoản trống nhận lựa chọn từ giỏ Guest. Giá và kho được kiểm tra lại khi đặt đơn.
 - **Quản trị:** sản phẩm, biến thể, ảnh, danh mục, kho, khách hàng, nhân viên, khuyến mãi, nội dung, liên hệ, đánh giá và thống kê.
 - **Hậu mãi:** khách hủy ngay đơn chưa duyệt; đơn đã xác nhận cần duyệt yêu cầu hủy. Hỗ trợ đổi hàng, trả từng phần, xử lý hoàn tiền và lịch sử thao tác.
 - **Trợ lý Sole:** tư vấn trong phạm vi cửa hàng, tìm bằng ngôn ngữ tự nhiên/ảnh, gợi ý theo tracking, so sánh, phối giày theo outfit, đề xuất thêm giỏ và chuẩn bị đơn hàng. Tạo đơn thật cần khách xác nhận trên form.

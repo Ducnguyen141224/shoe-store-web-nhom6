@@ -53,8 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login: async (request) => {
       const user = await authService.login(request);
       setAuthExit(null);
-      // The server merges Guest selections into the account cart once at login.
-      // Await its refresh before continuing to checkout with the selected account.
+      // Refresh the cart chosen by the server before continuing to checkout.
       queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" && query.queryKey[0] !== "cart" });
       queryClient.setQueryData(authKey, user);
       await queryClient.invalidateQueries({ queryKey: ["cart"] });
