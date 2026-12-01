@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -50,10 +51,19 @@ public class AccountCartService {
                 repository.lockUser(userId);
                 stored = repository.find(userId);
                 current = stored == null ? new CheckoutCart() : decode(stored);
-                if (current.lines.isEmpty() && acceptGuest && previousOwner == null && previous != null && !previous.lines.isEmpty()) {
-                    long savedVersion = current.version;
-                    current = copy(previous);
-                    if (stored != null) current.version = Math.max(savedVersion + 1, current.version);
+                if (acceptGuest && previousOwner == null && previous != null && !previous.lines.isEmpty()) {
+                    if (current.lines.isEmpty()) {
+                        long savedVersion = current.version;
+                        current = copy(previous);
+                        if (stored != null) current.version = Math.max(savedVersion + 1, current.version);
+                    } else {
+                        var quantities = new LinkedHashMap<Long,Integer>();
+                        for (var line : current.lines) quantities.merge(line.variantId(),line.quantity(),Math::addExact);
+                        for (var line : previous.lines) quantities.merge(line.variantId(),line.quantity(),Math::addExact);
+                        current.lines = quantities.entrySet().stream().map(entry -> new CheckoutCart.Line(entry.getKey(),entry.getValue())).toList();
+                        if (current.couponCode == null || current.couponCode.isBlank()) current.couponCode = previous.couponCode;
+                        current.version = Math.max(current.version,previous.version) + 1;
+                    }
                     current.quote = null;
                 } else if (!login && Objects.equals(previousOwner, userId) && previous != null
                         && previous.identity.equals(current.identity) && previous.version == current.version) {

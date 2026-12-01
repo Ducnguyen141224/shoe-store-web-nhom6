@@ -59,7 +59,7 @@ Mở `backend/pom.xml` và chọn mở dưới dạng project Maven, hoặc liê
 
 ## Giỏ khách vãng lai và khuyến mãi theo đợt
 
-Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã giảm giá trong HttpSession. Khi đăng nhập, hệ thống ưu tiên giỏ tài khoản đã có sản phẩm. Nếu giỏ tài khoản trống, hệ thống nhận lựa chọn từ giỏ Guest một lần. Giỏ lưu theo từng tài khoản trong database và được khôi phục sau khi đăng xuất hoặc hết phiên. Trang `/thanh-toan` và API tạo đơn/báo giá đặt hàng yêu cầu đăng nhập. Giá, tồn và hạn mức mã giảm giá luôn được kiểm tra lại trước khi đặt đơn.
+Khách chưa đăng nhập được xem, thêm, sửa, xóa giỏ và thử mã giảm giá trong HttpSession. Khi đăng nhập, giỏ tài khoản trống nhận giỏ Guest; nếu đã có sản phẩm thì gộp cả hai, cộng số lượng cùng variantId và giữ các dòng khác. Chỉ gộp một lần, không chuyển giỏ của tài khoản trước khi đổi tài khoản. Giỏ đã đăng nhập được lưu theo tài khoản trong database, giữ lại sau đăng xuất/hết phiên. Trang `/thanh-toan` và API tạo đơn/báo giá đặt hàng yêu cầu đăng nhập. Giá, tồn và hạn mức mã giảm giá luôn được kiểm tra lại trước khi đặt đơn.
 
 Admin vào **Khuyến mãi → Ưu đãi theo đợt** để thêm, sửa, bật/tắt hoặc xóa đợt, chọn sản phẩm và thời gian hiệu lực. Có thể giảm phần trăm (1–99%) hoặc số tiền trên mỗi sản phẩm. Nếu nhiều đợt trùng nhau, áp dụng giá thấp nhất, không cộng dồn các đợt. Mã giảm giá đơn hàng hiện có vẫn áp dụng riêng trên tiền hàng sau ưu đãi sản phẩm. Đơn đã tạo giữ giá chụp tại thời điểm đặt hàng; sửa/xóa ưu đãi không sửa các đơn cũ.
 
@@ -104,7 +104,7 @@ Kiểm tra tích hợp `AfterSalesIntegrationTest` chỉ bật khi `soleva.test.
 
 ## Cấu hình MariaDB
 
-Giỏ tài khoản lưu trong `account_carts`. Đăng nhập thường hoặc Google đều dùng giỏ đã lưu nếu giỏ đó có sản phẩm. Nếu giỏ tài khoản trống, hệ thống nhận các dòng và mã giảm giá từ giỏ Guest có sản phẩm. Giá, tồn và báo giá được kiểm tra lại. Với giỏ đã lưu vượt tồn hoặc giới hạn 999 sản phẩm mỗi dòng hay 100 biến thể, khách cần giảm số lượng hoặc xóa bớt trước khi thanh toán. Máy đang dùng V11 chạy `src/main/resources/db/migration/V12__account_carts.sql` một lần nếu Flyway tắt. Migration V10 của nhân viên/đổi hàng và V11 của lịch sử chat được giữ nguyên.
+Giỏ tài khoản lưu trong `account_carts`: đăng nhập thường hoặc Google đều gộp giỏ Guest với giỏ đã lưu. Cùng variantId cộng số lượng; khác màu/size giữ thành dòng riêng. Khi cả hai giỏ có sản phẩm, giữ mã giảm giá của giỏ tài khoản nếu đã chọn, nếu chưa có thì nhận mã của Guest; không cộng dồn hai mã. Giỏ tài khoản trống nhận mã của giỏ Guest. Giá/tồn và báo giá được kiểm tra lại. Nếu gộp vượt tồn hoặc giới hạn 999 sản phẩm mỗi dòng/100 biến thể, giữ các lựa chọn và chặn thanh toán để khách giảm số lượng hoặc xóa bớt; không âm thầm cắt số lượng. Đăng nhập lại không gộp lặp và đổi tài khoản không mang theo giỏ tài khoản trước. Máy đang dùng V11 chạy `src/main/resources/db/migration/V12__account_carts.sql` một lần nếu Flyway tắt; không import lại schema. Migration V10 của nhân viên/đổi hàng và V11 của lịch sử chat được giữ nguyên.
 
 `application.properties` không lưu mật khẩu hoặc địa chỉ production. Trước khi chạy backend, đặt các biến môi trường sau:
 
