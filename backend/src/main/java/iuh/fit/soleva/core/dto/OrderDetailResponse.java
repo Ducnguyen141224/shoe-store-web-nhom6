@@ -49,4 +49,18 @@ public class OrderDetailResponse {
     private final Long version;
 
     private final List<OrderItemResponse> items;
+
+    private final String shippingCarrier;
+
+    private final String trackingCode;
+
+    public OrderDetailResponse(String id, String orderCode, OrderStatus status, PaymentMethod paymentMethod,
+                               String recipientName, String recipientEmail, String recipientPhone,
+                               String shippingAddress, String customerNote, String couponCode, String currency,
+                               String subtotal, String discountAmount, String shippingFee, String totalAmount,
+                               Instant orderedAt, Instant updatedAt, Long version, List<OrderItemResponse> items) {
+        this(id, orderCode, status, paymentMethod, recipientName, recipientEmail, recipientPhone,
+                shippingAddress, customerNote, couponCode, currency, subtotal, discountAmount,
+                shippingFee, totalAmount, orderedAt, updatedAt, version, items, null, null);
+    }
 }

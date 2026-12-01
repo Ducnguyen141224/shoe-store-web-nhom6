@@ -24,10 +24,16 @@ export type OrderDetail = {
   shippingAddress: string; customerNote: string | null; couponCode: string | null;
   subtotal: string; discountAmount: string; shippingFee: string; totalAmount: string;
   currency: string; orderedAt: string; updatedAt: string; version: number; items: OrderItem[];
+  shippingCarrier?: string | null; trackingCode?: string | null;
 };
 export type OrderView = {
   order: OrderDetail;
-  payment: { status: string; method: string; amount: string; reference: string; due_at: string | null } | null;
+  payment: {
+    status: string; method: string; amount: string; reference: string; due_at: string | null;
+    cancel_after_at?: string | null; claim_status?: string | null; claim_reference?: string | null;
+    claim_note?: string | null; claim_staff_note?: string | null; claimed_at?: string | null;
+    missing_refund_bank?: boolean;
+  } | null;
   history: { from_status: string | null; to_status: OrderStatus; reason: string | null; occurred_at: string }[];
   allowedActions: string[];
 };

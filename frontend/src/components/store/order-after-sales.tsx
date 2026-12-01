@@ -7,9 +7,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { afterSalesApi, afterSalesStatusLabel, type AfterSalesRequest, type RequestType } from "@/services/after-sales";
 import { money, type OrderDetail } from "@/services/order-api";
-import { OrderStatusBadge, ProcessingTimeline } from "@/components/store/order-presentation";
+import { useAuth } from "@/components/store/auth-provider";
+import { BankNameField } from "@/components/store/refund-bank-account";
+import { OrderStatusBadge, ProcessingTimeline, ReturnShipmentBox } from "@/components/store/order-presentation";
 
 export function OrderAfterSales({ order }: { order: OrderDetail }) {
+  const { user } = useAuth();
   const client = useQueryClient();
   const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
   const noticeId = useRef(0);
@@ -22,15 +25,34 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
     : error.message;
   const [type, setType] = useState<RequestType | null>(null), [itemId, setItemId] = useState(""), [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState(""), [key, setKey] = useState(""), [message, setMessage] = useState(""), [page, setPage] = useState(0);
+  const [bankName, setBankName] = useState(""), [accountNumber, setAccountNumber] = useState(""), [accountHolder, setAccountHolder] = useState("");
   const [withdrawTarget, setWithdrawTarget] = useState<AfterSalesRequest | null>(null);
+  const [shipmentError, setShipmentError] = useState<string | null>(null);
+  const shipment = useMutation({
+    mutationFn: ({ id, carrier, trackingCode, version }: { id: string; carrier: string; trackingCode: string; version: number }) =>
+      afterSalesApi.submitShipment(id, carrier, trackingCode, version),
+    onSuccess: async () => { setShipmentError(null); notify("Đã cập nhật mã vận đơn gửi hàng trả.", "success"); await refresh(); },
+    onError: error => setShipmentError(error.message),
+  });
   const options = useQuery({ queryKey: ["after-sales", "options", order.id, order.version], queryFn: () => afterSalesApi.options(order.id), refetchInterval: 30000 });
   const history = useQuery({ queryKey: ["after-sales", "mine", order.id, page], queryFn: () => afterSalesApi.list(false, order.id, "", "", page), refetchInterval: 30000 });
   const refresh = async () => {
     await Promise.all(["after-sales", "exchange-options", "orders", "payment", "refunds", "catalog"].map(queryKey => client.invalidateQueries({ queryKey: [queryKey] })));
   };
-  const save = useMutation({ mutationFn: () => afterSalesApi.create({ requestKey: key, type: type!, orderId: order.id, reason: reason.trim(), ...(type === "RETURN" ? { orderItemId: itemId, quantity } : {}) }),
+  const needsRefundBank = type === "RETURN" || (type === "CANCEL" && Boolean(options.data?.cancellationRequiresRefundBankAccount));
+  const bankReady = !needsRefundBank || (
+    bankName.trim().length >= 2 && bankName.trim().length <= 160
+    && /^[A-Za-z0-9]{4,40}$/.test(accountNumber.trim())
+    && accountHolder.trim().length >= 2 && accountHolder.trim().length <= 160
+  );
+  const save = useMutation({
+    mutationFn: () => afterSalesApi.create({
+      requestKey: key, type: type!, orderId: order.id, reason: reason.trim(),
+      ...(type === "RETURN" ? { orderItemId: itemId, quantity } : {}),
+      ...(needsRefundBank ? { bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountHolder: accountHolder.trim() } : {}),
+    }),
     onSuccess: async result => {
-      setType(null); setReason("");
+      setType(null); setReason(""); setBankName(""); setAccountNumber(""); setAccountHolder("");
       const resultMessage = result.type === "CANCEL" && result.status === "COMPLETED"
         ? "Đã hủy đơn hàng." + (result.refundId ? " Khoản tiền đã thanh toán đang chờ cửa hàng hoàn lại." : "")
         : "Đã gửi yêu cầu. Cửa hàng sẽ xem xét và phản hồi tại đây.";
@@ -42,8 +64,25 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
     onSuccess: async () => { setWithdrawTarget(null); notify("Đã rút yêu cầu đang chờ duyệt.", "success"); await refresh(); },
     onError: async error => { setWithdrawTarget(null); notify(errorMessage(error), "error"); await refresh(); } });
   const line = options.data?.lines.find(item => item.id === itemId);
+  const orderLine = order.items.find(item => item.id === itemId);
+  const subtotalNum = Number(order.subtotal);
+  const netNum = Math.max(0, subtotalNum - Number(order.discountAmount));
+  const estimatedRefund = orderLine && subtotalNum > 0 && quantity > 0
+    ? Math.floor(((Number(orderLine.lineTotal) * netNum) / subtotalNum) * (quantity / orderLine.quantity))
+    : 0;
   const cancelImmediately = options.data?.cancellationEligible && !options.data.cancellationRequiresApproval;
-  const start = (next: RequestType) => { save.reset(); setMessage(""); setType(next); setReason(""); setItemId(""); setQuantity(1); setKey(crypto.randomUUID()); };
+  const start = (next: RequestType) => {
+    save.reset();
+    setMessage("");
+    setType(next);
+    setReason("");
+    setBankName(user?.refundBankName ?? "");
+    setAccountNumber(user?.refundAccountNumber ?? "");
+    setAccountHolder(user?.refundAccountHolder ?? "");
+    setItemId("");
+    setQuantity(1);
+    setKey(crypto.randomUUID());
+  };
   return <section className="order-detail-section grid gap-4" aria-label="Yêu cầu hủy và trả hàng">
     {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}
     <ConfirmActionDialog
@@ -83,9 +122,17 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
       <fieldset className="grid gap-3" disabled={save.isPending}>
         {type === "RETURN" && <><label className="field">Sản phẩm<select required value={itemId} onChange={e => { setItemId(e.target.value); setQuantity(1); }}>
           <option value="">Chọn sản phẩm trong đơn</option>{options.data?.lines.filter(item => item.remainingQuantity > 0).map(item => <option key={item.id} value={item.id}>{item.productName} · {item.color} · Size {item.size} · Còn được trả {item.remainingQuantity}</option>)}</select></label>
-          <label className="field">Số lượng trả<input required type="number" min={1} max={line?.remainingQuantity ?? 1} value={quantity} onChange={e => setQuantity(Number(e.target.value))} /></label></>}
+          <label className="field">Số lượng trả<input required type="number" min={1} max={line?.remainingQuantity ?? 1} value={quantity} onChange={e => setQuantity(Number(e.target.value))} /></label>
+          {line && estimatedRefund > 0 && <p className="text-xs font-semibold text-[var(--cobalt)]">Dự kiến hoàn lại: {money(estimatedRefund)} (theo giá thực trả sau giảm giá, chưa gồm phí vận chuyển)</p>}</>}
         <label className="field">{type === "CANCEL" ? "Lý do hủy đơn" : "Lý do và tình trạng sản phẩm"}<textarea required maxLength={1000} rows={3} value={reason} onChange={e => setReason(e.target.value)} /></label>
-        <div className="flex flex-wrap gap-3"><Button type="submit" disabled={!reason.trim() || type === "CANCEL" && !options.data?.cancellationEligible || type === "RETURN" && (!line || !Number.isInteger(quantity) || quantity < 1 || quantity > line.remainingQuantity)}>{type === "CANCEL" && cancelImmediately ? "Xác nhận hủy đơn" : "Gửi yêu cầu"}</Button><Button variant="outline" onClick={() => setType(null)}>Đóng</Button></div>
+        {needsRefundBank && <div className="refund-bank-form border-t border-[var(--rule)] pt-3 grid gap-3">
+          <strong className="text-sm font-bold">Tài khoản ngân hàng nhận hoàn (bắt buộc)</strong>
+          <p className="text-xs text-[var(--muted)]">Thông tin này dùng để cửa hàng chuyển hoàn ngay sau khi duyệt/nhận hàng trả; bạn vẫn có thể sửa khi khoản hoàn còn chờ xử lý.</p>
+          <BankNameField value={bankName} onChange={setBankName} />
+          <label className="field">Số tài khoản<input required minLength={4} maxLength={40} pattern="[A-Za-z0-9]{4,40}" autoComplete="off" spellCheck={false} placeholder="Nhập số tài khoản nhận tiền" value={accountNumber} onChange={e => setAccountNumber(e.target.value.replace(/\s/g, ""))} /></label>
+          <label className="field">Tên chủ tài khoản<input required minLength={2} maxLength={160} autoComplete="off" placeholder="Tên đúng như thông tin ngân hàng" value={accountHolder} onChange={e => setAccountHolder(e.target.value)} /></label>
+        </div>}
+        <div className="flex flex-wrap gap-3"><Button type="submit" disabled={!reason.trim() || !bankReady || type === "CANCEL" && !options.data?.cancellationEligible || type === "RETURN" && (!line || !Number.isInteger(quantity) || quantity < 1 || quantity > line.remainingQuantity)}>{type === "CANCEL" && cancelImmediately ? "Xác nhận hủy đơn" : "Gửi yêu cầu"}</Button><Button variant="outline" onClick={() => setType(null)}>Đóng</Button></div>
       </fieldset>
       {save.error && <p role="alert">{errorMessage(save.error)}</p>}
     </form>}
@@ -97,8 +144,19 @@ export function OrderAfterSales({ order }: { order: OrderDetail }) {
       <div className="ops-card-heading"><strong>#{request.id} · {request.type === "CANCEL" ? "Hủy đơn" : "Trả hàng"}</strong><OrderStatusBadge status={request.status} label={afterSalesStatusLabel(request.type, request.status)} /></div>
       {request.type === "RETURN" && <p>{request.productName} · {request.color} / Size {request.size} × {request.quantity}</p>}
       <p>Lý do: {request.reason}</p>{request.staffNote && <p>Ghi chú xử lý: {request.staffNote}</p>}
+      {request.type === "RETURN" && request.status === "APPROVED" && <ReturnShipmentBox
+        warehouseName={options.data?.returnWarehouseName}
+        warehousePhone={options.data?.returnWarehousePhone}
+        warehouseAddress={options.data?.returnWarehouseAddress}
+        returnCarrier={request.returnCarrier}
+        returnTrackingCode={request.returnTrackingCode}
+        returnShippedAt={request.returnShippedAt}
+        busy={shipment.isPending}
+        error={shipmentError}
+        onSubmitShipment={(carrier, trackingCode) => shipment.mutate({ id: request.id, carrier, trackingCode, version: request.version })}
+      />}
       {Number(request.refundAmount) > 0 && <p>Khoản hoàn: {money(request.refundAmount)} · {request.refundStatus === "COMPLETED" ? "Đã xác nhận hoàn tiền" : request.refundId ? "Chờ cửa hàng hoàn tiền" : "Dự kiến, chờ duyệt và kiểm tra"}</p>}
-      {request.refundId && request.refundStatus === "PENDING" && <a className="order-export-link" href={`#order-payment-${order.id}`}>Cung cấp tài khoản nhận hoàn →</a>}
+      {request.refundId && request.refundStatus === "PENDING" && <a className="order-export-link" href={`#order-payment-${order.id}`}>Xem / sửa tài khoản nhận hoàn →</a>}
       <details className="order-disclosure"><summary>Lịch sử xử lý · {request.history.length} cập nhật</summary><ProcessingTimeline events={request.history.map(event => ({ status: event.status, label: afterSalesStatusLabel(request.type, event.status), time: event.occurredAt, note: event.note }))} /></details>
       {request.status === "REQUESTED" && <Button variant="outline" disabled={withdraw.isPending} onClick={() => setWithdrawTarget(request)}>Rút yêu cầu</Button>}
     </article>)}

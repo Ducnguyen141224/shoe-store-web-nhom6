@@ -15,6 +15,9 @@ export type AuthUser = {
   status: AccountStatus;
   customerGroup: CustomerGroup;
   hasPassword: boolean;
+  refundBankName?: string | null;
+  refundAccountNumber?: string | null;
+  refundAccountHolder?: string | null;
 };
 
 export type LoginRequest = { email: string; password: string };
@@ -30,4 +33,7 @@ export type ProfileUpdateRequest = {
   phone: string;
   address: string;
   dateOfBirth?: string | null;
+  refundBankName?: string | null;
+  refundAccountNumber?: string | null;
+  refundAccountHolder?: string | null;
 };

@@ -137,6 +137,13 @@ html[data-admin-theme='dark'] .admin-shell { --order-warning: var(--admin-coral)
 .payment-status-banner strong { display: block; font-size: 13px; color: var(--order-ink); }
 .payment-status-banner p { margin: 3px 0 0; font-size: 12px; color: var(--order-text); }
 .order-reason-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.payment-qr-fallback { display: grid; justify-items: center; align-content: center; gap: 10px; width: 220px; min-height: 240px; padding: 18px; border: 1px dashed var(--order-border); border-radius: 12px; background: var(--order-soft); text-align: center; color: var(--order-text); font-size: 12px; }
+.payment-qr-fallback strong { color: var(--order-ink); font-size: 13px; }
+.payment-copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.payment-copy-btn { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--order-border); border-radius: 6px; background: var(--order-soft); color: var(--cobalt); font-size: 11px; font-weight: 700; cursor: pointer; }
+.payment-copy-btn:hover { border-color: var(--cobalt); background: color-mix(in srgb, var(--cobalt) 8%, var(--order-panel)); }
+.payment-qr-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.payment-claim-form { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--order-border); border-radius: 10px; background: var(--order-soft); }
 .order-reason-chips button { padding: 5px 10px; border: 1px solid var(--order-border); border-radius: 999px; background: var(--order-panel); font-size: 11px; font-weight: 650; color: var(--order-text); cursor: pointer; }
 .order-reason-chips button:hover { border-color: var(--cobalt); color: var(--cobalt); }
 .ops-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }

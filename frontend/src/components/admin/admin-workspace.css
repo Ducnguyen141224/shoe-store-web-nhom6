@@ -263,6 +263,127 @@ html[data-admin-theme='dark'] .admin-customers-page .bg-slate-200 { background: 
 .admin-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 800; }
 .admin-mobile-drawer .admin-theme-switch { margin-top: 24px; }
 
+.admin-pending-toast {
+  position: fixed;
+  z-index: 1150;
+  top: max(96px, calc(env(safe-area-inset-top) + 96px));
+  right: max(24px, env(safe-area-inset-right));
+  width: min(410px, calc(100vw - 32px));
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px 18px;
+  border: 1px solid color-mix(in srgb, var(--admin-coral) 32%, var(--admin-border));
+  border-left: 4px solid var(--admin-coral);
+  border-radius: 16px;
+  background: var(--admin-panel);
+  color: var(--admin-ink);
+  box-shadow: 0 12px 36px rgb(27 38 56 / 16%), 0 2px 8px rgb(27 38 56 / 8%);
+  overflow: hidden;
+  animation: admin-toast-in 200ms ease-out;
+}
+html[data-admin-theme='dark'] .admin-pending-toast {
+  box-shadow: 0 16px 44px rgb(0 0 0 / 45%), 0 4px 12px rgb(0 0 0 / 28%);
+}
+.admin-pending-toast-head { display: flex; align-items: flex-start; gap: 12px; }
+.admin-pending-toast-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--admin-coral) 16%, var(--admin-panel));
+  color: #c93d35;
+}
+html[data-admin-theme='dark'] .admin-pending-toast-icon { color: #ff9a94; }
+.admin-pending-toast-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.admin-pending-toast-copy strong { font-size: 13px; font-weight: 750; color: var(--admin-ink); line-height: 1.4; }
+.admin-pending-toast-copy p { font-size: 11px; color: var(--admin-muted); line-height: 1.45; }
+.admin-pending-toast-close {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  margin: -2px -4px 0 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--admin-muted);
+  cursor: pointer;
+  transition: background-color 160ms, color 160ms;
+}
+.admin-pending-toast-close:hover { background: var(--admin-panel-muted); color: var(--admin-ink); }
+.admin-pending-toast-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: var(--admin-panel-muted);
+  color: var(--admin-ink);
+  font-size: 12px;
+  font-weight: 600;
+  transition: border-color 160ms, background-color 160ms, transform 160ms, color 160ms;
+}
+.admin-pending-pill > svg:first-child { color: var(--cobalt); flex-shrink: 0; }
+.admin-pending-pill > svg:last-child { color: var(--admin-muted); flex-shrink: 0; transition: transform 160ms, color 160ms; }
+.admin-pending-pill:hover {
+  border-color: var(--cobalt);
+  background: color-mix(in srgb, var(--cobalt) 8%, var(--admin-panel));
+  color: var(--cobalt);
+  transform: translateY(-1px);
+}
+.admin-pending-pill:hover > svg:last-child { color: var(--cobalt); transform: translateX(2px); }
+.admin-pending-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: var(--admin-coral);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.admin-pending-toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: color-mix(in srgb, var(--admin-coral) 75%, var(--cobalt));
+  transform-origin: left center;
+  animation: admin-toast-progress 6000ms linear forwards;
+}
+.admin-pending-toast[data-paused='true'] .admin-pending-toast-progress {
+  animation-play-state: paused;
+}
+@keyframes admin-toast-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes admin-toast-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 720px) {
+  .admin-pending-toast {
+    top: max(12px, env(safe-area-inset-top));
+    right: 16px;
+    left: 16px;
+    width: auto;
+    padding: 14px 14px 16px;
+  }
+  .admin-pending-toast-pills { gap: 6px; }
+  .admin-pending-pill { font-size: 11px; padding: 5px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-pending-toast { animation: none; }
+  .admin-pending-toast-progress { animation: none; }
+}
+
 /* Dashboard: one financial overview, then operational detail. */
 .admin-dashboard { display: grid; gap: 16px; }
 .admin-dashboard .admin-page-head { margin: 0; }

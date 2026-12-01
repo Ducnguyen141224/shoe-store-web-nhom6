@@ -78,7 +78,7 @@ function RequestCard({ request, refresh, notify }: { request: AfterSalesRequest;
   });
   const busy = process.isPending || quickComplete.isPending;
   const active = request.status === "REQUESTED" || request.status === "APPROVED";
-  const inlineRefund = request.type === "RETURN" && request.refundId && request.refundStatus === "PENDING";
+  const inlineRefund = (request.type === "RETURN" || request.type === "CANCEL") && request.refundId && request.refundStatus === "PENDING";
   const nextStep = request.status === "REQUESTED"
     ? (request.type === "CANCEL" ? "Cần duyệt hủy hoặc từ chối" : "Duyệt chờ gửi hàng hoặc hoàn tất ngay tại quầy")
     : request.status === "APPROVED" ? "Chờ nhận và kiểm tra hàng khách trả"
@@ -122,6 +122,7 @@ function RequestCard({ request, refresh, notify }: { request: AfterSalesRequest;
     <div className="ops-card-meta"><strong>{request.customerName}</strong><span>{request.customerEmail}</span><time>{dateTime(request.createdAt)}</time></div>
     {request.type === "RETURN" && <div className="ops-card-facts"><div><strong>{request.productName} × {request.quantity}</strong><p>{request.color} · Size {request.size}</p></div><div className="ops-card-money"><small>{request.refundId ? "Khoản hoàn đã lập" : "Tiền hoàn dự kiến"}</small><strong>{money(request.refundAmount)}</strong></div></div>}
     <div className="ops-reason"><strong>LÝ DO KHÁCH GỬI</strong><p>{request.reason}</p></div>
+    {request.type === "RETURN" && request.returnTrackingCode && <p className="order-guidance">Khách đã gửi hàng trả qua <strong>{request.returnCarrier}</strong> · Mã vận đơn: <strong>{request.returnTrackingCode}</strong></p>}
     {request.type === "CANCEL" && Number(request.refundAmount) > 0 && <p>Tiền hoàn {request.refundId ? "đã lập" : "dự kiến"}: <strong>{money(request.refundAmount)}</strong></p>}
     {request.refundId && <OrderStatusBadge status={request.refundStatus ?? "PENDING"} label={request.refundStatus === "COMPLETED" ? "Đã hoàn tiền" : request.refundStatus === "FAILED" ? "Hoàn tiền thất bại" : "Chờ quản lý hoàn tiền"} />}
     {inlineRefund && user?.role === "ADMIN" && <div className="ops-processing">
@@ -210,9 +211,14 @@ function RefundQueue({ statusCounts }: { statusCounts?: Record<string, number> }
       <header className="ops-card-heading"><h2>{refund.orderCode}<small>Khoản hoàn #{refund.id}</small></h2><OrderStatusBadge status={refund.status} label={badgeLabels[refund.status] ?? refund.status} /></header>
       <div className="ops-card-facts"><div><strong>{refund.customerName}</strong><p>{refund.customerEmail}</p><p>{dateTime(refund.createdAt)}</p></div><div className="ops-card-money"><small>Số tiền cần hoàn</small><strong>{money(refund.amount)}</strong></div></div>
       <div className="ops-reason"><strong>NỘI DUNG HOÀN TIỀN</strong><p>{refund.reason}</p></div>
+      {refund.status === "PENDING" && <p className="order-guidance">{refund.bankAccount
+        ? <>Tài khoản nhận hoàn: <strong>{refund.bankAccount.bankName} · {refund.bankAccount.accountNumber} · {refund.bankAccount.accountHolder}</strong></>
+        : refund.bankAccountProvided
+          ? "Đã có tài khoản nhận hoàn (chỉ Quản trị viên xem chi tiết để chuyển tiền)."
+          : "Chờ khách cung cấp tài khoản nhận hoàn."}</p>}
       <Link className="order-export-link" to={`/admin/hau-mai?tab=orders&status=&q=${encodeURIComponent(refund.orderCode)}`}>Xem đơn hàng gốc →</Link>
       {refund.reference && <p>Chứng từ hoàn tiền: <strong>{refund.reference}</strong></p>}
-      {refund.status === "PENDING" && (user?.role === "ADMIN" ? <details className="order-disclosure ops-processing"><summary>Xác nhận khoản tiền đã hoàn</summary><RefundReceipt refund={refund} refresh={refresh} onNotify={notify} /></details> : <p className="order-guidance">Đang chờ quản lý xác nhận hoàn tiền.</p>)}
+      {refund.status === "PENDING" && (user?.role === "ADMIN" ? <details className="order-disclosure ops-processing" open={Boolean(refund.bankAccount)}><summary>Xác nhận khoản tiền đã hoàn</summary><RefundReceipt refund={refund} refresh={refresh} onNotify={notify} showBankDetails={!refund.bankAccount} /></details> : <p className="order-guidance">Đang chờ quản lý xác nhận hoàn tiền.</p>)}
     </article>)}
     {query.data && <QueuePagination page={page} totalPages={query.data.totalPages} busy={query.isFetching} onChange={setPage} />}
   </section>;
@@ -232,7 +238,7 @@ export default function AfterSalesAdminPage() {
   const countsQuery = useQuery({ queryKey: ["after-sales", "pending-counts"], queryFn: () => afterSalesApi.pendingCounts(), refetchInterval: 15000 });
   const counts = countsQuery.data;
   const tabCount: Record<keyof typeof tabs, number> = {
-    orders: counts?.orders ?? 0,
+    orders: (counts?.orders ?? 0) + (counts?.paymentClaims ?? 0),
     cancel: counts?.cancel ?? 0,
     exchange: counts?.exchange ?? 0,
     return: counts?.returns ?? 0,
@@ -249,7 +255,7 @@ export default function AfterSalesAdminPage() {
         </button>;
       })}
     </nav>
-    {tab === "orders" && <OrderWorkspace key={params.toString()} admin initialStatus="" statusCounts={counts?.statusCounts?.orders} />}
+    {tab === "orders" && <OrderWorkspace key={params.toString()} admin initialStatus="" statusCounts={counts?.statusCounts?.orders} claimCount={counts?.paymentClaims ?? 0} />}
     {tab === "cancel" && <RequestQueue key="cancel" type="CANCEL" statusCounts={counts?.statusCounts?.cancel} />}
     {tab === "exchange" && <ExchangesAdminPage statusCounts={counts?.statusCounts?.exchange} />}
     {tab === "return" && <RequestQueue key="return" type="RETURN" statusCounts={counts?.statusCounts?.return} />}

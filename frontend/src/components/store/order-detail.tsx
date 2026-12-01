@@ -9,7 +9,7 @@ import { OrderPayment } from "@/components/store/order-payment";
 import { useAuth } from "@/components/store/auth-provider";
 import { OrderExchanges } from "@/components/store/order-exchanges";
 import { OrderAfterSales } from "@/components/store/order-after-sales";
-import { OrderProgress, OrderStatusBadge, orderNextStep, ProcessingTimeline } from "@/components/store/order-presentation";
+import { OrderProgress, OrderStatusBadge, orderNextStep, ProcessingTimeline, SHIPPING_CARRIERS } from "@/components/store/order-presentation";
 import { afterSalesApi, afterSalesStatusLabel } from "@/services/after-sales";
 import { exchangesApi, exchangeStatuses } from "@/services/exchanges";
 import { apiResourceUrl } from "@/services/http";
@@ -61,6 +61,13 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
   const [reason, setReason] = useState("");
   const [returnedStockReceived, setReturnedStockReceived] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [shipCarrier, setShipCarrier] = useState(order.shippingCarrier ?? "");
+  const [shipTracking, setShipTracking] = useState(order.trackingCode ?? "");
+  const [editShippingOpen, setEditShippingOpen] = useState(false);
+  const [editName, setEditName] = useState(order.recipientName);
+  const [editPhone, setEditPhone] = useState(order.recipientPhone);
+  const [editAddress, setEditAddress] = useState(order.shippingAddress);
+  const [editNote, setEditNote] = useState(order.customerNote ?? "");
   const cancelTrigger = useRef<HTMLButtonElement | null>(null);
   const [preview, setPreview] = useState<ReorderPreview>();
   const [reordered, setReordered] = useState(false);
@@ -76,9 +83,10 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
     void client.invalidateQueries({ queryKey: ["exchanges"] });
   };
   const action = useMutation({
-    mutationFn: ({ path, body }: { path: string; body: unknown; successMessage: string; nextStatus?: OrderStatus }) => send(path, body),
+    mutationFn: ({ path, body, method = "POST" }: { path: string; body: unknown; method?: string; successMessage: string; nextStatus?: OrderStatus }) => send(path, body, method),
     onSuccess: (_data, variables) => {
       setConfirmCancel(false);
+      setEditShippingOpen(false);
       setReason("");
       setReturnedStockReceived(false);
       if (variables.nextStatus && onTransitioned) {
@@ -108,6 +116,10 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
   const actionLabels: Record<string, string> = { CONFIRMED: "Duyệt và xác nhận đơn", SHIPPING: "Bắt đầu giao hàng", COMPLETED: "Xác nhận giao thành công" };
   const isShipping = order.status === "SHIPPING";
   const waitingCodCollection = isShipping && payment?.status === "UNPAID" && order.paymentMethod === "COD";
+  const prioritizeQrTop = !admin && order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID" && order.status === "PENDING_CONFIRMATION";
+  const paymentSection = <div id={`order-payment-${order.id}`}>
+    <OrderPayment orderId={order.id} orderVersion={order.version} orderStatus={order.status} operator={admin} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} />
+  </div>;
   const failurePresets = order.paymentMethod === "COD"
     ? ["Khách từ chối nhận hàng COD", "Khách không thanh toán tiền mặt khi giao", "Không liên lạc được với khách sau nhiều lần giao"]
     : ["Khách từ chối nhận hàng", "Không liên lạc được với khách khi giao hàng", "Địa chỉ giao không chính xác / hoàn hàng"];
@@ -154,11 +166,27 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
       </Dialog.Portal>
     </Dialog.Root>
     <OrderProgress status={order.status} />
+    {prioritizeQrTop && paymentSection}
     {admin && <section className="order-action-panel" aria-label="Thao tác xử lý đơn">
       <h3>Bước xử lý tiếp theo</h3><p>{orderNextStep(view, true)}</p>
+      {allowedActions.includes("SHIPPING") && <div className="grid gap-2 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
+        <strong className="text-xs font-bold">Thông tin giao vận (tùy chọn khi bàn giao đơn vị vận chuyển)</strong>
+        <div className="order-reason-chips" aria-label="Chọn nhanh đơn vị vận chuyển">
+          {SHIPPING_CARRIERS.map(c => <button type="button" key={c} onClick={() => setShipCarrier(c)}>{c}</button>)}
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="field">Đơn vị vận chuyển<input maxLength={80} placeholder="VD: GHN, GHTK, Viettel Post…" value={shipCarrier} onChange={e => setShipCarrier(e.target.value)} /></label>
+          <label className="field">Mã vận đơn<input maxLength={80} placeholder="VD: GHN889900" value={shipTracking} onChange={e => setShipTracking(e.target.value)} /></label>
+        </div>
+      </div>}
       <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels).map(status => <Button key={status} disabled={action.isPending} onClick={() => action.mutate({
         path: path + "/transitions",
-        body: { status, version: order.version, reason: "" },
+        body: {
+          status,
+          version: order.version,
+          reason: "",
+          ...(status === "SHIPPING" ? { shippingCarrier: shipCarrier.trim(), trackingCode: shipTracking.trim() } : {}),
+        },
         nextStatus: status as OrderStatus,
         successMessage: `Đã cập nhật đơn ${order.orderCode} sang "${statusNames[status as keyof typeof statusNames] ?? status}".`
       })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
@@ -166,6 +194,26 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
           ? <Button type="button" variant="outline" onClick={jumpToPayment}>Xác nhận đã thu COD ({money(order.totalAmount)})</Button>
           : <span className="text-xs font-medium text-[var(--order-warning)]">Cần Quản trị viên đối soát thu COD trước khi chốt hoàn thành.</span>)}
         <a className="order-export-link" href={`#order-payment-${order.id}`}>Xem thanh toán / hoàn tiền</a></div>
+      {isShipping && <details className="order-disclosure"><summary>Cập nhật đơn vị vận chuyển / mã vận đơn</summary>
+        <form className="order-action-form grid gap-2" onSubmit={e => {
+          e.preventDefault();
+          action.mutate({
+            path: path + "/tracking",
+            method: "PATCH",
+            body: { shippingCarrier: shipCarrier.trim(), trackingCode: shipTracking.trim(), version: order.version },
+            successMessage: `Đã cập nhật thông tin vận đơn cho ${order.orderCode}.`
+          });
+        }}>
+          <div className="order-reason-chips" aria-label="Chọn nhanh đơn vị vận chuyển">
+            {SHIPPING_CARRIERS.map(c => <button type="button" key={c} onClick={() => setShipCarrier(c)}>{c}</button>)}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="field">Đơn vị vận chuyển<input maxLength={80} placeholder="VD: GHN" value={shipCarrier} onChange={e => setShipCarrier(e.target.value)} /></label>
+            <label className="field">Mã vận đơn<input maxLength={80} placeholder="VD: GHN889900" value={shipTracking} onChange={e => setShipTracking(e.target.value)} /></label>
+          </div>
+          <div><Button type="submit" size="sm" variant="outline" disabled={action.isPending}>Lưu vận đơn</Button></div>
+        </form>
+      </details>}
       {allowedActions.includes("CANCEL") && <details className="order-disclosure"><summary>{isShipping ? "Giao thất bại / Khách không nhận hàng" : "Hủy đơn hàng này"}</summary><form onSubmit={e => {
         e.preventDefault();
         if (isShipping && !returnedStockReceived) return;
@@ -200,7 +248,44 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
     </div>
     <div className="order-detail-columns">
       <div className="order-detail-section"><Heading className="font-bold">Thông tin nhận hàng</Heading><strong>{order.recipientName}</strong><p>{order.recipientPhone}</p><p>{order.recipientEmail}</p>
-        <p>{order.shippingAddress}</p>{order.customerNote && <p>Ghi chú: {order.customerNote}</p>}</div>
+        <p>{order.shippingAddress}</p>{order.customerNote && <p>Ghi chú: {order.customerNote}</p>}
+        {(order.shippingCarrier || order.trackingCode) && <p className="mt-1 text-sm font-medium text-[var(--cobalt)]">
+          Vận chuyển: <strong>{order.shippingCarrier || "Đơn vị vận chuyển"}</strong>{order.trackingCode ? <> · Mã vận đơn: <strong>{order.trackingCode}</strong></> : null}
+        </p>}
+        {!admin && allowedActions.includes("EDIT_SHIPPING_INFO") && <div className="mt-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => {
+            setEditName(order.recipientName);
+            setEditPhone(order.recipientPhone);
+            setEditAddress(order.shippingAddress);
+            setEditNote(order.customerNote ?? "");
+            setEditShippingOpen(!editShippingOpen);
+          }}>{editShippingOpen ? "Đóng chỉnh sửa" : "Sửa thông tin nhận hàng"}</Button>
+          {editShippingOpen && <form className="mt-3 grid gap-2 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3" onSubmit={e => {
+            e.preventDefault();
+            action.mutate({
+              path: path + "/shipping-info",
+              method: "PATCH",
+              body: {
+                recipientName: editName.trim(),
+                recipientPhone: editPhone.trim(),
+                shippingAddress: editAddress.trim(),
+                customerNote: editNote.trim(),
+                version: order.version,
+              },
+              successMessage: "Đã cập nhật thông tin nhận hàng."
+            });
+          }}>
+            <label className="field">Người nhận<input required minLength={2} maxLength={160} value={editName} onChange={e => setEditName(e.target.value)} /></label>
+            <label className="field">Số điện thoại<input required pattern="^(0|\+84)[0-9]{9}$" value={editPhone} onChange={e => setEditPhone(e.target.value)} /></label>
+            <label className="field">Địa chỉ giao hàng<input required minLength={6} maxLength={500} value={editAddress} onChange={e => setEditAddress(e.target.value)} /></label>
+            <label className="field">Ghi chú<input maxLength={1000} value={editNote} onChange={e => setEditNote(e.target.value)} /></label>
+            <div className="order-action-buttons">
+              <Button type="submit" size="sm" disabled={action.isPending}>Lưu thay đổi</Button>
+              <Button type="button" size="sm" variant="outline" disabled={action.isPending} onClick={() => setEditShippingOpen(false)}>Hủy</Button>
+            </div>
+          </form>}
+        </div>}
+      </div>
       <dl className="order-detail-section order-price-summary"><div className="flex justify-between"><dt>Tiền hàng</dt><dd>{money(order.subtotal)}</dd></div>
         <div className="flex justify-between"><dt>Giảm giá {order.couponCode}</dt><dd>{money(order.discountAmount)}</dd></div>
         <div className="flex justify-between"><dt>Vận chuyển</dt><dd>{money(order.shippingFee)}</dd></div>
@@ -209,13 +294,15 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
     <div className="order-guidance"><span>Đặt lúc {dateTime(order.orderedAt)} · {order.paymentMethod === "COD" ? "Thanh toán khi nhận hàng" : "Chuyển khoản QR"}</span>
       {payment && <OrderStatusBadge status={payment.status} label={paymentNames[payment.status] ?? payment.status} />}</div>
     {order.paymentMethod === "BANK_QR" && payment && <p>Mã tham chiếu: {payment.reference}. Số tiền: {money(payment.amount)}.
-      {payment.due_at && <> Hạn thanh toán: {dateTime(payment.due_at)}.</>} {order.status === "CANCELLED"
+      {payment.cancel_after_at ? <> Hạn giữ đơn: {dateTime(payment.cancel_after_at)}.</> : payment.due_at ? <> Hạn thanh toán: {dateTime(payment.due_at)}.</> : null} {order.status === "CANCELLED"
         ? (payment.status === "REFUND_PENDING" ? "Tiền chuyển khoản đến sau khi hủy đơn đang chờ hoàn lại." : "Thanh toán không thành công; đơn hàng đã hủy.")
         : payment.status === "PAID"
           ? "Thanh toán đã được đối soát thành công."
-          : "Theo dõi hướng dẫn thanh toán bên dưới; đơn chỉ được xác nhận sau khi đối soát."}</p>}
+          : payment.claim_status === "REPORTED"
+            ? "Bạn đã báo đã chuyển khoản; cửa hàng sẽ kiểm tra sao kê và xác nhận đơn."
+            : "Quét mã QR hoặc đối soát bên dưới; đơn tự động xác nhận ngay khi nhận được tiền."}</p>}
     {view.history.length > 0 && <details className="order-detail-section order-disclosure" open={!admin}><summary>Lịch sử đơn hàng · {view.history.length} cập nhật</summary><ProcessingTimeline events={view.history.map(event => ({ status: event.to_status, label: statusNames[event.to_status], time: event.occurred_at, note: event.reason }))} /></details>}
-    <div id={`order-payment-${order.id}`}><OrderPayment orderId={order.id} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} /></div>
+    {!prioritizeQrTop && paymentSection}
     {admin && <AdminOrderRequests orderId={order.id} />}
     {!admin && user?.role === "CUSTOMER" && <OrderExchanges order={order} />}
     {!admin && user?.role === "CUSTOMER" && <OrderAfterSales order={order} />}

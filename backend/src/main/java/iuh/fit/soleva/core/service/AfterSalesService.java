@@ -28,6 +28,12 @@ public class AfterSalesService {
 
     @Value("${soleva.after-sales.window-days:14}")
     private long windowDays=14;
+    @Value("${soleva.after-sales.return-warehouse-name:Kho Hậu Mãi SOLEVA}")
+    private String returnWarehouseName="Kho Hậu Mãi SOLEVA";
+    @Value("${soleva.after-sales.return-warehouse-phone:0983823558}")
+    private String returnWarehousePhone="0983823558";
+    @Value("${soleva.after-sales.return-warehouse-address:Số 12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh}")
+    private String returnWarehouseAddress="Số 12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh";
 
     private long windowDays(){return windowDays>0?windowDays:14;}
 
@@ -35,23 +41,26 @@ public class AfterSalesService {
     public Options options(long orderId,long user){
         var order=order(orderId,false);owner(order,user);
         boolean cancellation=List.of("PENDING_CONFIRMATION","CONFIRMED").contains(order.get("status"));
-        boolean pending=data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED'",orderId)!=null;
+        var pendingRow=data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED'",orderId);
+        boolean pending=pendingRow!=null && pendingRow.get("id")!=null;
         var payment=payment(orderId,false);
-        boolean withinWindow=order.get("updated_at")==null || !date(order.get("updated_at")).plusDays(windowDays()).isBefore(LocalDateTime.now(ZoneOffset.UTC));
+        LocalDateTime baseline=effectiveCompletedAt(order);
+        boolean withinWindow=baseline==null || !baseline.plusDays(windowDays()).isBefore(LocalDateTime.now(ZoneOffset.UTC));
         boolean returns="COMPLETED".equals(order.get("status")) && payment!=null && SETTLED.contains(payment.get("status")) && withinWindow;
         var lines=data.query("SELECT * FROM order_items WHERE order_id=? ORDER BY id",orderId).stream().map(i->new Line(
                 i.get("id").toString(),(String)i.get("product_name_snapshot"),(String)i.get("color_name_snapshot"),(String)i.get("size_label_snapshot"),
                 Math.max(0,(int)n(i,"quantity")-data.claimed(n(i,"id"),false)))).toList();
         boolean requiresApproval="CONFIRMED".equals(order.get("status"));
+        boolean cancellationRequiresRefundBankAccount=payment!=null&&"PAID".equals(payment.get("status"));
         String cancellationMessage=pending?"Đơn đã có yêu cầu hủy đang chờ xử lý.":
                 "PENDING_CONFIRMATION".equals(order.get("status"))?"Đơn chưa được cửa hàng xác nhận nên bạn có thể hủy ngay. Nếu đơn được xác nhận trước khi bạn gửi, hệ thống sẽ chuyển thành yêu cầu chờ duyệt.":
                 requiresApproval?"Đơn đã được xác nhận. Yêu cầu hủy cần quản trị viên hoặc nhân viên duyệt trước khi giao hàng.":"Không thể hủy đơn đã giao vận hoặc đã kết thúc.";
         String returnMessage="COMPLETED".equals(order.get("status")) && payment!=null && SETTLED.contains(payment.get("status")) && !withinWindow
                 ?"Đã quá thời hạn trả hàng "+windowDays()+" ngày kể từ khi đơn hàng hoàn thành."
-                :"Chọn sản phẩm và số lượng trả trong vòng "+windowDays()+" ngày. Hoàn theo giá thực trả sau giảm giá, không hoàn phí vận chuyển. Số lượng đã đổi hoặc đang yêu cầu đổi/trả không được gửi trùng.";
-        return new Options(cancellation&&!pending,requiresApproval,cancellationMessage,
+                :"Chọn sản phẩm và số lượng trả trong vòng "+windowDays()+" ngày. Hoàn theo giá thực trả sau giảm giá, không hoàn phí vận chuyển. Số lượng đã gửi đổi chưa hoàn tất hoặc đang yêu cầu trả không được gửi trùng.";
+        return new Options(cancellation&&!pending,requiresApproval,cancellationRequiresRefundBankAccount,cancellationMessage,
                 returns&&lines.stream().anyMatch(i->i.remainingQuantity()>0),
-                returnMessage,lines);
+                returnMessage,lines,returnWarehouseName,returnWarehousePhone,returnWarehouseAddress);
     }
 
     @Transactional(readOnly=true)
@@ -67,13 +76,19 @@ public class AfterSalesService {
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
 
-    public View create(long user,Create request){return write(request.orderId(),user,()->{
+    public View create(long user,Create request){return create(user,request,true);}
+    private View create(long user,Create request,boolean requireRefundBankAccount){return write(request.orderId(),user,()->{
         var order=order(request.orderId(),true);owner(order,user);
         var previous=data.one("SELECT * FROM after_sales_requests WHERE user_id=? AND request_key=? FOR UPDATE",user,request.requestKey().toString());
         if(previous!=null){
+            boolean hasStoredBank=previous.get("refund_bank_name")!=null||previous.get("refund_account_number")!=null||previous.get("refund_account_holder")!=null;
+            boolean checkBank=hasStoredBank||"RETURN".equals(previous.get("request_type"))||(previous.get("refund_amount")!=null&&((BigDecimal)previous.get("refund_amount")).signum()>0);
             if(!request.type().equals(previous.get("request_type")) || n(previous,"order_id")!=request.orderId()
                 || !Objects.equals(id(previous,"order_item_id"),request.orderItemId()==null?null:request.orderItemId().toString())
-                || !Objects.equals(previous.get("quantity"),request.quantity()) || !request.reason().trim().equals(previous.get("reason")))
+                || !Objects.equals(previous.get("quantity"),request.quantity()) || !request.reason().trim().equals(previous.get("reason"))
+                || (checkBank && (!Objects.equals(previous.get("refund_bank_name"),request.bankName())
+                    || !Objects.equals(previous.get("refund_account_number"),request.accountNumber())
+                    || !Objects.equals(previous.get("refund_account_holder"),request.accountHolder()))))
                 throw error(409,"KEY_REUSED","Mã yêu cầu đã dùng cho nội dung khác.");
             return view(n(previous,"id"));
         }
@@ -93,22 +108,50 @@ public class AfterSalesService {
             refund=refundAmount(order,item,request.quantity());
             if(refund.signum()<=0)throw error(409,"NOT_REFUNDABLE","Phần hàng này không còn giá trị thanh toán để hoàn.");
         }
-        data.update("INSERT INTO after_sales_requests(request_key,request_type,user_id,order_id,order_item_id,quantity,reason,refund_amount) VALUES(?,?,?,?,?,?,?,?)",
-                request.requestKey().toString(),request.type(),user,request.orderId(),request.orderItemId(),request.quantity(),request.reason().trim(),refund);
+        boolean needsBankAccount="RETURN".equals(request.type())||("CANCEL".equals(request.type())&&refund.signum()>0);
+        String bankName=needsBankAccount?blankToNull(request.bankName()):null;
+        String accountNumber=needsBankAccount?blankToNull(request.accountNumber()):null;
+        String accountHolder=needsBankAccount?blankToNull(request.accountHolder()):null;
+        if(needsBankAccount&&(requireRefundBankAccount||bankName!=null||accountNumber!=null||accountHolder!=null)){
+            if(bankName==null||bankName.length()<2||bankName.length()>160)throw error(400,"REFUND_BANK_REQUIRED","Vui lòng nhập tên ngân hàng nhận hoàn tiền (2 đến 160 ký tự).");
+            if(accountNumber==null||!accountNumber.matches("[A-Za-z0-9]{4,40}"))throw error(400,"REFUND_ACCOUNT_INVALID","Vui lòng nhập số tài khoản nhận hoàn gồm 4 đến 40 chữ hoặc số.");
+            if(accountHolder==null||accountHolder.length()<2||accountHolder.length()>160)throw error(400,"REFUND_HOLDER_REQUIRED","Vui lòng nhập tên chủ tài khoản nhận hoàn tiền (2 đến 160 ký tự).");
+        }
+        data.update("INSERT INTO after_sales_requests(request_key,request_type,user_id,order_id,order_item_id,quantity,reason,refund_amount,refund_bank_name,refund_account_number,refund_account_holder) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                request.requestKey().toString(),request.type(),user,request.orderId(),request.orderItemId(),request.quantity(),request.reason().trim(),refund,bankName,accountNumber,accountHolder);
         long id=n(data.one("SELECT LAST_INSERT_ID() id"),"id");
+        if(bankName!=null&&accountNumber!=null&&accountHolder!=null){
+            data.update("UPDATE users SET refund_bank_name=?,refund_account_number=?,refund_account_holder=? WHERE id=? AND (refund_account_number IS NULL OR refund_account_number='')",
+                    bankName,accountNumber,accountHolder,user);
+        }
         // Decide from the locked order, so approval and customer cancellation cannot race.
         if("CANCEL".equals(request.type())&&"PENDING_CONFIRMATION".equals(order.get("status"))){
-            orders.cancel(request.orderId(),user,false,request.reason().trim(),n(order,"version"));
-            linkCancellationRefund(id,request.orderId());
+            orders.cancelFromAfterSales(request.orderId(),user,false,request.reason().trim(),n(order,"version"));
+            linkCancellationRefund(id,request.orderId(),bankName,accountNumber,accountHolder);
             update(id,"COMPLETED","Khách tự hủy đơn trước khi cửa hàng xác nhận.",user,false);
         }else event(id,user,"REQUESTED",request.reason().trim());
         return view(id);
     });}
 
     public View requestCancellation(long order,long user,String reason,long version){
-        UUID key=UUID.nameUUIDFromBytes(("cancel:"+order+":"+user+":"+version+":"+reason).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return create(user,new Create(key,"CANCEL",order,null,null,reason));
+        var userRow=data.one("SELECT refund_bank_name,refund_account_number,refund_account_holder FROM users WHERE id=?",user);
+        String bName=userRow==null?null:blankToNull((String)userRow.get("refund_bank_name"));
+        String aNum=userRow==null?null:blankToNull((String)userRow.get("refund_account_number"));
+        String aHolder=userRow==null?null:blankToNull((String)userRow.get("refund_account_holder"));
+        return create(user,new Create(UUID.randomUUID(),"CANCEL",order,null,null,reason,bName,aNum,aHolder),false);
     }
+
+    public View submitReturnShipment(long id,long user,Shipment request){return forRequest(id,user,()->{
+        var row=locked(id);if(n(row,"user_id")!=user)throw missing();
+        if(!"RETURN".equals(row.get("request_type")))throw error(400,"BAD_TYPE","Chỉ cập nhật vận đơn cho yêu cầu trả hàng.");
+        if(!"APPROVED".equals(row.get("status")))throw error(409,"REQUEST_STATE","Chỉ nhập mã vận đơn khi cửa hàng đã duyệt trả hàng.");
+        version(row,request.version());
+        String carrier=request.carrier().trim(),tracking=request.trackingCode().trim();
+        data.update("UPDATE after_sales_requests SET return_carrier=?,return_tracking_code=?,return_shipped_at=UTC_TIMESTAMP(6),version=version+1 WHERE id=?",
+                carrier,tracking,id);
+        event(id,user,"APPROVED","Khách đã gửi hàng trả qua "+carrier+" · MVĐ: "+tracking);
+        return view(id);
+    });}
 
     public View withdraw(long id,long user,long version){return forRequest(id,user,()->{
         var row=locked(id);if(n(row,"user_id")!=user)throw missing();
@@ -128,8 +171,8 @@ public class AfterSalesService {
         String note=resolveAfterSalesNote(type,next,decision.note());
         if("CANCEL".equals(type)&&"APPROVED".equals(next)){
             var order=order(n(row,"order_id"),true);
-            orders.cancel(n(row,"order_id"),actor,true,note,n(order,"version"));
-            linkCancellationRefund(id,n(row,"order_id"));
+            orders.cancelFromAfterSales(n(row,"order_id"),actor,true,note,n(order,"version"));
+            linkCancellationRefund(id,n(row,"order_id"),(String)row.get("refund_bank_name"),(String)row.get("refund_account_number"),(String)row.get("refund_account_holder"));
             next="COMPLETED";
         }else if("RETURN".equals(type)&&!"REJECTED".equals(next)){
             var order=order(n(row,"order_id"),true);var payment=payment(n(row,"order_id"),true);requireReturn(order,payment,date(row.get("created_at")));
@@ -158,7 +201,10 @@ public class AfterSalesService {
 
     private void completeReturn(Map<String,Object> row,long id,long actor,Map<String,Object> payment,boolean receivedReturned,boolean restockReturned){
         if(!receivedReturned)throw error(400,"GOODS_NOT_RECEIVED","Cần xác nhận đã nhận và kiểm tra hàng trả.");
-        long variant=n(data.one("SELECT variant_id FROM order_items WHERE id=?",n(row,"order_item_id")),"variant_id");
+        var exchVariant=data.one("SELECT replacement_variant_id FROM exchange_requests WHERE order_item_id=? AND status='COMPLETED' ORDER BY id DESC LIMIT 1",n(row,"order_item_id"));
+        long variant=exchVariant!=null&&exchVariant.get("replacement_variant_id")!=null
+                ? n(exchVariant,"replacement_variant_id")
+                : n(data.one("SELECT variant_id FROM order_items WHERE id=?",n(row,"order_item_id")),"variant_id");
         if(restockReturned){
             data.one("SELECT id FROM product_variants WHERE id=? FOR UPDATE",variant);
             data.update("UPDATE product_variants SET stock_quantity=stock_quantity+?,version=version+1 WHERE id=?",row.get("quantity"),variant);
@@ -168,7 +214,14 @@ public class AfterSalesService {
         BigDecimal reserved=data.query("SELECT amount FROM refunds WHERE payment_id=? AND status<>'FAILED' FOR UPDATE",n(payment,"id")).stream()
                 .map(r->(BigDecimal)r.get("amount")).reduce(BigDecimal.ZERO,BigDecimal::add);
         if(reserved.add((BigDecimal)row.get("refund_amount")).compareTo((BigDecimal)payment.get("amount"))>0)throw error(409,"REFUND_LIMIT","Tổng tiền hoàn vượt số tiền đã nhận.");
-        data.update("INSERT INTO refunds(payment_id,operation_key,amount,reason) VALUES(?,?,?,?)",payment.get("id"),"return-refund-"+id,row.get("refund_amount"),"Hoàn tiền hàng trả theo yêu cầu #"+id+"; "+row.get("quantity")+" sản phẩm.");
+        String bankName=(String)row.get("refund_bank_name"),accountNumber=(String)row.get("refund_account_number"),accountHolder=(String)row.get("refund_account_holder");
+        if(bankName!=null&&accountNumber!=null&&accountHolder!=null){
+            data.update("INSERT INTO refunds(payment_id,operation_key,amount,reason,bank_name,account_number,account_holder,bank_account_updated_at) VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
+                    payment.get("id"),"return-refund-"+id,row.get("refund_amount"),"Hoàn tiền hàng trả theo yêu cầu #"+id+"; "+row.get("quantity")+" sản phẩm.",
+                    bankName,accountNumber,accountHolder);
+        }else{
+            data.update("INSERT INTO refunds(payment_id,operation_key,amount,reason) VALUES(?,?,?,?)",payment.get("id"),"return-refund-"+id,row.get("refund_amount"),"Hoàn tiền hàng trả theo yêu cầu #"+id+"; "+row.get("quantity")+" sản phẩm.");
+        }
         long refund=n(data.one("SELECT LAST_INSERT_ID() id"),"id");
         data.update("UPDATE after_sales_requests SET refund_id=? WHERE id=?",refund,id);
         var storedPayment=payments.findByIdForUpdate(n(payment,"id")).orElseThrow(this::missing);
@@ -224,12 +277,15 @@ public class AfterSalesService {
         var returnCounts=statusCountMap(afterSalesRows,"RETURN");
         var exchangeCounts=statusCountMap(data.query("SELECT status,COUNT(*) n FROM exchange_requests GROUP BY status"),null);
         var refundCounts=statusCountMap(data.query("SELECT status,COUNT(*) n FROM refunds GROUP BY status"),null);
-        long pendingOrders=orderCounts.getOrDefault("PENDING_CONFIRMATION",0L);
+        var actionableRow=data.one("SELECT COUNT(*) n FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE o.status='PENDING_CONFIRMATION' AND (o.payment_method='COD' OR p.status='PAID')");
+        long pendingOrders=actionableRow==null?0L:n(actionableRow,"n");
+        var claimRow=data.one("SELECT COUNT(*) n FROM orders o JOIN payments p ON p.order_id=o.id WHERE o.status IN ('PENDING_CONFIRMATION','CONFIRMED') AND p.method='BANK_QR' AND p.status='UNPAID' AND p.claim_status='REPORTED'");
+        long paymentClaims=claimRow==null?0L:n(claimRow,"n");
         long cancelRequests=cancelCounts.getOrDefault("REQUESTED",0L);
         long exchangeRequests=exchangeCounts.getOrDefault("REQUESTED",0L)+exchangeCounts.getOrDefault("APPROVED",0L);
         long returnRequests=returnCounts.getOrDefault("REQUESTED",0L)+returnCounts.getOrDefault("APPROVED",0L);
         long pendingRefunds=refundCounts.getOrDefault("PENDING",0L);
-        return new PendingCounts(pendingOrders,cancelRequests,exchangeRequests,returnRequests,pendingRefunds,
+        return new PendingCounts(pendingOrders,paymentClaims,cancelRequests,exchangeRequests,returnRequests,pendingRefunds,
                 Map.of("orders",orderCounts,"cancel",cancelCounts,"exchange",exchangeCounts,"return",returnCounts,"refunds",refundCounts));
     }
 
@@ -246,10 +302,15 @@ public class AfterSalesService {
         return counts;
     }
 
-    private void linkCancellationRefund(long id,long orderId){
+    private void linkCancellationRefund(long id,long orderId,String bankName,String accountNumber,String accountHolder){
         var refund=data.one("SELECT id,amount FROM refunds WHERE operation_key=?","cancel-"+orderId);
         data.update("UPDATE after_sales_requests SET refund_id=?,refund_amount=? WHERE id=?",refund==null?null:n(refund,"id"),refund==null?BigDecimal.ZERO:refund.get("amount"),id);
+        if(refund!=null&&bankName!=null&&accountNumber!=null&&accountHolder!=null){
+            data.update("UPDATE refunds SET bank_name=?,account_number=?,account_holder=?,bank_account_updated_at=UTC_TIMESTAMP(6) WHERE id=? AND account_number IS NULL",
+                    bankName,accountNumber,accountHolder,n(refund,"id"));
+        }
     }
+    private static String blankToNull(String value){return value==null||value.isBlank()?null:value.trim();}
     private BigDecimal refundAmount(Map<String,Object> order,Map<String,Object> item,int quantity){
         BigDecimal subtotal=(BigDecimal)order.get("subtotal"),net=subtotal.subtract((BigDecimal)order.get("discount_amount"));
         if(subtotal.signum()<=0)return BigDecimal.ZERO;
@@ -267,7 +328,15 @@ public class AfterSalesService {
     }
     private void requireReturn(Map<String,Object> order,Map<String,Object> payment,LocalDateTime submittedAt){
         if(!"COMPLETED".equals(order.get("status"))||payment==null||!SETTLED.contains(payment.get("status")))throw error(409,"RETURN_NOT_ALLOWED","Chỉ trả hàng từ đơn đã hoàn thành và đã thu tiền.");
-        if(order.get("updated_at")!=null&&date(order.get("updated_at")).plusDays(windowDays()).isBefore(submittedAt==null?LocalDateTime.now(ZoneOffset.UTC):submittedAt))throw error(409,"RETURN_WINDOW_EXPIRED","Đã quá thời hạn trả hàng "+windowDays()+" ngày kể từ khi đơn hàng hoàn thành.");
+        LocalDateTime baseline=effectiveCompletedAt(order);
+        if(baseline!=null&&baseline.plusDays(windowDays()).isBefore(submittedAt==null?LocalDateTime.now(ZoneOffset.UTC):submittedAt))throw error(409,"RETURN_WINDOW_EXPIRED","Đã quá thời hạn trả hàng "+windowDays()+" ngày kể từ khi đơn hàng hoàn thành.");
+    }
+    private LocalDateTime effectiveCompletedAt(Map<String,Object> order){
+        LocalDateTime orderUpdated=order.get("updated_at")==null?null:date(order.get("updated_at"));
+        var exch=data.one("SELECT MAX(updated_at) latest FROM exchange_requests WHERE order_id=? AND status='COMPLETED'",order.get("id"));
+        LocalDateTime exchCompleted=exch!=null&&exch.get("latest")!=null?date(exch.get("latest")):null;
+        if(orderUpdated==null)return exchCompleted;
+        return exchCompleted!=null&&exchCompleted.isAfter(orderUpdated)?exchCompleted:orderUpdated;
     }
     private Map<String,Object> order(long id,boolean lock){var row=data.one("SELECT * FROM orders WHERE id=?"+(lock?" FOR UPDATE":""),id);if(row==null)throw missing();return row;}
     private Map<String,Object> payment(long id,boolean lock){return data.one("SELECT * FROM payments WHERE order_id=?"+(lock?" FOR UPDATE":""),id);}
@@ -277,7 +346,7 @@ public class AfterSalesService {
     private void update(long id,String status,String note,long actor,boolean restock){data.update("UPDATE after_sales_requests SET status=?,staff_note=?,processed_by=?,restock_returned=?,version=version+1 WHERE id=?",status,note,actor,restock,id);event(id,actor,status,note);}
     private void event(long id,long actor,String status,String note){data.update("INSERT INTO after_sales_events(request_id,actor_id,status,note) VALUES(?,?,?,?)",id,actor,status,note);data.update("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,change_summary) VALUES(?,?,?,?,?)",actor,"AFTER_SALES_"+status,"AFTER_SALES",Long.toString(id),pricing.encode(Map.of("note",note)));}
     private View view(long id){var r=data.view(id);if(r==null)throw missing();var history=data.query("SELECT e.*,u.full_name actor_name FROM after_sales_events e JOIN users u ON u.id=e.actor_id WHERE request_id=? ORDER BY e.id",id).stream().map(e->new Event((String)e.get("status"),(String)e.get("note"),(String)e.get("actor_name"),date(e.get("occurred_at")))).toList();
-        return new View(id(r,"id"),(String)r.get("request_type"),id(r,"order_id"),(String)r.get("order_code"),(String)r.get("customer_name"),(String)r.get("customer_email"),id(r,"order_item_id"),(String)r.get("product_name"),(String)r.get("color_name"),(String)r.get("size_label"),(Integer)r.get("quantity"),(String)r.get("reason"),(String)r.get("status"),(BigDecimal)r.get("refund_amount"),id(r,"refund_id"),(String)r.get("refund_status"),(String)r.get("staff_note"),truth(r.get("restock_returned")),n(r,"version"),date(r.get("created_at")),history);}
+        return new View(id(r,"id"),(String)r.get("request_type"),id(r,"order_id"),(String)r.get("order_code"),(String)r.get("customer_name"),(String)r.get("customer_email"),id(r,"order_item_id"),(String)r.get("product_name"),(String)r.get("color_name"),(String)r.get("size_label"),(Integer)r.get("quantity"),(String)r.get("reason"),(String)r.get("status"),(BigDecimal)r.get("refund_amount"),id(r,"refund_id"),(String)r.get("refund_status"),(String)r.get("staff_note"),truth(r.get("restock_returned")),n(r,"version"),date(r.get("created_at")),history,(String)r.get("return_carrier"),(String)r.get("return_tracking_code"),date(r.get("return_shipped_at")));}
     private <T>T forRequest(long id,long actor,java.util.function.Supplier<T> work){var row=data.one("SELECT order_id FROM after_sales_requests WHERE id=?",id);if(row==null)throw missing();return write(n(row,"order_id"),actor,work);}
     private <T>T write(long orderId,long actor,java.util.function.Supplier<T> work){
         var location=data.one("SELECT user_id FROM orders WHERE id=?",orderId);if(location==null)throw missing();

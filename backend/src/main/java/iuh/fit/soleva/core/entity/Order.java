@@ -61,6 +61,12 @@ public class Order {
     @Column(name = "customer_note")
     private String customerNote;
 
+    @Column(name = "shipping_carrier", length = 80)
+    private String shippingCarrier;
+
+    @Column(name = "tracking_code", length = 80)
+    private String trackingCode;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "status")

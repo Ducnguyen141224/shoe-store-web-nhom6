@@ -70,8 +70,8 @@ class AfterSalesIntegrationTest {
         metricsBefore=metrics.paidCompletedTotal(buyer);
     }
     AccountPrincipal principal(long id){return AccountPrincipal.from(users.findById(id).orElseThrow());}
-    AfterSalesDtos.Create returned(int qty){return new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,qty,"Hàng chưa sử dụng, muốn trả sản phẩm.");}
-    AfterSalesDtos.Create cancellation(){return new AfterSalesDtos.Create(UUID.randomUUID(),"CANCEL",order,null,null,"Không còn nhu cầu.");}
+    AfterSalesDtos.Create returned(int qty){return new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,qty,"Hàng chưa sử dụng, muốn trả sản phẩm.","Ngân hàng kiểm thử","0000123456","KHACH KIEM THU");}
+    AfterSalesDtos.Create cancellation(){return new AfterSalesDtos.Create(UUID.randomUUID(),"CANCEL",order,null,null,"Không còn nhu cầu.","Ngân hàng kiểm thử","0000123456","KHACH KIEM THU");}
     AfterSalesDtos.Decision decision(String status,long version,boolean received,boolean restock){return new AfterSalesDtos.Decision(status,"Đã kiểm tra với khách.",received,restock,version);}
     long id(AfterSalesDtos.View r){return Long.parseLong(r.id());}
     int stock(){return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant);}
@@ -82,7 +82,8 @@ class AfterSalesIntegrationTest {
     }
     long cancellationRefund(){
         jdbc.update("UPDATE orders SET status='PENDING_CONFIRMATION' WHERE id=?",order);
-        return Long.parseLong(service.create(buyer,cancellation()).refundId());
+        orders.cancel(order,admin,true,"Admin hủy đơn đã thanh toán.",0);
+        return jdbc.queryForObject("SELECT id FROM refunds WHERE operation_key=?",Long.class,"cancel-"+order);
     }
 
     @Test void customerProvidesBankAccountAndOnlyOwnerOrAdminCanReadDetails() throws Exception {
@@ -139,14 +140,17 @@ class AfterSalesIntegrationTest {
     }
 
     @Test void staleBankUpdateCannotOverwriteAndSeparateReturnsDoNotShareAccounts() {
-        var first=complete(service.create(buyer,returned(1)),false);
+        var first=complete(service.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả hàng lần 1.","Ngân hàng A","0000111111","KHACH A")),false);
         long refund=Long.parseLong(first.refundId());
-        provideRefundAccount(refund);
+        long versionAfterUpdate=payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng A mới","0000111199","KHACH A",0L)).getVersion();
+        assertThat(versionAfterUpdate).isEqualTo(1L);
         assertThatThrownBy(()->payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng khác","12345678","KHACH KIEM THU",0L)))
                 .hasMessageContaining("đã thay đổi");
-        var second=complete(service.create(buyer,returned(1)),false);
+        var second=complete(service.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả hàng lần 2.","Ngân hàng B","0000222222","KHACH B")),false);
+        assertThat(payments.refunds(payment)).filteredOn(row->row.getId().toString().equals(first.refundId()))
+                .allSatisfy(row->{assertThat(row.getBankAccount().bankName()).isEqualTo("Ngân hàng A mới");assertThat(row.getBankAccount().accountNumber()).isEqualTo("0000111199");});
         assertThat(payments.refunds(payment)).filteredOn(row->row.getId().toString().equals(second.refundId()))
-                .allSatisfy(row->{assertThat(row.getBankAccount()).isNull();assertThat(row.isBankAccountProvided()).isFalse();});
+                .allSatisfy(row->{assertThat(row.getBankAccount().bankName()).isEqualTo("Ngân hàng B");assertThat(row.getBankAccount().accountNumber()).isEqualTo("0000222222");});
     }
 
     @Test void unconfirmedPaidOrderCancelsImmediatelyAndRestoresStockAndRefundExactlyOnce(){

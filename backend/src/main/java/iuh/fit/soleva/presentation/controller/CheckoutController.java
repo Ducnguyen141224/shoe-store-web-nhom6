@@ -21,6 +21,7 @@ public class CheckoutController {
     private final CheckoutPricingService pricing;
     private final AccountCartService carts;
     private final AfterSalesService afterSales;
+    private final PaymentService payments;
     private record ReorderTicket(long orderId, long userId, long cartVersion, String fingerprint,
                                  String token, Instant expiresAt) implements java.io.Serializable {}
     @PostMapping("/orders")
@@ -47,6 +48,25 @@ public class CheckoutController {
     public AfterSalesDtos.View cancel(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
                                                  @Valid @RequestBody OrderMutationRequest.Cancel request) {
         return afterSales.requestCancellation(id,principal.getUserId(),request.reason(),request.version());
+    }
+    @PostMapping("/me/orders/{id}/refresh-qr")
+    public PaymentResponse refreshQr(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal) {
+        return payments.refreshQrSession(id, principal.getUserId());
+    }
+    @PostMapping("/me/orders/{id}/payment-claim")
+    public PaymentResponse paymentClaim(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
+                                        @Valid @RequestBody PaymentClaimDtos.Submit request) {
+        return payments.submitPaymentClaim(id, principal.getUserId(), request);
+    }
+    @PostMapping("/me/orders/{id}/switch-to-cod")
+    public OrderWorkflowService.OrderView switchToCod(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
+                                                      @Valid @RequestBody PaymentClaimDtos.SwitchCod request) {
+        return workflow.switchQrOrderToCod(id, principal.getUserId(), request.version());
+    }
+    @PatchMapping("/me/orders/{id}/shipping-info")
+    public OrderWorkflowService.OrderView updateShippingInfo(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
+                                                             @Valid @RequestBody OrderMutationRequest.ShippingInfo request) {
+        return workflow.updateCustomerShippingInfo(id, principal.getUserId(), request);
     }
     @PostMapping("/me/orders/{id}/reorder-preview")
     public Map<String,Object> preview(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal, HttpSession session) {

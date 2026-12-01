@@ -1,34 +1,114 @@
-import { Check, CheckCircle2, Clock3, RotateCcw, Truck, XCircle } from "lucide-react";
+import { useState } from "react";
+import { Check, CheckCircle2, Clock3, MapPin, RotateCcw, Truck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dateTime, paymentNames, statusNames, type OrderStatus, type OrderView } from "@/services/order-api";
 import "./order-management.css";
 
+export const SHIPPING_CARRIERS = ["GHN", "GHTK", "Viettel Post", "J&T Express"] as const;
+
+export const DEFAULT_RETURN_WAREHOUSE = {
+  name: "Kho Hậu Mãi SOLEVA",
+  phone: "0983823558",
+  address: "Số 12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh",
+};
+
+export function ReturnShipmentBox({
+  warehouseName,
+  warehousePhone,
+  warehouseAddress,
+  returnCarrier,
+  returnTrackingCode,
+  returnShippedAt,
+  onSubmitShipment,
+  busy,
+  error,
+}: {
+  warehouseName?: string | null;
+  warehousePhone?: string | null;
+  warehouseAddress?: string | null;
+  returnCarrier?: string | null;
+  returnTrackingCode?: string | null;
+  returnShippedAt?: string | null;
+  onSubmitShipment: (carrier: string, trackingCode: string) => void;
+  busy?: boolean;
+  error?: string | null;
+}) {
+  const [carrier, setCarrier] = useState(returnCarrier ?? "");
+  const [tracking, setTracking] = useState(returnTrackingCode ?? "");
+  const name = warehouseName || DEFAULT_RETURN_WAREHOUSE.name;
+  const phone = warehousePhone || DEFAULT_RETURN_WAREHOUSE.phone;
+  const address = warehouseAddress || DEFAULT_RETURN_WAREHOUSE.address;
+  return <div className="grid gap-3 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
+    <div className="flex items-start gap-2 text-sm">
+      <MapPin size={16} className="mt-0.5 shrink-0 text-[var(--cobalt)]" aria-hidden="true" />
+      <div className="grid gap-1">
+        <strong>Địa chỉ kho nhận hàng hoàn / đổi</strong>
+        <p className="text-xs leading-relaxed">{name} · SĐT: <strong>{phone}</strong><br />{address}</p>
+        <p className="text-xs text-[var(--order-text)]">Đóng gói nguyên hộp giày + ghi chú mã đơn hàng trên kiện trước khi gửi.</p>
+      </div>
+    </div>
+    {returnTrackingCode ? <p className="text-xs font-medium text-[var(--order-success)]">
+      Đã báo gửi hàng qua <strong>{returnCarrier}</strong> · Mã vận đơn: <strong>{returnTrackingCode}</strong>
+      {returnShippedAt ? ` (${dateTime(returnShippedAt)})` : ""}
+    </p> : <form className="grid gap-2 border-t border-[var(--order-border)] pt-2" onSubmit={e => {
+      e.preventDefault();
+      if (!carrier.trim() || !tracking.trim()) return;
+      onSubmitShipment(carrier, tracking);
+    }}>
+      <strong className="text-xs font-bold">Báo đã gửi hàng (nhập mã vận đơn để cửa hàng theo dõi &amp; gia hạn giữ size)</strong>
+      <div className="order-reason-chips" aria-label="Chọn nhanh đơn vị vận chuyển">
+        {SHIPPING_CARRIERS.map(c => <button type="button" key={c} onClick={() => setCarrier(c)}>{c}</button>)}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="field">Đơn vị vận chuyển<input required maxLength={80} placeholder="VD: GHN, GHTK…" value={carrier} disabled={busy} onChange={e => setCarrier(e.target.value)} /></label>
+        <label className="field">Mã vận đơn gửi trả<input required maxLength={80} placeholder="VD: GHTK889900" value={tracking} disabled={busy} onChange={e => setTracking(e.target.value)} /></label>
+      </div>
+      <div><Button type="submit" size="sm" variant="outline" disabled={busy || !carrier.trim() || !tracking.trim()}>{busy ? "Đang gửi…" : "Xác nhận đã gửi hàng"}</Button></div>
+      {error && <p className="text-xs text-[var(--danger)]" role="alert">{error}</p>}
+    </form>}
+  </div>;
+}
+
 export function OrderStatusBadge({ status, label, payment = false }: { status: string; label?: string; payment?: boolean }) {
   const tone = ["CANCELLED", "REJECTED", "FAILED"].includes(status) ? "danger"
     : ["COMPLETED", "PAID", "REFUNDED"].includes(status) ? "success"
-    : ["PENDING_CONFIRMATION", "REQUESTED", "PENDING", "UNPAID", "REFUND_PENDING"].includes(status) ? "waiting" : "info";
+    : ["PENDING_CONFIRMATION", "REQUESTED", "PENDING", "UNPAID", "REFUND_PENDING", "CLAIM_REPORTED"].includes(status) ? "waiting" : "info";
   const Icon = tone === "danger" ? XCircle : tone === "success" ? CheckCircle2 : status === "SHIPPING" ? Truck : status.includes("REFUND") ? RotateCcw : Clock3;
   return <span className="order-state-badge" data-tone={tone}><Icon size={15} aria-hidden="true" />{label ?? (payment ? paymentNames[status] : statusNames[status as OrderStatus]) ?? status}</span>;
 }
 
 export function orderNextStep({ order, payment, allowedActions }: OrderView, admin: boolean) {
   if (order.status === "CANCELLED") {
-    if (payment?.status === "REFUND_PENDING") return "Đơn đã hủy · Đang chờ cửa hàng hoàn tiền";
+    if (payment?.status === "REFUND_PENDING") {
+      if (payment.missing_refund_bank) {
+        return admin
+          ? "Chờ khách bổ sung STK nhận hoàn (hoặc nhập hộ khách trong đơn)"
+          : "Cần bổ sung số tài khoản ngân hàng để nhận tiền hoàn";
+      }
+      return "Đơn đã hủy · Đang chờ cửa hàng hoàn tiền";
+    }
     if (payment?.status === "REFUNDED") return "Đơn đã hủy · Đã hoàn tiền cho khách";
     return "Đơn hàng đã hủy";
   }
   if (order.status === "COMPLETED") return "Đơn hàng đã hoàn thành";
   if (admin) {
-    if (order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID") return "Chờ khách chuyển khoản QR để đối soát trước khi duyệt giao hàng";
+    if (order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID") {
+      return payment.claim_status === "REPORTED"
+        ? "Khách báo đã chuyển khoản · Mở đơn để kiểm tra ngân hàng"
+        : "Đang giữ đơn chờ khách thanh toán QR (chưa cần duyệt trước)";
+    }
     if (order.status === "PENDING_CONFIRMATION") return "Kiểm tra thông tin và duyệt xác nhận đơn";
     if (order.status === "CONFIRMED") return "Đóng gói hàng và chuyển sang đang giao";
     if (order.status === "SHIPPING" && !allowedActions.includes("COMPLETED")) return "Đang giao COD · Xác nhận đã thu tiền để hoàn thành, hoặc xử lý giao thất bại";
     return "Xác nhận giao thành công hoặc ghi nhận giao thất bại nếu khách không nhận";
   }
   if (order.status === "PENDING_CONFIRMATION") {
-    return order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID"
-      ? "Vui lòng chuyển khoản QR trong thời hạn để xác nhận đơn"
-      : "Cửa hàng đang chờ xác nhận đơn của bạn";
+    if (order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID") {
+      return payment.claim_status === "REPORTED"
+        ? "Đã gửi khiếu nại thanh toán · Đang chờ cửa hàng kiểm tra sao kê"
+        : "Vui lòng chuyển khoản QR hoặc đổi sang COD trong hạn giữ đơn";
+    }
+    return "Cửa hàng đang chờ xác nhận đơn của bạn";
   }
   if (order.status === "CONFIRMED") return "Cửa hàng đang chuẩn bị hàng";
   if (order.paymentMethod === "COD" && payment?.status === "UNPAID") return "Đang giao hàng · Chuẩn bị tiền mặt thanh toán khi nhận giày";

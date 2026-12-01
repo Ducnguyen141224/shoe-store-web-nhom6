@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { AccountNav } from "@/components/store/account-nav";
 import { useAuth } from "@/components/store/auth-provider";
+import { BankNameField } from "@/components/store/refund-bank-account";
 import { Button } from "@/components/ui/button";
 import { beginSocialLink, getSocialLinks, getSocialProviders, updateProfile,
   type SocialProvider } from "@/services/auth";
@@ -17,6 +18,21 @@ const schema = z.object({
   phone: z.string().refine((value) => !value || /^(0|\+84)[0-9]{9}$/.test(value), "Số điện thoại chưa hợp lệ."),
   address: z.string().trim(),
   dateOfBirth: z.string(),
+  refundBankName: z.string().trim(),
+  refundAccountNumber: z.string().transform(v => v.replace(/\s+/g, "")),
+  refundAccountHolder: z.string().trim(),
+}).superRefine((val, ctx) => {
+  const anyFilled = Boolean(val.refundBankName || val.refundAccountNumber || val.refundAccountHolder);
+  if (!anyFilled) return;
+  if (val.refundBankName.length < 2 || val.refundBankName.length > 160) {
+    ctx.addIssue({ code: "custom", path: ["refundBankName"], message: "Vui lòng chọn hoặc nhập tên ngân hàng (từ 2 ký tự)." });
+  }
+  if (!/^[A-Za-z0-9]{4,40}$/.test(val.refundAccountNumber)) {
+    ctx.addIssue({ code: "custom", path: ["refundAccountNumber"], message: "Số tài khoản gồm 4–40 ký tự chữ hoặc số." });
+  }
+  if (val.refundAccountHolder.length < 2 || val.refundAccountHolder.length > 160) {
+    ctx.addIssue({ code: "custom", path: ["refundAccountHolder"], message: "Vui lòng nhập tên chủ tài khoản nhận hoàn." });
+  }
 });
 type Values = z.infer<typeof schema>;
 
@@ -38,6 +54,9 @@ export default function AccountPage() {
       phone: user?.phone ?? "",
       address: user?.address ?? "",
       dateOfBirth: user?.dateOfBirth ?? "",
+      refundBankName: user?.refundBankName ?? "",
+      refundAccountNumber: user?.refundAccountNumber ?? "",
+      refundAccountHolder: user?.refundAccountHolder ?? "",
     },
   });
 
@@ -107,6 +126,50 @@ export default function AccountPage() {
             {...form.register("address")} />
           {form.formState.errors.address && <span id="profile-address-error" className="field-error">{form.formState.errors.address.message}</span>}
         </div>
+        <fieldset className="form-span grid gap-3 rounded-xl border border-[var(--rule)] p-4">
+          <legend className="px-2 text-sm font-bold">Tài khoản ngân hàng nhận hoàn tiền mặc định (tùy chọn)</legend>
+          <p className="text-xs text-[var(--graphite)]">Tự động điền sẵn khi bạn yêu cầu hủy/trả hàng và giúp hoàn tiền ngay nếu đơn bị hủy hoặc chuyển khoản QR đến muộn.</p>
+          <div className="grid gap-3 md:grid-cols-3">
+            <div>
+              <Controller
+                control={form.control}
+                name="refundBankName"
+                render={({ field }) => (
+                  <BankNameField
+                    id="profile-refund-bank"
+                    name={field.name}
+                    required={false}
+                    label="Ngân hàng"
+                    value={field.value}
+                    errorId={form.formState.errors.refundBankName ? "profile-refund-bank-error" : undefined}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+              {form.formState.errors.refundBankName && <span id="profile-refund-bank-error" className="field-error">{form.formState.errors.refundBankName.message}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="profile-refund-number">Số tài khoản</label>
+              <input id="profile-refund-number" autoComplete="off" spellCheck={false} placeholder="VD: 0983823558"
+                aria-invalid={!!form.formState.errors.refundAccountNumber}
+                aria-describedby={form.formState.errors.refundAccountNumber ? "profile-refund-number-error" : undefined}
+                {...form.register("refundAccountNumber", {
+                  onChange: e => { e.target.value = e.target.value.replace(/\s/g, ""); }
+                })} />
+              {form.formState.errors.refundAccountNumber && <span id="profile-refund-number-error" className="field-error">{form.formState.errors.refundAccountNumber.message}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="profile-refund-holder">Tên chủ tài khoản</label>
+              <input id="profile-refund-holder" autoComplete="off" placeholder="NGUYEN VAN A"
+                aria-invalid={!!form.formState.errors.refundAccountHolder}
+                aria-describedby={form.formState.errors.refundAccountHolder ? "profile-refund-holder-error" : undefined}
+                {...form.register("refundAccountHolder", {
+                  onBlur: e => form.setValue("refundAccountHolder", e.target.value.toUpperCase(), { shouldValidate: true })
+                })} />
+              {form.formState.errors.refundAccountHolder && <span id="profile-refund-holder-error" className="field-error">{form.formState.errors.refundAccountHolder.message}</span>}
+            </div>
+          </div>
+        </fieldset>
         <Button type="submit" variant="cobalt" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? "Đang lưu..." : "Lưu thay đổi"}
         </Button>

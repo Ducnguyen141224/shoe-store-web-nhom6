@@ -164,8 +164,15 @@ public class BankHookSyncService {
     private List<Map<String,Object>> catchUpTargets(long afterId) {
         return data.query("""
                 SELECT p.id,p.reference,o.order_code FROM payments p JOIN orders o ON o.id=p.order_id
-                WHERE p.id>? AND p.method='BANK_QR'
-                  AND (p.status='UNPAID' OR (o.status='CANCELLED' AND p.status='CANCELLED'))
+                WHERE p.id>? AND (
+                    (p.method='BANK_QR'
+                      AND (p.status='UNPAID'
+                           OR (o.status='CANCELLED' AND p.status='CANCELLED'
+                               AND o.updated_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 7 DAY))))
+                    OR (p.method='COD' AND p.status='UNPAID' AND p.payment_revision>0
+                        AND o.status IN ('PENDING_CONFIRMATION','CONFIRMED')
+                        AND o.ordered_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY))
+                )
                 ORDER BY p.id LIMIT 10
                 """, afterId);
     }
@@ -175,9 +182,13 @@ public class BankHookSyncService {
                 SELECT COUNT(*) AS n
                 FROM payments p
                 JOIN orders o ON o.id = p.order_id
-                WHERE p.method = 'BANK_QR'
-                  AND (p.status = 'UNPAID'
-                       OR (o.status = 'CANCELLED' AND p.status = 'CANCELLED'))
+                WHERE (p.method = 'BANK_QR'
+                       AND (p.status = 'UNPAID'
+                            OR (o.status = 'CANCELLED' AND p.status = 'CANCELLED'
+                                AND o.updated_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 7 DAY))))
+                   OR (p.method = 'COD' AND p.status = 'UNPAID' AND p.payment_revision > 0
+                       AND o.status IN ('PENDING_CONFIRMATION','CONFIRMED')
+                       AND o.ordered_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY))
                 """);
         return row != null && ((Number) row.get("n")).longValue() > 0;
     }

@@ -26,13 +26,25 @@ public final class AuthDtos {
     public record UserView(
             String id, String fullName, String email, String phone, String address,
             LocalDate dateOfBirth, String role, String status, String customerGroup,
-            boolean hasPassword) { }
+            boolean hasPassword, String refundBankName, String refundAccountNumber, String refundAccountHolder) {
+        public UserView(String id, String fullName, String email, String phone, String address,
+                        LocalDate dateOfBirth, String role, String status, String customerGroup, boolean hasPassword) {
+            this(id, fullName, email, phone, address, dateOfBirth, role, status, customerGroup, hasPassword, null, null, null);
+        }
+    }
 
     public record ProfileUpdateRequest(
             @NotBlank @Size(min = 2, max = 160) String fullName,
             @Pattern(regexp = "^$|^(0|\\+84)[0-9]{9}$") String phone,
             @Size(max = 500) String address,
-            LocalDate dateOfBirth) { }
+            LocalDate dateOfBirth,
+            @Size(max = 160) String refundBankName,
+            @Size(max = 40) String refundAccountNumber,
+            @Size(max = 160) String refundAccountHolder) {
+        public ProfileUpdateRequest(String fullName, String phone, String address, LocalDate dateOfBirth) {
+            this(fullName, phone, address, dateOfBirth, null, null, null);
+        }
+    }
 
     public record PasswordChangeRequest(
             @NotBlank String currentPassword,
