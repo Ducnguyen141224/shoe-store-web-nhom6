@@ -63,8 +63,7 @@ export function RefundReceipt({ refund, refresh, onNotify, showBankDetails = tru
   </form></>;
 }
 
-export function OrderPayment({ orderId, orderVersion, orderStatus, admin, operator = false, cancelled }: { orderId: string; orderVersion?: number; orderStatus?: string; admin: boolean; operator?: boolean; cancelled: boolean }) {
-  const isOperator = operator || admin;
+export function OrderPayment({ orderId, orderVersion, orderStatus, admin, cancelled }: { orderId: string; orderVersion?: number; orderStatus?: string; admin: boolean; cancelled: boolean }) {
   const { user } = useAuth();
   const client = useQueryClient();
   const [receiptDraft, setReceipt] = useState<string | null>(null);
@@ -146,14 +145,14 @@ export function OrderPayment({ orderId, orderVersion, orderStatus, admin, operat
       void client.invalidateQueries({ queryKey: ["after-sales"] });
       if (p.status === "PAID") {
         notify(`Đã xác nhận thanh toán thành công (${money(p.amount)}).`, "success");
-      } else if (p.status === "CANCELLED" && !isOperator && p.method === "BANK_QR") {
+      } else if (p.status === "CANCELLED" && !admin && p.method === "BANK_QR") {
         notify("Thanh toán không thành công: đơn hàng đã quá hạn thanh toán QR và tự động hủy.", "error");
       }
     } else if (prevStatus.current === "REFUND_PENDING" && p?.status === "REFUNDED") {
       notify(`Khoản hoàn ${money(p.amount)} đã được xử lý xong.`, "success");
     }
     prevStatus.current = p?.status;
-  }, [isOperator, client, p?.status, p?.amount, p?.method, notify]);
+  }, [admin, client, p?.status, p?.amount, p?.method, notify]);
 
   const receive = useMutation({
     mutationFn: () => json("/payments/" + p!.id + (cancelled ? "/late-receipt" : "/confirm"),
@@ -251,7 +250,7 @@ export function OrderPayment({ orderId, orderVersion, orderStatus, admin, operat
   const canReceive = admin && (p.status === "UNPAID" && !cancelled || p.status === "CANCELLED" && cancelled && p.method === "BANK_QR");
   const isUrgent = remainingMs !== null && remainingMs > 0 && remainingMs <= 120_000;
   const paymentFailed = p.method === "BANK_QR" && (p.status === "CANCELLED" || (p.status === "UNPAID" && (cancelled || isHoldExpired)));
-  const canCustomerActOnQr = !isOperator && user?.role === "CUSTOMER" && waitingQr && !isHoldExpired && orderStatus === "PENDING_CONFIRMATION";
+  const canCustomerActOnQr = !admin && user?.role === "CUSTOMER" && waitingQr && !isHoldExpired && orderStatus === "PENDING_CONFIRMATION";
   const isClaimReported = p.claimStatus === "REPORTED";
   const isClaimRejected = p.claimStatus === "REJECTED";
 
@@ -274,8 +273,8 @@ export function OrderPayment({ orderId, orderVersion, orderStatus, admin, operat
     {p.method === "COD" && p.status === "UNPAID" && !cancelled && <div className="payment-status-banner" data-tone="info" role="status">
       <Wallet size={18} aria-hidden="true" />
       <div>
-        <strong>{isOperator ? "Đơn COD chờ thu tiền khi giao" : "Thanh toán tiền mặt khi nhận hàng"}</strong>
-        <p>{isOperator
+        <strong>{admin ? "Đơn COD chờ thu tiền khi giao" : "Thanh toán tiền mặt khi nhận hàng"}</strong>
+        <p>{admin
           ? `Shipper thu ${money(p.amount)} khi giao hàng. Sau khi thu tiền, Quản trị viên xác nhận ở khung đối soát để chốt hoàn thành.`
           : `Vui lòng chuẩn bị sẵn ${money(p.amount)} tiền mặt để thanh toán cho nhân viên giao hàng khi nhận giày.`}</p>
       </div>
@@ -298,7 +297,7 @@ export function OrderPayment({ orderId, orderVersion, orderStatus, admin, operat
       <Clock3 size={18} aria-hidden="true" />
       <div>
         <strong>Đang chờ hoàn tiền · {money(p.amount)}</strong>
-        <p>{isOperator ? "Đơn đã hủy/trả hàng sau khi thu tiền. Quản lý hoàn tiền và xác nhận chứng từ trong mục Hoàn tiền bên dưới." : "Cửa hàng đã tiếp nhận yêu cầu hoàn lại khoản tiền bạn đã thanh toán và đang xử lý chuyển hoàn."}</p>
+        <p>{admin ? "Đơn đã hủy/trả hàng sau khi thu tiền. Quản lý hoàn tiền và xác nhận chứng từ trong mục Hoàn tiền bên dưới." : "Cửa hàng đã tiếp nhận yêu cầu hoàn lại khoản tiền bạn đã thanh toán và đang xử lý chuyển hoàn."}</p>
       </div>
     </div>}
     {p.status === "PARTIALLY_REFUNDED" && <div className="payment-status-banner" data-tone="info" role="status">
@@ -318,11 +317,10 @@ export function OrderPayment({ orderId, orderVersion, orderStatus, admin, operat
     {waitingQr && isClaimReported && <div className="payment-status-banner" data-tone="waiting" role="status">
       <AlertCircle size={18} aria-hidden="true" />
       <div>
-        <strong>{isOperator ? "Khách báo đã chuyển khoản · Chờ đối soát ngân hàng" : "Đã gửi khiếu nại thanh toán — Đang chờ cửa hàng kiểm tra"}</strong>
+        <strong>{admin ? "Khách báo đã chuyển khoản · Chờ đối soát ngân hàng" : "Đã gửi khiếu nại thanh toán — Đang chờ cửa hàng kiểm tra"}</strong>
         <p>Nội dung khách gửi: {p.claimNote}{p.claimReference ? ` · Mã GD: ${p.claimReference}` : ""}{p.claimedAt ? ` (${dateTime(p.claimedAt)})` : ""}.</p>
       </div>
     </div>}
-    {isOperator && !admin && p.status === "UNPAID" && !cancelled && <p className="order-guidance">Chỉ Quản trị viên có quyền đối soát xác nhận thu tiền.</p>}
     {waitingQr && isClaimRejected && <div className="payment-failed-banner" role="alert">
       <AlertCircle size={18} aria-hidden="true" />
       <div>

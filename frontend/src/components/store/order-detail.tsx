@@ -118,7 +118,7 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
   const waitingCodCollection = isShipping && payment?.status === "UNPAID" && order.paymentMethod === "COD";
   const prioritizeQrTop = !admin && order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID" && order.status === "PENDING_CONFIRMATION";
   const paymentSection = <div id={`order-payment-${order.id}`}>
-    <OrderPayment orderId={order.id} orderVersion={order.version} orderStatus={order.status} operator={admin} admin={admin && user?.role === "ADMIN"} cancelled={order.status === "CANCELLED"} />
+    <OrderPayment orderId={order.id} orderVersion={order.version} orderStatus={order.status} admin={admin} cancelled={order.status === "CANCELLED"} />
   </div>;
   const failurePresets = order.paymentMethod === "COD"
     ? ["Khách từ chối nhận hàng COD", "Khách không thanh toán tiền mặt khi giao", "Không liên lạc được với khách sau nhiều lần giao"]
@@ -190,9 +190,7 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
         nextStatus: status as OrderStatus,
         successMessage: `Đã cập nhật đơn ${order.orderCode} sang "${statusNames[status as keyof typeof statusNames] ?? status}".`
       })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
-        {waitingCodCollection && (user?.role === "ADMIN"
-          ? <Button type="button" variant="outline" onClick={jumpToPayment}>Xác nhận đã thu COD ({money(order.totalAmount)})</Button>
-          : <span className="text-xs font-medium text-[var(--order-warning)]">Cần Quản trị viên đối soát thu COD trước khi chốt hoàn thành.</span>)}
+        {waitingCodCollection && <Button type="button" variant="outline" onClick={jumpToPayment}>Xác nhận đã thu COD ({money(order.totalAmount)})</Button>}
         <a className="order-export-link" href={`#order-payment-${order.id}`}>Xem thanh toán / hoàn tiền</a></div>
       {isShipping && <details className="order-disclosure"><summary>Cập nhật đơn vị vận chuyển / mã vận đơn</summary>
         <form className="order-action-form grid gap-2" onSubmit={e => {

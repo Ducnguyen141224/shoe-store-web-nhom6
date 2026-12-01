@@ -9,8 +9,6 @@ import iuh.fit.soleva.core.service.*;
 import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -49,13 +47,13 @@ class AfterSalesIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    final long buyer=92001,staff=92002,admin=92003,other=92004;
+    final long buyer=92001,admin=92003,other=92004;
     long item,order,variant,replacement,payment;
     BigDecimal metricsBefore;
 
     @BeforeEach void fixture(){
         CatalogPurchaseFixture.account(jdbc,buyer,"CUSTOMER");CatalogPurchaseFixture.account(jdbc,other,"CUSTOMER");
-        CatalogPurchaseFixture.account(jdbc,staff,"STAFF");CatalogPurchaseFixture.account(jdbc,admin,"ADMIN");
+        CatalogPurchaseFixture.account(jdbc,admin,"ADMIN");
         variant=jdbc.queryForObject("SELECT MIN(id) FROM product_variants",Long.class);
         replacement=jdbc.queryForObject("SELECT MIN(id) FROM product_variants WHERE product_id=(SELECT product_id FROM product_variants WHERE id=?) AND id<>?",Long.class,variant,variant);
         jdbc.update("UPDATE categories SET active=1");jdbc.update("UPDATE colors SET active=1");jdbc.update("UPDATE sizes SET active=1");
@@ -75,7 +73,7 @@ class AfterSalesIntegrationTest {
     AfterSalesDtos.Decision decision(String status,long version,boolean received,boolean restock){return new AfterSalesDtos.Decision(status,"Đã kiểm tra với khách.",received,restock,version);}
     long id(AfterSalesDtos.View r){return Long.parseLong(r.id());}
     int stock(){return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant);}
-    AfterSalesDtos.View complete(AfterSalesDtos.View request,boolean restock){var approved=service.process(id(request),staff,decision("APPROVED",request.version(),false,false));return service.process(id(request),staff,decision("COMPLETED",approved.version(),true,restock));}
+    AfterSalesDtos.View complete(AfterSalesDtos.View request,boolean restock){var approved=service.process(id(request),admin,decision("APPROVED",request.version(),false,false));return service.process(id(request),admin,decision("COMPLETED",approved.version(),true,restock));}
     long provideRefundAccount(long refund){
         long version=jdbc.queryForObject("SELECT version FROM refunds WHERE id=?",Long.class,refund);
         return payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng kiểm thử","0000123456","KHACH KIEM THU",version)).getVersion();
@@ -92,7 +90,7 @@ class AfterSalesIntegrationTest {
         String path="/api/v1/me/refunds/"+refund+"/bank-account";
         mvc.perform(patch(path).with(user(principal(other))).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
                 .andExpect(status().isNotFound());
-        mvc.perform(patch(path).with(user(principal(staff))).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
+        mvc.perform(patch(path).with(user(principal(admin))).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
                 .andExpect(status().isForbidden());
         mvc.perform(patch(path).with(user(principal(buyer))).contentType("application/json").content(json.writeValueAsString(input)))
                 .andExpect(status().isForbidden());
@@ -104,12 +102,11 @@ class AfterSalesIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].bankAccount.accountNumber").value("0000123456"));
         mvc.perform(get("/api/v1/payments/"+payment+"/refunds").with(user(principal(other))))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/payments/"+payment+"/refunds").with(user(principal(staff))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].bankAccount").doesNotExist())
+        mvc.perform(get("/api/v1/payments/"+payment+"/refunds").with(user(principal(admin))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].bankAccount.accountNumber").value("0000123456"))
                 .andExpect(jsonPath("$[0].bankAccountProvided").value(true));
-        assertThat(service.refunds("PENDING",0,50,true).items()).filteredOn(row->row.id().equals(Long.toString(refund))).hasSize(1)
+        assertThat(service.refunds("PENDING",0,50).items()).filteredOn(row->row.id().equals(Long.toString(refund))).hasSize(1)
                 .allSatisfy(row->assertThat(row.bankAccount().accountNumber()).isEqualTo("0000123456"));
-        assertThat(service.refunds("PENDING",0,50,false).items()).allSatisfy(row->assertThat(row.bankAccount()).isNull());
     }
 
     @Test void bankAccountValidationReturnsFieldErrorsWithoutChangingRefund() throws Exception {
@@ -174,26 +171,25 @@ class AfterSalesIntegrationTest {
         assertThat(service.options(order,buyer).cancellationEligible()).isFalse();
         assertThatThrownBy(()->service.withdraw(id(done),buyer,done.version())).hasMessageContaining("đang chờ duyệt");
     }
-    @ParameterizedTest @ValueSource(longs={92002,92003})
-    void cancellationWaitsForStaffOrAdminApprovalAndRefundAndStockHappenExactlyOnce(long operator){
+    @Test void cancellationWaitsForAdminApprovalAndRefundAndStockHappenExactlyOnce(){
         jdbc.update("UPDATE orders SET status='CONFIRMED' WHERE id=?",order);
         assertThat(service.options(order,buyer).cancellationRequiresApproval()).isTrue();
         var request=cancellation();var created=service.create(buyer,request);
         assertThat(created.status()).isEqualTo("REQUESTED");assertThat(stock()).isEqualTo(10);
         assertThat(service.create(buyer,request).id()).isEqualTo(created.id());
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("CONFIRMED");
-        assertThatThrownBy(()->orders.transition(order,OrderStatus.SHIPPING,"Giao",0,staff)).hasMessageContaining("yêu cầu hủy");
+        assertThatThrownBy(()->orders.transition(order,OrderStatus.SHIPPING,"Giao",0,admin)).hasMessageContaining("yêu cầu hủy");
         assertThatThrownBy(()->service.create(buyer,cancellation())).hasMessageContaining("Đã có yêu cầu");
-        var done=service.process(id(created),operator,decision("APPROVED",created.version(),false,false));
+        var done=service.process(id(created),admin,decision("APPROVED",created.version(),false,false));
         assertThat(done.status()).isEqualTo("COMPLETED");assertThat(done.refundAmount()).isEqualByComparingTo("280003");
         assertThat(stock()).isEqualTo(13);
-        service.process(id(created),operator,decision("APPROVED",created.version(),false,false));
+        service.process(id(created),admin,decision("APPROVED",created.version(),false,false));
         assertThat(stock()).isEqualTo(13);assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refunds WHERE payment_id=?",Integer.class,payment)).isEqualTo(1);
     }
     @Test void rejectionAndWithdrawalKeepOrdersAndReleaseRequestCapacity(){
         jdbc.update("UPDATE orders SET status='CONFIRMED' WHERE id=?",order);
         var created=service.create(buyer,cancellation());
-        var rejected=service.process(id(created),staff,decision("REJECTED",0,false,false));
+        var rejected=service.process(id(created),admin,decision("REJECTED",0,false,false));
         assertThat(rejected.status()).isEqualTo("REJECTED");assertThat(stock()).isEqualTo(10);
         var second=service.create(buyer,cancellation());
         service.withdraw(id(second),buyer,0);
@@ -204,11 +200,11 @@ class AfterSalesIntegrationTest {
         assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,3,"Đổi size"))).hasMessageContaining("vượt số lượng");
         exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,2,"Đổi size"));
         assertThatThrownBy(()->service.create(buyer,returned(1))).hasMessageContaining("Số lượng vượt");
-        var approved=service.process(id(created),staff,decision("APPROVED",0,false,false));
-        assertThatThrownBy(()->service.process(id(created),staff,decision("COMPLETED",approved.version(),false,true))).hasMessageContaining("đã nhận");
-        var done=service.process(id(created),staff,decision("COMPLETED",approved.version(),true,true));
+        var approved=service.process(id(created),admin,decision("APPROVED",0,false,false));
+        assertThatThrownBy(()->service.process(id(created),admin,decision("COMPLETED",approved.version(),false,true))).hasMessageContaining("đã nhận");
+        var done=service.process(id(created),admin,decision("COMPLETED",approved.version(),true,true));
         assertThat(stock()).isEqualTo(11);assertThat(done.refundStatus()).isEqualTo("PENDING");
-        service.process(id(created),staff,decision("COMPLETED",approved.version(),true,true));assertThat(stock()).isEqualTo(11);
+        service.process(id(created),admin,decision("COMPLETED",approved.version(),true,true));assertThat(stock()).isEqualTo(11);
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("COMPLETED");
         long refund=Long.parseLong(done.refundId());
         payments.confirmRefund(refund,admin,"RETURN-TEST-"+order,provideRefundAccount(refund));
@@ -249,21 +245,22 @@ class AfterSalesIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id=?",String.class,payment)).isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refunds WHERE payment_id=?",Integer.class,payment)).isZero();
     }
-    @Test void customerCancelEndpointCreatesRequestForConfirmedOrderAndStaffCannotConfirmRefunds() throws Exception {
+    @Test void customerCancelEndpointCreatesRequestForConfirmedOrderAndCustomerCannotAccessAdminAfterSales() throws Exception {
         jdbc.update("UPDATE orders SET status='CONFIRMED' WHERE id=?",order);
         mvc.perform(post("/api/v1/me/orders/"+order+"/cancel").with(user(principal(buyer))).with(csrf()).contentType("application/json")
                 .content("{\"version\":0,\"reason\":\"Khách muốn hủy\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REQUESTED"));
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?",String.class,order)).isEqualTo("CONFIRMED");
-        mvc.perform(get("/api/v1/admin/after-sales").with(user(principal(staff)))).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/admin/after-sales/refunds").with(user(principal(staff)))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/after-sales").with(user(principal(admin)))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/after-sales/refunds").with(user(principal(admin)))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/admin/after-sales").with(user(principal(buyer)))).andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/payments/refund/1/confirm?reference=test").with(user(principal(staff))).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/after-sales/refunds").with(user(principal(buyer)))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/payments/refund/1/confirm?reference=test&version=0").with(user(principal(buyer))).with(csrf())).andExpect(status().isForbidden());
     }
     @Test void rejectedAndWithdrawnReturnsReleaseQuantityAndStaleDecisionCannotOverwrite(){
         var first=service.create(buyer,returned(3));service.withdraw(id(first),buyer,0);
-        var second=service.create(buyer,returned(3));var rejected=service.process(id(second),staff,decision("REJECTED",0,false,false));
-        assertThatThrownBy(()->service.process(id(second),staff,decision("APPROVED",0,false,false))).hasMessageContaining("đã thay đổi");
+        var second=service.create(buyer,returned(3));var rejected=service.process(id(second),admin,decision("REJECTED",0,false,false));
+        assertThatThrownBy(()->service.process(id(second),admin,decision("APPROVED",0,false,false))).hasMessageContaining("đã thay đổi");
         assertThat(service.options(order,buyer).lines().getFirst().remainingQuantity()).isEqualTo(3);
         assertThat(rejected.history()).hasSize(2);
     }
@@ -273,7 +270,7 @@ class AfterSalesIntegrationTest {
         var pool=Executors.newFixedThreadPool(2);var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
         try{
             var a=pool.submit(()->{ready.countDown();start.await();return service.create(buyer,cancellation());});
-            var b=pool.submit(()->{ready.countDown();start.await();try{orders.transition(order,OrderStatus.CONFIRMED,"Duyệt đơn",0,staff);return true;}catch(OrderConflictException ex){return false;}});
+            var b=pool.submit(()->{ready.countDown();start.await();try{orders.transition(order,OrderStatus.CONFIRMED,"Duyệt đơn",0,admin);return true;}catch(OrderConflictException ex){return false;}});
             assertThat(ready.await(5,TimeUnit.SECONDS)).isTrue();start.countDown();
             var result=a.get(20,TimeUnit.SECONDS);boolean approved=b.get(20,TimeUnit.SECONDS);
             assertThat(result.status()).isEqualTo(approved?"REQUESTED":"COMPLETED");
@@ -296,17 +293,17 @@ class AfterSalesIntegrationTest {
     @Test void approvedExchangeStockCannotBePurchasedAndReleasesAfterExpiryOrRejection() {
         jdbc.update("UPDATE product_variants SET stock_quantity=1 WHERE id=?",replacement);
         var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
-        var approved=exchanges.process(Long.parseLong(req.id()),staff,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
+        var approved=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
         assertThat(variants.get(replacement,false).availableQuantity()).isZero();
         assertThat(variants.get(replacement,true).availableQuantity()).isEqualTo(1);
         var cart=new iuh.fit.soleva.core.model.CheckoutCart();
         cart.lines=List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(replacement,1));
         assertThatThrownBy(()->pricing.calculate(cart,other,true)).hasMessageContaining("đang được giữ");
         assertThat(jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,replacement)).isEqualTo(1);
-        exchanges.process(Long.parseLong(req.id()),staff,new ExchangeDtos.Decision("REJECTED","Khách không đổi nữa",false,false,approved.version()));
+        exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("REJECTED","Khách không đổi nữa",false,false,approved.version()));
         assertThat(pricing.calculate(cart,other,true).lines()).hasSize(1);
         var next=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
-        exchanges.process(Long.parseLong(next.id()),staff,new ExchangeDtos.Decision("APPROVED","",false,false,next.version()));
+        exchanges.process(Long.parseLong(next.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,next.version()));
         jdbc.update("UPDATE exchange_requests SET reserve_expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id=?",Long.parseLong(next.id()));
         assertThat(pricing.calculate(cart,other,true).lines()).hasSize(1);
     }
@@ -317,7 +314,7 @@ class AfterSalesIntegrationTest {
         cart.lines=List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(replacement,1));
         cart.quote=pricing.calculate(cart,other,false);
         var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
-        exchanges.process(Long.parseLong(req.id()),staff,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
+        exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
         var checkout=new iuh.fit.soleva.core.dto.CheckoutRequest(cart.quote.token(),cart.version,"Khách kiểm thử","test@example.invalid","0900000000","Địa chỉ kiểm thử","",PaymentMethod.COD);
         assertThatThrownBy(()->orders.create(other,cart,checkout,"reserved-quote-test")).hasMessageContaining("đang được giữ");
         assertThat(jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,replacement)).isEqualTo(1);
@@ -336,10 +333,10 @@ class AfterSalesIntegrationTest {
 
     @Test void timelyExchangeCanBeCompletedAfterWindowWhileReservationIsActive() {
         var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
-        var approved=exchanges.process(Long.parseLong(req.id()),staff,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
+        var approved=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
         jdbc.update("UPDATE orders SET updated_at=UTC_TIMESTAMP()-INTERVAL 16 DAY WHERE id=?",order);
         jdbc.update("UPDATE exchange_requests SET created_at=UTC_TIMESTAMP()-INTERVAL 3 DAY WHERE id=?",Long.parseLong(req.id()));
-        var done=exchanges.process(Long.parseLong(req.id()),staff,new ExchangeDtos.Decision("COMPLETED","",true,true,approved.version()));
+        var done=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("COMPLETED","",true,true,approved.version()));
         assertThat(done.status()).isEqualTo("COMPLETED");
         assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"))).hasMessageContaining("14 ngày");
     }
@@ -355,7 +352,7 @@ class AfterSalesIntegrationTest {
         var pool=Executors.newFixedThreadPool(2);var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
         OrderWorkflowService.OrderView bought=null;
         try {
-            var a=pool.submit(()->{ready.countDown();start.await();try{return exchanges.process(Long.parseLong(req.id()),staff,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));}catch(CatalogException|OrderConflictException ex){return null;}});
+            var a=pool.submit(()->{ready.countDown();start.await();try{return exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));}catch(CatalogException|OrderConflictException ex){return null;}});
             var b=pool.submit(()->{ready.countDown();start.await();try{return orders.create(other,cart,checkout,"reserve-race-"+UUID.randomUUID());}catch(OrderConflictException ex){return null;}});
             assertThat(ready.await(5,TimeUnit.SECONDS)).isTrue();start.countDown();
             var approved=a.get(25,TimeUnit.SECONDS);bought=b.get(25,TimeUnit.SECONDS);
@@ -365,7 +362,7 @@ class AfterSalesIntegrationTest {
         } finally {
             pool.shutdownNow();
             var row=jdbc.queryForMap("SELECT status,version FROM exchange_requests WHERE id=?",Long.parseLong(req.id()));
-            if("APPROVED".equals(row.get("status")))exchanges.process(Long.parseLong(req.id()),staff,new ExchangeDtos.Decision("REJECTED","Dọn dữ liệu kiểm thử",false,false,((Number)row.get("version")).longValue()));
+            if("APPROVED".equals(row.get("status")))exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("REJECTED","Dọn dữ liệu kiểm thử",false,false,((Number)row.get("version")).longValue()));
             if(bought!=null)orders.cancel(Long.parseLong(bought.order().getId()),admin,true,"Dọn dữ liệu kiểm thử",bought.order().getVersion());
         }
     }

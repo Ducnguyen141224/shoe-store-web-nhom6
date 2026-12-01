@@ -76,7 +76,7 @@ export function RefundBankDetails({ refund }: { refund: RefundSummary }) {
       <div><dt>Số tài khoản</dt><dd className="refund-account-number">{refund.bankAccount.accountNumber}</dd></div>
       <div><dt>Chủ tài khoản</dt><dd>{refund.bankAccount.accountHolder}</dd></div>
     </dl>{refund.bankAccount.updatedAt && <small>Cập nhật {dateTime(refund.bankAccount.updatedAt)}</small>}</>
-      : <p>{refund.bankAccountProvided ? "Khách đã cung cấp tài khoản nhận hoàn. Quản lý được xem chi tiết để chuyển tiền." : refund.status === "PENDING" ? "Đang chờ khách cung cấp tài khoản ngân hàng nhận hoàn." : "Chưa lưu thông tin tài khoản nhận hoàn cho khoản này."}</p>}
+      : <p>{refund.status === "PENDING" ? "Đang chờ khách cung cấp tài khoản ngân hàng nhận hoàn." : "Chưa lưu thông tin tài khoản nhận hoàn cho khoản này."}</p>}
   </section>;
 }
 

@@ -6,12 +6,10 @@ import { ActionNotice } from "@/components/ui/action-notice";
 import { Button } from "@/components/ui/button";
 import { OrderDetail } from "@/components/store/order-detail";
 import { OrderStatusBadge, orderNextStep, QueuePagination, QueueStatusFilter } from "@/components/store/order-presentation";
-import { useAuth } from "@/components/store/auth-provider";
 import { reportApi } from "@/services/report-api";
 import { api, ApiError, statusNames, money, dateTime, type OrderPage, type OrderStatus } from "@/services/order-api";
 
 export function OrderWorkspace({ admin = false, initialStatus = "", statusCounts, claimCount = 0 }: { admin?: boolean; initialStatus?: string; statusCounts?: Record<string, number>; claimCount?: number }) {
-  const { user } = useAuth();
   const [params] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [status, setStatus] = useState(params.get("status") ?? (params.get("q") || params.get("claim") ? "" : initialStatus));
@@ -49,7 +47,7 @@ export function OrderWorkspace({ admin = false, initialStatus = "", statusCounts
   return <section className={`order-workspace ${admin ? "admin-orders-page" : "account-content"}`}>
     {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}
     <header className="order-workspace-heading"><div><h1>{admin ? "Theo dõi và xử lý đơn hàng" : "Đơn hàng của tôi"}</h1><p>{admin ? "Ưu tiên đơn chờ xác nhận. Mở từng đơn để kiểm tra và xử lý bước tiếp theo." : "Theo dõi giao hàng, thanh toán và các yêu cầu của bạn tại một nơi."}</p></div>
-      {admin && user?.role === "ADMIN" && <a className="order-export-link" href={reportApi.getOrdersCsvUrl(status || undefined,q,date)}><ArrowDownToLine size={16} aria-hidden="true" />Xuất báo cáo</a>}
+      {admin && <a className="order-export-link" href={reportApi.getOrdersCsvUrl(status || undefined,q,date)}><ArrowDownToLine size={16} aria-hidden="true" />Xuất báo cáo</a>}
     </header>
     <div className="order-filter-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">

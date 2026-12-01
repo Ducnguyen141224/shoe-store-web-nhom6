@@ -54,7 +54,7 @@ public class AfterSalesService {
         boolean cancellationRequiresRefundBankAccount=payment!=null&&"PAID".equals(payment.get("status"));
         String cancellationMessage=pending?"Đơn đã có yêu cầu hủy đang chờ xử lý.":
                 "PENDING_CONFIRMATION".equals(order.get("status"))?"Đơn chưa được cửa hàng xác nhận nên bạn có thể hủy ngay. Nếu đơn được xác nhận trước khi bạn gửi, hệ thống sẽ chuyển thành yêu cầu chờ duyệt.":
-                requiresApproval?"Đơn đã được xác nhận. Yêu cầu hủy cần quản trị viên hoặc nhân viên duyệt trước khi giao hàng.":"Không thể hủy đơn đã giao vận hoặc đã kết thúc.";
+                requiresApproval?"Đơn đã được xác nhận. Yêu cầu hủy cần quản trị viên duyệt trước khi giao hàng.":"Không thể hủy đơn đã giao vận hoặc đã kết thúc.";
         String returnMessage="COMPLETED".equals(order.get("status")) && payment!=null && SETTLED.contains(payment.get("status")) && !withinWindow
                 ?"Đã quá thời hạn trả hàng "+windowDays()+" ngày kể từ khi đơn hàng hoàn thành."
                 :"Chọn sản phẩm và số lượng trả trong vòng "+windowDays()+" ngày. Hoàn theo giá thực trả sau giảm giá, không hoàn phí vận chuyển. Số lượng đã gửi đổi chưa hoàn tất hoặc đang yêu cầu trả không được gửi trùng.";
@@ -252,10 +252,6 @@ public class AfterSalesService {
 
     @Transactional(readOnly=true)
     public PageResponse<RefundView> refunds(String status,int page,int size){
-        return refunds(status,page,size,true);
-    }
-    @Transactional(readOnly=true)
-    public PageResponse<RefundView> refunds(String status,int page,int size,boolean includeBankAccount){
         page(page,size);if(!status.isBlank()&&!List.of("PENDING","COMPLETED","FAILED").contains(status))throw error(400,"BAD_STATUS","Trạng thái khoản hoàn không hợp lệ.");
         String filter=status.isBlank()?"":" WHERE r.status=?";var args=new ArrayList<Object>();if(!status.isBlank())args.add(status);
         long total=n(data.one("SELECT COUNT(*) n FROM refunds r"+filter,args.toArray()),"n");args.add(size);args.add((long)page*size);
@@ -264,7 +260,7 @@ public class AfterSalesService {
             JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=o.user_id
             """+filter+" ORDER BY r.id DESC LIMIT ? OFFSET ?",args.toArray()).stream().map(r->new RefundView(id(r,"id"),id(r,"order_id"),(String)r.get("order_code"),
                     (String)r.get("customer_name"),(String)r.get("customer_email"),id(r,"payment_id"),(BigDecimal)r.get("amount"),(String)r.get("status"),(String)r.get("reason"),(String)r.get("reference"),date(r.get("created_at")),
-                    includeBankAccount && r.get("account_number")!=null ? new iuh.fit.soleva.core.dto.RefundBankAccountDtos.View((String)r.get("bank_name"),(String)r.get("account_number"),(String)r.get("account_holder"),date(r.get("bank_account_updated_at"))) : null,
+                    r.get("account_number")!=null ? new iuh.fit.soleva.core.dto.RefundBankAccountDtos.View((String)r.get("bank_name"),(String)r.get("account_number"),(String)r.get("account_holder"),date(r.get("bank_account_updated_at"))) : null,
                     r.get("bank_name")!=null && r.get("account_number")!=null && r.get("account_holder")!=null,n(r,"version"))).toList();
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
