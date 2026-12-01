@@ -3,13 +3,14 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link, useNavigate } from "react-router-dom";
-import { useCart } from "@/components/store/cart-context";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { useCart, useCartPreview } from "@/components/store/cart-context";
 import { CartReview } from "@/components/store/cart-review";
 import { PurchaseProgress } from "@/components/store/purchase-progress";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/store/auth-provider";
-import { api, send, ApiError, type Quote, type OrderView } from "@/services/order-api";
+import { api, send, ApiError, type OrderView } from "@/services/order-api";
+import { cartApi, cartSelectionQuery } from "@/services/cart";
 
 const schema = z.object({
   recipientName: z.string().trim().min(2, "Nhập họ tên.").max(160),
@@ -20,7 +21,7 @@ const schema = z.object({
   paymentMethod: z.enum(["COD", "BANK_QR"])
 });
 type Values = z.infer<typeof schema>;
-type Attempt = { body: string; key: string; userId: string };
+type Attempt = { body: string; key: string; userId: string; selectionKey?: string };
 const attemptKey = "soleva:checkout-attempt";
 function restoreAttempt(userId: string | undefined): Attempt | null {
   try {
@@ -37,9 +38,23 @@ export function CheckoutForm() {
   const { user } = useAuth();
   const methods = useQuery({ queryKey: ["payment-methods"], queryFn: () => api<{ cod: boolean; bankQr: boolean }>("/payments/methods") });
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const requestedCart = params.get("cartId");
+  const requestedIds = params.get("variantIds")?.split(",") ?? [];
+  const selectionKey = requestedCart
+    ? cartSelectionQuery({ cartId: requestedCart, variantIds: [...requestedIds].sort() }) : "";
+  const selection = cart.cartId && requestedCart === cart.cartId && requestedIds.length > 0
+    && requestedIds.every(id => cart.items.some(line => line.variantId === id))
+    ? { cartId: cart.cartId, variantIds: requestedIds } : null;
+  const preview = useCartPreview(selection);
+  const summary = preview.data;
+  const ready = !!summary?.checkoutAllowed && summary.version === cart.version
+    && !preview.isFetching && !preview.error && !cart.loading && !cart.pending && !cart.error;
   const [restored] = useState(() => restoreAttempt(user?.id));
   const attempt = useRef<Attempt | null>(restored);
-  const [attempted, setAttempted] = useState(!!restored);
+  const [pendingSelection, setPendingSelection] = useState(() => restored ? restored.selectionKey ?? null : undefined);
+  const attempted = pendingSelection !== undefined;
+  const pendingDifferentSelection = attempted && pendingSelection !== selectionKey;
   const { register, handleSubmit, formState: { errors, isValid } } = useForm<Values>({
     resolver: zodResolver(schema),
     mode: "onChange",
@@ -48,17 +63,23 @@ export function CheckoutForm() {
   const submit = useMutation({
     mutationFn: async (values: Values) => {
       if (attempt.current) return send<OrderView>("/orders", JSON.parse(attempt.current.body), "POST", { "Idempotency-Key": attempt.current.key });
-      if (cart.loading || cart.pending || cart.error || !cart.checkoutAllowed) throw new Error("Vui lòng kiểm tra lại giỏ hàng trước khi đặt.");
-      const quote = await api<Quote>("/checkout/quote");
-      if (quote.cartVersion !== cart.version || Number(quote.subtotal) !== cart.subtotal
-          || quote.discountAmount !== cart.discount || quote.shippingFee !== cart.shipping || quote.totalAmount !== cart.total) {
+      if (!ready || !summary || !selection) throw new Error("Vui lòng kiểm tra lại sản phẩm đã chọn trước khi đặt.");
+      const quote = await cartApi.quote(selection);
+      const shownLines = new Map(summary.lines.map(line => [line.variantId, line]));
+      const linesChanged = quote.lines.length !== shownLines.size || quote.lines.some(line => {
+        const shown = shownLines.get(line.variantId);
+        return !shown || shown.quantity !== line.quantity || shown.unitPrice !== line.unitPrice;
+      });
+      if (quote.cartVersion !== summary.version || linesChanged || quote.subtotal !== summary.subtotal
+          || quote.discountAmount !== summary.discountAmount || quote.shippingFee !== summary.shippingFee
+          || quote.totalAmount !== summary.totalAmount) {
         throw new Error("Giỏ hàng hoặc giá đã được cập nhật. Vui lòng kiểm tra lại tổng tiền rồi đặt hàng.");
       }
       const body = { ...values, quoteToken: quote.token, cartVersion: quote.cartVersion };
       const serialized = JSON.stringify(body);
-      attempt.current = { body: serialized, key: crypto.randomUUID(), userId: user!.id };
+      attempt.current = { body: serialized, key: crypto.randomUUID(), userId: user!.id, selectionKey };
       try { sessionStorage.setItem(attemptKey, JSON.stringify(attempt.current)); } catch { /* Retry remains available while this page stays open. */ }
-      setAttempted(true);
+      setPendingSelection(selectionKey);
       return send<OrderView>("/orders", body, "POST", { "Idempotency-Key": attempt.current.key });
     },
     onSuccess: view => {
@@ -68,16 +89,24 @@ export function CheckoutForm() {
     },
     onError: error => {
       if (error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status)) {
-        attempt.current = null; setAttempted(false); sessionStorage.removeItem(attemptKey);
+        attempt.current = null; setPendingSelection(undefined); sessionStorage.removeItem(attemptKey);
       }
       cart.retry();
+      if (selection) void preview.refetch();
     }
   });
+  if (!attempted && !cart.loading && !cart.error && !selection) {
+    return <Navigate to="/gio-hang" replace state={{ checkoutNotice: requestedCart
+      ? "Giỏ hàng đã thay đổi. Vui lòng chọn lại sản phẩm muốn thanh toán."
+      : "Vui lòng chọn sản phẩm muốn thanh toán trong giỏ hàng." }} />;
+  }
   return <div className="checkout-container">
     <header className="purchase-page-header"><div><h1>Thanh toán</h1><p>Hoàn tất thông tin để đặt hàng.</p></div><PurchaseProgress current={1} /></header>
     <p>Kiểm tra thông tin nhận hàng và tổng tiền trước khi đặt. <Link to="/tai-khoan/don-hang">Xem đơn đã đặt</Link></p>
-    {restored && <p role="status">Có yêu cầu đặt hàng chưa nhận được kết quả. Bạn có thể gửi lại cùng yêu cầu để kiểm tra, hoặc xem danh sách đơn hàng.</p>}
-    <CartReview showCheckoutAction={false} locked={submit.isPending || attempted} />
+    {restored && attempted && <p role="status">{pendingDifferentSelection
+      ? "Có yêu cầu đặt hàng đang chờ từ lượt chọn trước. Kiểm tra đơn đã đặt hoặc hủy yêu cầu đang chờ trước khi thanh toán lượt chọn này."
+      : "Có yêu cầu đặt hàng chưa nhận được kết quả. Bạn có thể gửi lại cùng yêu cầu để kiểm tra, hoặc xem danh sách đơn hàng."}</p>}
+    {!pendingDifferentSelection && (selection || cart.loading || cart.error) && <CartReview selection={selection} preview={preview} locked={submit.isPending || attempted} />}
     <form onSubmit={handleSubmit(values => submit.mutate(values))} className="checkout-address-form">
       <p>Các mục có dấu * là bắt buộc. Ghi chú có thể để trống.</p>
       <fieldset disabled={submit.isPending || attempted} className="grid gap-4 md:grid-cols-2">
@@ -96,13 +125,13 @@ export function CheckoutForm() {
       </fieldset>
       {methods.error && <p role="alert">Không tải được các phương thức thanh toán: {methods.error.message}</p>}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="cobalt" disabled={submit.isPending || !attempted && (!isValid || cart.loading || cart.pending || !!cart.error || !cart.checkoutAllowed)}>
+        <Button type="submit" variant="cobalt" disabled={submit.isPending || !attempted && (!isValid || !ready)}>
           {submit.isPending ? "Đang đặt hàng…" : attempted ? "Gửi lại cùng yêu cầu đặt hàng" : "Xác nhận đặt hàng"}
         </Button>
         {attempted && !submit.isPending && (
           <Button type="button" variant="outline" onClick={() => {
             attempt.current = null;
-            setAttempted(false);
+            setPendingSelection(undefined);
             sessionStorage.removeItem(attemptKey);
           }}>
             Hủy yêu cầu đang chờ &amp; sửa thông tin

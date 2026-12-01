@@ -29,9 +29,14 @@ public class CheckoutController {
             HttpSession session) {
         return carts.access(session,principal.getUserId(),c -> {
             var result = workflow.create(principal.getUserId(), c, request, key);
-            // Order creation and clearing the saved cart commit atomically.
+            // Order creation and removing the purchased lines commit atomically.
             if (c.version == request.cartVersion()) {
-                c.lines = List.of(); c.couponCode = null; c.quote = null; c.version++;
+                var purchased = new HashSet<Long>();
+                for (var item : result.order().getItems()) purchased.add(Long.parseLong(item.getVariantId()));
+                c.lines = c.lines.stream().filter(line -> !purchased.contains(line.variantId())).toList();
+                c.couponCode = null;
+                c.quote = null;
+                c.version++;
             }
             return result;
         });

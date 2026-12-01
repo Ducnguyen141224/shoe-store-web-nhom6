@@ -35,8 +35,7 @@ export function AssistantCartAction({ proposal, replying = false, onNavigate }: 
       className="mt-2 min-h-10 w-full rounded-lg bg-black px-3 py-2 text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
       {state === "pending" ? "Đang thêm…" : "Xác nhận thêm vào giỏ"}</button>
       : <div role="status" className="mt-2 flex flex-wrap gap-3">
-        <Link className="min-h-9 underline underline-offset-2" to="/gio-hang" onClick={onNavigate}>Xem giỏ hàng</Link>
-        <Link className="min-h-9 underline underline-offset-2" to="/thanh-toan" onClick={onNavigate}>Kiểm tra và thanh toán</Link>
+        <Link className="min-h-9 underline underline-offset-2" to="/gio-hang" onClick={onNavigate}>Chọn sản phẩm thanh toán</Link>
       </div>}
   </div>;
 }

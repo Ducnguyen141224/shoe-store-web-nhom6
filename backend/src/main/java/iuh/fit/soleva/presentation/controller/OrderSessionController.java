@@ -61,8 +61,11 @@ public class OrderSessionController {
         });
     }
     @GetMapping("/cart/detail")
-    public CartReadService.View cartDetail(HttpSession session,@AuthenticationPrincipal UserIdPrincipal user) {
-        return carts.access(session, user==null?null:user.getUserId(), c -> cartRead.view(c,user==null?null:user.getUserId()));
+    public CartReadService.View cartDetail(HttpSession session, @AuthenticationPrincipal UserIdPrincipal user,
+                                          @RequestParam(required = false) String cartId,
+                                          @RequestParam(required = false) List<Long> variantIds) {
+        Long userId = user == null ? null : user.getUserId();
+        return carts.access(session, userId, cart -> cartRead.view(CheckoutPricingService.select(cart, cartId, variantIds), userId));
     }
     @PutMapping("/cart")
     public CartResponse replace(@Valid @RequestBody CartRequest request, HttpSession session,
@@ -87,9 +90,11 @@ public class OrderSessionController {
             return new CartResponse(c.version,c.lines,c.couponCode);
     }
     @GetMapping("/checkout/quote")
-    public CheckoutQuote quote(HttpSession session, @AuthenticationPrincipal UserIdPrincipal principal) {
+    public CheckoutQuote quote(HttpSession session, @AuthenticationPrincipal UserIdPrincipal principal,
+                               @RequestParam(required = false) String cartId,
+                               @RequestParam(required = false) List<Long> variantIds) {
         return carts.access(session,principal.getUserId(),c -> {
-            c.quote = pricing.calculate(c,principal.getUserId(),false);
+            c.quote = pricing.calculate(CheckoutPricingService.select(c, cartId, variantIds),principal.getUserId(),false);
             return c.quote;
         });
     }
