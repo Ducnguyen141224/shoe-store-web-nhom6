@@ -1,9 +1,9 @@
 -- SOLEVA / MariaDB 10.6+
 -- File 2/2: Dữ liệu khởi tạo đầy đủ (chạy SAU 01_soleva_schema.sql).
--- Có đủ vai trò CUSTOMER, ADMIN, STAFF; tài khoản nhân viên được quản trị viên tạo.
+-- Có đủ 2 vai trò CUSTOMER và ADMIN.
 -- Hai bảng promotions và promotion_products đã được tạo trong file 01; ưu đãi theo đợt do admin thiết lập.
 -- Bao gồm:
---   1. Dữ liệu nền & vận hành cửa hàng: 3 vai trò, 18 tài khoản (mật khẩu Soleva@123), 7 mã giảm giá,
+--   1. Dữ liệu nền & vận hành cửa hàng: 2 vai trò, 17 tài khoản (mật khẩu Soleva@123), 7 mã giảm giá,
 --      32 sản phẩm nền (540 biến thể), 60 đơn hàng mẫu, đánh giá, wishlist, trang nội dung.
 --   2. Bộ catalog 200 mẫu giày dép Biti's chính thức (BT-*): 200 sản phẩm, 393 ảnh theo màu (media_kind = 'FILE'),
 --      2.261 biến thể và tồn kho demo (5 đôi/biến thể còn hàng nguồn = 6.470 đôi trên 1.294 SKU).
@@ -69,12 +69,12 @@ seed: BEGIN
        OR EXISTS (SELECT 1 FROM categories WHERE code IN ('RUNNING','SPORT','FASHION','SANDAL','SV-RUN','SV-SPORT','SV-CITY','SV-SANDAL','SV-ARCHIVE'))
        OR EXISTS (SELECT 1 FROM colors WHERE code IN ('WHITE','BLACK','GRAY','SILVER','CREAM','COBALT'))
        OR EXISTS (SELECT 1 FROM sizes WHERE code IN ('EU-36','EU-37','EU-38','EU-39','EU-40','EU-41','EU-42','EU-43','EU-44'))
-       OR EXISTS (SELECT 1 FROM users WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test','staff@soleva.test'))
+       OR EXISTS (SELECT 1 FROM users WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test'))
        OR EXISTS (SELECT 1 FROM products WHERE code BETWEEN 'SVL-001' AND 'SVL-012' OR code BETWEEN 'SV-101' AND 'SV-120' OR slug IN ('stride-daily','tempo-pro','breeze-runner','urban-court','peak-trail','flex-training','cloud-pace','classic-low','marathon-elite','canvas-weekend','court-motion','terrain-grip','coast-sandal','soft-slide','city-strap','mono-limited','prototype-runner','studio-concept','heritage-2025','retro-court'))
        OR EXISTS (SELECT 1 FROM coupons WHERE code IN ('SOLEVA10','WELCOME10','SAVE100K','SUMMER15','WEEKEND20','THANKYOU50','MEMBER100'))
        OR EXISTS (SELECT 1 FROM orders WHERE order_code BETWEEN 'SV-000001' AND 'SV-000060')
-       OR EXISTS (SELECT 1 FROM newsletter_subscriptions WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test','staff@soleva.test'))
-       OR EXISTS (SELECT 1 FROM registration_challenges WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test','staff@soleva.test')) THEN
+       OR EXISTS (SELECT 1 FROM newsletter_subscriptions WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test'))
+       OR EXISTS (SELECT 1 FROM registration_challenges WHERE normalized_email IN ('minh.anh@example.com','hoang.nam@example.com','thu.ha@example.com','gia.huy@example.com','ngoc.linh@example.com','tuan.kiet@example.com','thao.vy@example.com','quang.minh@example.com','bao.ngoc@example.com','duc.anh@example.com','khanh.chi@example.com','nhat.long@example.com','thanh.truc@example.com','quoc.bao@example.com','ha.my@example.com','anh.khoa@example.com','admin@soleva.test')) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SOLEVA target database already contains conflicting rows without completion marker. Nothing was imported.';
     END IF;
 
@@ -325,7 +325,6 @@ seed: BEGIN
            '1995-05-15','ACTIVE','NEW',seed_time - INTERVAL 180 DAY,seed_time - INTERVAL 180 DAY
     FROM roles r CROSS JOIN (
         SELECT 'Quản trị SOLEVA' full_name, 'admin@soleva.test' email, '0900000001' phone
-        UNION ALL SELECT 'Nhân viên SOLEVA','staff@soleva.test','0900000002'
     ) u WHERE r.code = 'ADMIN';
     SET admin_id = (SELECT id FROM users WHERE normalized_email = 'admin@soleva.test');
 
@@ -4914,6 +4913,3 @@ DROP PROCEDURE soleva_seed_bitis_catalog;
 --   force_refresh = 1,
 --   next_attempt_at = CURRENT_TIMESTAMP(6);
 -- COMMIT;
-
-INSERT INTO roles(code,name) SELECT 'STAFF','Nhân viên xử lý đơn và đổi hàng'
-WHERE NOT EXISTS (SELECT 1 FROM roles WHERE code='STAFF');

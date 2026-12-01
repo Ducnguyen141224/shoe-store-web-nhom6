@@ -34,8 +34,8 @@ public class AfterSalesController {
     @PostMapping("/admin/after-sales/{id}/quick-complete")
     public View quickComplete(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody QuickComplete request){return service.quickComplete(id,user.id(),request);}
     @GetMapping("/admin/after-sales/refunds")
-    public PageResponse<RefundView> refunds(@AuthenticationPrincipal AccountPrincipal user,@RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,
-            @RequestParam(defaultValue="20") int size){return service.refunds(status,page,size,"ADMIN".equals(user.roleCode()));}
+    public PageResponse<RefundView> refunds(@RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="20") int size){return service.refunds(status,page,size);}
     @GetMapping("/admin/after-sales/pending-counts")
     public PendingCounts pendingCounts(){return service.pendingCounts();}
 }

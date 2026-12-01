@@ -1,7 +1,7 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 42 bảng (gộp V1..V20).
+-- File 1/2: Tạo database `soleva` và toàn bộ 42 bảng (gộp V1..V21).
 -- Đã gồm đổi hàng, hủy/trả hàng, hoàn tiền, giữ đơn QR 24h, đối soát khiếu nại, giỏ tài khoản và các bảng hỗ trợ AI.
--- Đã tổng hợp cấu trúc cuối cùng V1..V20; database mới chỉ chạy file 01 rồi file 02.
+-- Đã tổng hợp cấu trúc cuối cùng V1..V21; chỉ giữ 2 vai trò CUSTOMER và ADMIN; database mới chỉ chạy file 01 rồi file 02.
 -- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
 --   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/01_soleva_schema.sql
@@ -851,3 +851,18 @@ ALTER TABLE exchange_requests
   ADD COLUMN IF NOT EXISTS return_shipped_at DATETIME(6) NULL,
   ADD COLUMN IF NOT EXISTS outbound_carrier VARCHAR(80) NULL,
   ADD COLUMN IF NOT EXISTS outbound_tracking_code VARCHAR(80) NULL;
+
+-- NÂNG CẤP V21: Gỡ bỏ vai trò STAFF, chỉ giữ CUSTOMER và ADMIN.
+DELETE u FROM users u
+JOIN roles r ON r.id = u.role_id
+WHERE (r.code = 'STAFF' OR u.normalized_email = 'staff@soleva.test')
+  AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM order_requests oq WHERE oq.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM coupon_redemptions cr WHERE cr.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM reviews rv WHERE rv.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM exchange_requests ex WHERE ex.user_id = u.id OR ex.processed_by = u.id)
+  AND NOT EXISTS (SELECT 1 FROM after_sales_requests asr WHERE asr.user_id = u.id OR asr.processed_by = u.id)
+  AND NOT EXISTS (SELECT 1 FROM exchange_events ee WHERE ee.actor_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM after_sales_events ae WHERE ae.actor_id = u.id);
+
+DELETE FROM roles WHERE code = 'STAFF';

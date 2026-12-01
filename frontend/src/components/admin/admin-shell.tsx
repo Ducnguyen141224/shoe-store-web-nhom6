@@ -13,11 +13,9 @@ const navItems = [
   [Boxes, "Sản phẩm", "/admin/san-pham", "Quản lý sản phẩm", "Danh mục sản phẩm, giá bán và tồn kho."],
   [FolderTree, "Danh mục", "/admin/danh-muc", "Danh mục", "Nhóm sản phẩm và trạng thái hiển thị tại cửa hàng."],
   [Users, "Khách hàng", "/admin/khach-hang", "Quản lý khách hàng", "Hồ sơ khách hàng và lịch sử mua sắm."],
-  [Users, "Nhân viên", "/admin/nhan-vien", "Quản lý tài khoản nhân viên", "Tạo, cập nhật, khóa và quản lý tài khoản nhân viên xử lý đơn hàng, đổi hàng."],
   [PackageCheck, "Hủy / Đổi / Trả", "/admin/hau-mai", "Duyệt đơn và yêu cầu khách hàng", "Tiếp nhận yêu cầu hủy, đổi, trả hàng và theo dõi hoàn tiền."],
   [FolderTree, "Khuyến mãi", "/admin/khuyen-mai", "Quản lý khuyến mãi", "Quản lý đợt ưu đãi theo sản phẩm và mã giảm giá cho đơn hàng."],
 ] as const;
-const visibleNav = (role?: string) => navItems.filter(([, , href]) => role !== "STAFF" || href === "/admin/hau-mai");
 type AdminTheme = "light" | "dark";
 type PendingSnapshot = Pick<PendingCounts, "orders" | "paymentClaims" | "cancel" | "exchange" | "returns" | "refunds">;
 const AUTO_HIDE_MS = 6000;
@@ -32,8 +30,7 @@ function getInitialAdminTheme(): AdminTheme {
 
 function AdminNav({ close, afterSalesCount = 0 }: { close?: boolean; afterSalesCount?: number }) {
   const { pathname } = useLocation();
-  const { user } = useAuth();
-  return <nav className="admin-nav" aria-label="Quản trị">{visibleNav(user?.role).map(([Icon, label, href]) => {
+  return <nav className="admin-nav" aria-label="Quản trị">{navItems.map(([Icon, label, href]) => {
     const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
     const badge = href === "/admin/hau-mai" && afterSalesCount > 0 ? (afterSalesCount > 99 ? "99+" : afterSalesCount) : null;
     const link = <Link to={href} title={label} data-active={active} aria-current={active ? "page" : undefined}><Icon size={20} aria-hidden="true" /><span>{label}</span>{badge !== null && <span className="admin-nav-badge">{badge}</span>}{active && <ChevronRight className="admin-nav-chevron" size={15} aria-hidden="true" />}</Link>;
@@ -70,7 +67,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pending = (notifications.data?.content ?? [])
     .filter(v => v.order.paymentMethod === "COD" || v.payment?.status === "PAID")
     .map(v => ({ code: v.order.orderCode, customer: v.order.recipientName, date: v.order.orderedAt }));
-  const results = visibleNav(user?.role).filter(([, label]) => label.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+  const results = navItems.filter(([, label]) => label.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
 
   const closeToast = useCallback(() => {
@@ -192,7 +189,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             {pending.map(order => <Dialog.Close asChild key={order.code}><Link to={`/admin/hau-mai?tab=orders&status=&q=${encodeURIComponent(order.code)}`}><span className="admin-notification-icon"><PackageCheck size={20} /></span><span><strong>Đơn {order.code} chờ xác nhận</strong><small>{order.customer} · {dateTime(order.date)}</small></span><ChevronRight size={18} /></Link></Dialog.Close>)}
             {totalUnhandled === 0 && !pending.length && <p>Không có yêu cầu nào đang chờ xử lý.</p>}
           </div></Dialog.Content></Dialog.Portal></Dialog.Root>
-          <div className="admin-user"><span className="admin-avatar">{user?.fullName.trim().charAt(0).toLocaleUpperCase("vi")}</span><span><strong>{user?.fullName}</strong><small>{user?.role === "STAFF" ? "Nhân viên" : "Quản trị viên"}</small></span></div>
+          <div className="admin-user"><span className="admin-avatar">{user?.fullName.trim().charAt(0).toLocaleUpperCase("vi")}</span><span><strong>{user?.fullName}</strong><small>Quản trị viên</small></span></div>
         </div>
       </header>
       <main id="admin-content" className="admin-main" aria-labelledby="admin-page-title" tabIndex={-1}>{children}</main>

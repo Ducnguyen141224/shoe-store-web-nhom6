@@ -24,7 +24,6 @@ const ProductDetailPage = lazy(() => import("@/pages/ProductDetailPage"));
 const ProductsPage = lazy(() => import("@/pages/ProductsPage"));
 const CategoriesAdminPage = lazy(() => import("@/pages/admin/CategoriesAdminPage"));
 const CustomersAdminPage = lazy(() => import("@/pages/admin/CustomersAdminPage"));
-const StaffAdminPage = lazy(() => import("@/pages/admin/StaffAdminPage"));
 const AfterSalesAdminPage = lazy(() => import("@/pages/admin/AfterSalesAdminPage"));
 const DashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
 const ProductsAdminPage = lazy(() => import("@/pages/admin/ProductsAdminPage"));
@@ -51,10 +50,6 @@ function StoreLayout() {
 
     if (!user) {
       throw new Error("Vui lòng đăng nhập để trò chuyện với Sole.");
-    }
-
-    if (user.role !== "CUSTOMER" && user.role !== "ADMIN") {
-      throw new Error("Tài khoản của bạn không có quyền sử dụng trợ lý.");
     }
 
     return sendAssistantMessage(request);
@@ -125,7 +120,6 @@ export function App() {
           <Route path="san-pham" element={<ProductsAdminPage />} />
           <Route path="danh-muc" element={<CategoriesAdminPage />} />
           <Route path="khach-hang" element={<CustomersAdminPage />} />
-          <Route path="nhan-vien" element={<StaffAdminPage />} />
           <Route path="hau-mai" element={<AfterSalesAdminPage />} />
           <Route path="doi-hang" element={<Navigate to="/admin/hau-mai?tab=exchange" replace />} />
           <Route path="don-hang" element={<LegacyAdminOrdersRedirect />} />

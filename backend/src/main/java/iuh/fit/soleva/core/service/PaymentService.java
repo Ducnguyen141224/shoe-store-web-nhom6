@@ -302,14 +302,9 @@ public class PaymentService {
             && accountNumber.matches("[0-9A-Za-z]{4,40}") && accountHolder!=null && !accountHolder.isBlank();
     }
     @Transactional(readOnly=true) public List<RefundResponse> refunds(Long paymentId) {
-        return refunds(paymentId,true);
-    }
-    @Transactional(readOnly=true) public List<RefundResponse> refunds(Long paymentId,boolean includeBankAccount) {
-        return refundRepository.findAllByPaymentIdOrderByIdAsc(paymentId).stream().map(refund -> {
-            var result=paymentMapper.toRefundResponse(refund);
-            if(!includeBankAccount) result.setBankAccount(null);
-            return result;
-        }).toList();
+        return refundRepository.findAllByPaymentIdOrderByIdAsc(paymentId).stream()
+                .map(paymentMapper::toRefundResponse)
+                .toList();
     }
     @Transactional public RefundResponse updateRefundBankAccount(long refundId,long userId,RefundBankAccountDtos.Input request) {
         var location=data.one("SELECT r.payment_id,o.user_id FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id WHERE r.id=?",refundId);

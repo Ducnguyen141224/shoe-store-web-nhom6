@@ -2,7 +2,6 @@ package iuh.fit.soleva;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.soleva.core.dto.ExchangeDtos;
-import iuh.fit.soleva.core.dto.StaffDtos;
 import iuh.fit.soleva.core.repository.UserRepository;
 import iuh.fit.soleva.core.service.*;
 import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
@@ -12,8 +11,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -39,10 +36,8 @@ class StaffExchangeIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
-    @Autowired StaffAdminService staff;
     @Autowired ExchangeService exchanges;
     @Autowired UserRepository users;
-    @Autowired PasswordEncoder passwords;
     final long admin=90001,buyer=90002,other=90003;
     long item,order,original,replacement;
 
@@ -60,53 +55,16 @@ class StaffExchangeIntegrationTest {
         jdbc.update("INSERT INTO payments(order_id,method,amount,status,reference) SELECT id,'COD',total_amount,'PAID',order_code FROM orders WHERE id=?",order);
     }
     AccountPrincipal principal(long id) { return AccountPrincipal.from(users.findById(id).orElseThrow()); }
-    StaffDtos.View newStaff() { return staff.create(new StaffDtos.Create("Nhân viên thử","staff-"+UUID.randomUUID()+"@example.invalid","0900000000","Staff@Test2026"),admin); }
     ExchangeDtos.Create request(int quantity) { return new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,quantity,"Size chưa vừa, sản phẩm chưa sử dụng."); }
     ExchangeDtos.Decision decision(String status,long version,boolean restock,boolean received) { return new ExchangeDtos.Decision(status,"Đã kiểm tra và hướng dẫn khách.",restock,received,version); }
     int stock(long variant) { return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant); }
 
-    @Test void adminManagesStaffWithoutExposingPasswordsAndCannotModifyOtherRoles() throws Exception {
-        var input=new StaffDtos.Create("Nhân viên một","staff-create@example.invalid","0900000000","Staff@Test2026");
-        var result=mvc.perform(post("/api/v1/admin/staff").with(user(principal(admin))).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.password").doesNotExist()).andExpect(jsonPath("$.passwordHash").doesNotExist()).andReturn();
-        long id=json.readTree(result.getResponse().getContentAsString()).path("id").asLong();
-        var account=users.findById(id).orElseThrow(); assertThat(account.getRole().getCode()).isEqualTo("STAFF");
-        assertThat(passwords.matches(input.password(),account.getPasswordHash())).isTrue();
-        var saved=staff.update(id,new StaffDtos.Update("Nhân viên đã sửa","0900000001","LOCKED",account.getVersion()),admin);
-        assertThat(saved.status()).isEqualTo("LOCKED");
-        assertThatThrownBy(()->staff.update(id,new StaffDtos.Update("Ghi đè","","ACTIVE",0L),admin)).hasMessageContaining("đã thay đổi");
-        assertThatThrownBy(()->staff.update(admin,new StaffDtos.Update("Không được sửa","","LOCKED",0L),admin)).hasMessageContaining("Không tìm thấy nhân viên");
-        staff.delete(id,saved.version(),admin);
-        assertThat(users.findById(id)).isEmpty();
-    }
-
-    @Test void staffOnlyHasOrderAndExchangeOperationsAndLockRevokesSession() throws Exception {
-        var employee=newStaff(); long id=Long.parseLong(employee.id()); var actor=principal(id);
-        mvc.perform(get("/api/v1/admin/orders").with(user(actor))).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/admin/exchanges").with(user(actor))).andExpect(status().isOk());
-        for(String path:List.of("/api/v1/admin/staff","/api/v1/admin/customers","/api/v1/admin/products","/api/v1/admin/promotions","/api/v1/reports/orders/csv"))
-            mvc.perform(get(path).with(user(actor))).andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/payments/1/confirm").with(user(actor)).with(csrf()).contentType("application/json").content("{}"))
-                .andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/payments/refund/1/confirm?reference=x").with(user(actor)).with(csrf())).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/admin/staff").with(user(principal(buyer)))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/admin/staff")).andExpect(status().isUnauthorized());
-        mvc.perform(delete("/api/v1/admin/staff/"+id+"?version=0").with(user(principal(admin)))).andExpect(status().isForbidden());
-        staff.update(id,new StaffDtos.Update(employee.fullName(),employee.phone(),"LOCKED",employee.version()),admin);
-        mvc.perform(get("/api/v1/admin/orders").with(user(actor))).andExpect(status().isUnauthorized());
-    }
-
-    @Test void passwordResetInvalidatesOldPrincipalAndNewPasswordWorks() throws Exception {
-        var employee=newStaff(); long id=Long.parseLong(employee.id()); var old=principal(id);
-        var reset=staff.password(id,new StaffDtos.Password("Changed@2026",employee.version()),admin);
-        assertThat(reset.version()).isGreaterThan(employee.version());
-        mvc.perform(get("/api/v1/admin/orders").with(user(old))).andExpect(status().isUnauthorized());
-        var session=new MockHttpSession();
-        mvc.perform(post("/api/v1/auth/login").session(session).with(csrf()).contentType("application/json")
-                .content(json.writeValueAsString(Map.of("email",employee.email(),"password","Changed@2026"))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("STAFF"));
-        mvc.perform(get("/api/v1/admin/orders").session(session)).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/admin/staff").session(session)).andExpect(status().isForbidden());
+    @Test void adminQueueRequiresAdminRole() throws Exception {
+        mvc.perform(get("/api/v1/admin/orders").with(user(principal(admin)))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/exchanges").with(user(principal(admin)))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/orders").with(user(principal(buyer)))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/exchanges").with(user(principal(buyer)))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/exchanges")).andExpect(status().isUnauthorized());
     }
 
     @Test void customersOnlySeeTheirOwnOrdersAndCanCancelPendingExchange() throws Exception {
@@ -134,8 +92,8 @@ class StaffExchangeIntegrationTest {
         assertThatThrownBy(()->exchanges.create(buyer,request(1))).hasMessageContaining("hoàn tiền");
     }
 
-    @Test void staffCompletesExactlyOnceWithAuditedStockAndHistoryCannotBeDeleted() {
-        var employee=newStaff(); long actor=Long.parseLong(employee.id());
+    @Test void adminCompletesExactlyOnceWithAuditedStock() {
+        long actor=admin;
         var created=exchanges.create(buyer,request(2)); long id=Long.parseLong(created.id());
         assertThat(stock(replacement)).isEqualTo(10);
         assertThatThrownBy(()->exchanges.process(id,actor,decision("COMPLETED",created.version(),true,true))).hasMessageContaining("theo bước");
@@ -148,7 +106,6 @@ class StaffExchangeIntegrationTest {
         exchanges.process(id,actor,decision("COMPLETED",approved.version(),true,true));
         assertThat(stock(original)).isEqualTo(12); assertThat(stock(replacement)).isEqualTo(8);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_movements WHERE operation_key LIKE ?",Integer.class,"exchange-"+id+"-%")).isEqualTo(2);
-        assertThatThrownBy(()->staff.delete(actor,employee.version(),admin)).hasMessageContaining("lịch sử xử lý");
     }
 
     @Test void insufficientReplacementStockRollsBackAndNonSellableReturnsAreNotRestocked() {
@@ -164,7 +121,7 @@ class StaffExchangeIntegrationTest {
     }
 
     @Test void httpFlowAcceptsFrontendStringIdsAndRequiresCsrfAndReceiptConfirmation() throws Exception {
-        var employee=newStaff(); var actor=principal(Long.parseLong(employee.id()));
+        var actor=principal(admin);
         String input=json.writeValueAsString(Map.of("requestKey",UUID.randomUUID().toString(),"orderItemId",Long.toString(item),
                 "replacementVariantId",Long.toString(replacement),"quantity",1,"reason","Đổi size chưa vừa"));
         mvc.perform(post("/api/v1/me/exchanges").with(user(principal(buyer))).contentType("application/json").content(input))

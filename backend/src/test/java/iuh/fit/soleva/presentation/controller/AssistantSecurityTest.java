@@ -26,7 +26,7 @@ class AssistantSecurityTest {
 
     @Test void historyRequiresCustomerOrAdminAndMutationsRequireCsrf() throws Exception {
         mvc.perform(get("/api/v1/assistant/history/conversations")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/v1/assistant/history/conversations").with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/assistant/history/conversations").with(user("other").authorities())).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/assistant/history/conversations").with(user("customer").roles("CUSTOMER"))).andExpect(status().isForbidden());
         verifyNoInteractions(history);
     }
@@ -133,7 +133,7 @@ class AssistantSecurityTest {
 
     @Test void memoryAndOrderConfirmationRequireLoginRoleAndCsrf() throws Exception {
         mvc.perform(get("/api/v1/assistant/conversation")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/v1/assistant/conversation").with(user("s").roles("STAFF")))
+        mvc.perform(get("/api/v1/assistant/conversation").with(user("other").authorities()))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/assistant/orders/00000000-0000-0000-0000-000000000001/confirm")
                 .with(user("c").roles("CUSTOMER")).contentType("application/json").content("{\"confirmed\":true}"))
@@ -153,7 +153,7 @@ class AssistantSecurityTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(user("c").roles("CUSTOMER")))
                 .andExpect(status().isForbidden());
-        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(user("s").roles("STAFF")).with(csrf()))
+        mvc.perform(multipart("/api/v1/assistant/search/image").file(image()).with(user("other").authorities()).with(csrf()))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(imageSearch);
     }
