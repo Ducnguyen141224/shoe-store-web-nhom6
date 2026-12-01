@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
+import jakarta.validation.Validation;
 
 import static iuh.fit.soleva.core.entity.Product.LifecycleStatus.*;
 import static iuh.fit.soleva.core.service.ProductException.Reason.*;
@@ -60,6 +61,61 @@ class ProductServiceTest {
     private ProductRequest request(Long version) {
         return new ProductRequest(1L, "shoe-01", " Giày chạy bộ ", "shoe-01", " Mô tả ",
                 " Vải ", Product.Gender.UNISEX, new BigDecimal("500000"), new BigDecimal("600000"), version);
+    }
+
+    private void prepareAutomaticSlugCreation() {
+        when(categories.findById(1L)).thenReturn(Optional.of(product().getCategory()));
+        when(repository.saveAndFlush(any(Product.class))).thenAnswer(call -> {
+            Product saved = call.getArgument(0); saved.setId(1L); return saved;
+        });
+    }
+
+    @Test
+    void omittedSlugIsGeneratedFromVietnameseProductName() {
+        prepareAutomaticSlugCreation();
+        var result = service.create(new ProductRequest(1L, "SHOE-NEW", "Giày Đế Bằng – Nữ", null, null, null, null, null, null, null));
+        assertThat(result.slug()).isEqualTo("giay-de-bang-nu");
+    }
+
+    @Test
+    void generatedProductSlugRemainsUniqueAndWithinLimitForLongNames() {
+        prepareAutomaticSlugCreation();
+        String base = "a".repeat(180);
+        when(repository.findBySlugIgnoreCase(base)).thenReturn(Optional.of(product()));
+        var result = service.create(new ProductRequest(1L, "SHOE-NEW", "a".repeat(200), null, null, null, null, null, null, null));
+        assertThat(result.slug()).isEqualTo("a".repeat(178) + "-2").hasSize(180);
+    }
+
+    @Test
+    void generatedProductSlugHasFallbackForNonLatinNames() {
+        prepareAutomaticSlugCreation();
+        var result = service.create(new ProductRequest(1L, "SHOE-NEW", "鞋 👟", "", null, null, null, null, null, null));
+        assertThat(result.slug()).isEqualTo("san-pham");
+    }
+
+    @Test
+    void renameWithoutSlugKeepsExistingProductLink() {
+        var product = product();
+        product.setSlug("legacy-running-link");
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        when(repository.findBySlugIgnoreCase(product.getSlug())).thenReturn(Optional.of(product));
+        when(categories.findById(1L)).thenReturn(Optional.of(product.getCategory()));
+        when(repository.saveAndFlush(product)).thenReturn(product);
+        var result = service.update(1L, new ProductRequest(1L, product.getCode(), "Tên sản phẩm mới", null,
+                product.getDescription(), product.getMaterial(), product.getGender(), product.getPrice(), product.getCompareAtPrice(), 0L));
+        assertThat(result.slug()).isEqualTo("legacy-running-link");
+        assertThat(result.name()).isEqualTo("Tên sản phẩm mới");
+    }
+
+    @Test
+    void optionalProductSlugStillRejectsMalformedExplicitValues() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            assertThat(validator.validate(new ProductRequest(1L, "SHOE", "Giày", null, null, null, null, null, null, null))).isEmpty();
+            assertThat(validator.validate(new ProductRequest(1L, "SHOE", "Giày", "", null, null, null, null, null, null))).isEmpty();
+            assertThat(validator.validate(new ProductRequest(1L, "SHOE", "Giày", "Giày chạy bộ!", null, null, null, null, null, null)))
+                    .anySatisfy(error -> assertThat(error.getPropertyPath().toString()).isEqualTo("slug"));
+        }
     }
 
     @Test

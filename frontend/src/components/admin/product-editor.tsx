@@ -10,30 +10,24 @@ import { apiRequest, ApiError } from "@/services/http";
 import { json, useCategories, type CatalogImage, type CatalogProduct, type Variant } from "@/services/catalog";
 import { suggestedDescription } from "@/lib/product-defaults";
 
-type Values = { categoryId: string; code: string; name: string; slug: string; description: string; material: string; gender: string; price: string; compareAtPrice: string };
+type Values = { categoryId: string; code: string; name: string; description: string; material: string; gender: string; price: string };
 type Section = "information" | "variants" | "images";
 const sections: { key: Section; label: string; hint: string }[] = [
   { key: "information", label: "Thông tin", hint: "Nhập thông tin và giá bán. Đường dẫn được tạo từ tên sản phẩm." },
   { key: "variants", label: "Màu, size và tồn kho", hint: "Thêm các mẫu màu và size bạn bán, kèm số lượng ban đầu." },
   { key: "images", label: "Ảnh và mở bán", hint: "Tải ảnh lên, kiểm tra lại rồi mở bán ngay tại đây." },
 ];
-function productSlug(name: string) {
-  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 180).replace(/-$/, "");
-}
-
 export function ProductEditor({ product: initialProduct, preferredCategoryId = "", close, saved }: { product: CatalogProduct | null; preferredCategoryId?: string; close: () => void; saved: (p: CatalogProduct) => void }) {
   const [product, setProduct] = useState(initialProduct);
   const [setup] = useState(!initialProduct || initialProduct.lifecycleStatus === "DRAFT");
   const [section, setSection] = useState<Section>("information");
   const [notice, setNotice] = useState("");
-  const [autoSlug, setAutoSlug] = useState(!initialProduct);
   const scroll = useRef<HTMLDivElement>(null);
   const requestedCode = useRef(false);
   const categories = useCategories(true);
   const formId = useId();
   const { register, handleSubmit, setValue, setError, getValues, getFieldState, control, formState: { errors } } = useForm<Values>({
-    defaultValues: initialProduct ? { ...initialProduct, categoryId: String(initialProduct.category.id), description: initialProduct.description ?? "", material: initialProduct.material ?? "", price: initialProduct.price ?? "", compareAtPrice: initialProduct.compareAtPrice ?? "" } : { gender: "UNISEX" },
+    defaultValues: initialProduct ? { categoryId: String(initialProduct.category.id), code: initialProduct.code, name: initialProduct.name, gender: initialProduct.gender, description: initialProduct.description ?? "", material: initialProduct.material ?? "", price: initialProduct.price ?? "" } : { gender: "UNISEX" },
   });
   const [name, categoryId, gender, material, description] = useWatch({ control, name: ["name", "categoryId", "gender", "material", "description"] });
   const { mutate: reserveCode, isPending: reservingCode, error: codeError } = useMutation({
@@ -57,8 +51,9 @@ export function ProductEditor({ product: initialProduct, preferredCategoryId = "
   const childWrites = useIsMutating({ mutationKey: ["admin-product-write", product?.id] });
   const mutation = useMutation({
     mutationFn: ({ values: v }: { values: Values; finish: boolean }) => json<CatalogProduct>("/admin/products" + (product ? "/" + product.id : ""), {
-      categoryId: Number(v.categoryId), code: v.code.trim(), name: v.name.trim(), slug: v.slug.trim(), description: v.description, material: v.material, gender: v.gender,
-      version: product?.version, price: v.price || null, compareAtPrice: v.compareAtPrice || null,
+      categoryId: Number(v.categoryId), code: v.code.trim(), name: v.name.trim(), description: v.description, material: v.material, gender: v.gender,
+      version: product?.version, price: v.price || null,
+      compareAtPrice: product?.compareAtPrice && v.price && Number(product.compareAtPrice) > Number(v.price) ? product.compareAtPrice : null,
     }, product ? "PUT" : "POST"),
     onSuccess: (value, { finish }) => {
       acceptProduct(value);
@@ -68,7 +63,7 @@ export function ProductEditor({ product: initialProduct, preferredCategoryId = "
     },
     onError: error => {
       if (error instanceof ApiError) for (const [field, message] of Object.entries(error.fieldErrors)) {
-        if (["categoryId", "code", "name", "slug", "description", "material", "gender", "price", "compareAtPrice"].includes(field)) setError(field as keyof Values, { message }, { shouldFocus: true });
+        if (["categoryId", "code", "name", "description", "material", "gender", "price"].includes(field)) setError(field as keyof Values, { message }, { shouldFocus: true });
       }
     },
   });
@@ -101,7 +96,7 @@ export function ProductEditor({ product: initialProduct, preferredCategoryId = "
           {section === "information" && <form id={formId} onSubmit={handleSubmit((values, event) => mutation.mutate({ values, finish: (event?.nativeEvent as SubmitEvent).submitter?.getAttribute("data-action") === "finish" }))} className="admin-product-form">
             <div className="admin-product-form-main">
               <div className="admin-form-grid">
-                <label className="field admin-span"><span>Tên sản phẩm *</span><input required maxLength={200} {...register("name", { onChange: event => { if (autoSlug) setValue("slug", productSlug(event.target.value)); } })} />{errors.name && <small className="field-error">{errors.name.message}</small>}</label>
+                <label className="field admin-span"><span>Tên sản phẩm *</span><input required maxLength={200} {...register("name")} />{errors.name && <small className="field-error">{errors.name.message}</small>}</label>
                 <label className="field"><span>Mã sản phẩm *</span><input required maxLength={64} pattern="[A-Za-z0-9_\-]+" placeholder={reservingCode ? "Đang tạo mã…" : "Mã sẽ được điền tự động"} {...register("code")} /><small className="catalog-setup-note">{initialProduct ? "Mã đang dùng của sản phẩm." : reservingCode ? "Đang cấp mã mới…" : "Mã tự tăng được điền sẵn. Bạn có thể đổi nếu cần."}</small>{errors.code && <small className="field-error">{errors.code.message}</small>}</label>
                 <label className="field"><span>Danh mục *</span><select required {...register("categoryId")}><option value="">Chọn danh mục</option>{categories.data?.items.filter(c => c.active || c.id === product?.category.id).map(c => <option key={c.id} value={c.id}>{c.name}{!c.active && " (đang ẩn)"}</option>)}</select>{errors.categoryId && <small className="field-error">{errors.categoryId.message}</small>}</label>
                 <label className="field"><span>Giá bán (VND)</span><input type="number" min={0} step={1} placeholder="Ví dụ: 590000" {...register("price")} />{errors.price && <small className="field-error">{errors.price.message}</small>}</label>
@@ -111,10 +106,6 @@ export function ProductEditor({ product: initialProduct, preferredCategoryId = "
               </div>
               {!description?.trim() && descriptionSuggestion && <div className="catalog-description-suggestion"><p className="catalog-setup-note">Gợi ý: {descriptionSuggestion}</p><Button size="sm" variant="outline" onClick={() => setValue("description", descriptionSuggestion, { shouldDirty: true })}>Dùng mô tả gợi ý</Button></div>}
               <p className="catalog-setup-note">Cần giá bán lớn hơn 0, chất liệu và mô tả để mở bán. Bạn có thể bổ sung sau nếu chỉ lưu nháp.</p>
-              <details className="catalog-extra-fields" open={errors.slug ? true : undefined}><summary>Đường dẫn và giá tham khảo</summary><div className="admin-form-grid">
-                <label className="field admin-span"><span>Đường dẫn sản phẩm (tự tạo từ tên)</span><input maxLength={180} pattern="[a-z0-9]+(-[a-z0-9]+)*" {...register("slug", { onChange: () => setAutoSlug(false) })} />{errors.slug && <small className="field-error">{errors.slug.message}</small>}</label>
-                <label className="field"><span>Giá tham khảo (VND, không bắt buộc)</span><input type="number" min={0} step={1} {...register("compareAtPrice")} /></label>
-              </div></details>
               {mutation.error && <p className="field-error" role="alert">{mutation.error.message}</p>}
               {!initialProduct && codeError && <p className="field-error" role="alert">Chưa tạo được mã tự động. Bạn có thể nhập mã riêng hoặc <Button size="sm" variant="outline" disabled={reservingCode} onClick={() => reserveCode()}>Thử tạo mã lại</Button></p>}
               {categories.error && <p className="field-error" role="alert">{categories.error.message} <Button variant="outline" onClick={() => void categories.refetch()}>Tải lại danh mục</Button></p>}
