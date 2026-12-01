@@ -256,4 +256,16 @@ class BankHookReconciliationServiceTest {
         assertThat(okResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(okResponse.getBody()).containsEntry("success", true).containsEntry("status", "PAID");
     }
+    @Test
+    void paymentReferenceChangedWhileWaitingForLockIsRejectedEvenWhenAmountIsUnchanged() {
+        stubMatch("SLV7K9M2P4Q8R0", "PENDING_CONFIRMATION", 0);
+        qrPayment.setPaymentRevision(1);
+        qrPayment.setReference("SLV7K9M2P4Q8R1");
+        var result = service.reconcile(signal("SLV7K9M2P4Q8R0", "SLV7K9M2P4Q8R0",
+                new BigDecimal("850000"), "RACE-OLD-REF"), "pull", "{}");
+        assertThat(result.status()).isEqualTo("REJECTED");
+        assertThat(qrPayment.getStatus()).isEqualTo(PaymentStatus.UNPAID);
+        verify(payments, never()).saveAndFlush(any());
+    }
+
 }

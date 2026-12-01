@@ -8,6 +8,7 @@
 -- Hoặc trong HeidiSQL: mở toàn bộ file này trong Query tab mới và nhấn F9.
 -- Lưu ý:
 -- - Không chạy lại vào database đang có sẵn bảng (CREATE TABLE sẽ dừng khi trùng bảng).
+-- - Nếu database cũ thiếu thông tin tài khoản nhận hoàn, chỉ chạy khối NÂNG CẤP REFUNDS ở cuối file.
 -- - Bảng vector AI `soleva_vectors_gemini_001_v1` sẽ được Spring AI tự tạo khi bật AI_RAG_ENABLED=true.
 -- - Múi giờ chuẩn UTC DATETIME(6); tiền tệ VND lưu dạng DECIMAL(19,0).
 -- - Giỏ Guest và báo giá nằm trong HttpSession; giỏ tài khoản lưu trong account_carts.
@@ -782,3 +783,12 @@ CREATE TABLE catalog_code_sequences (
   sequence_name VARCHAR(40) NOT NULL PRIMARY KEY,
   last_value BIGINT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- NÂNG CẤP REFUNDS (V17): có thể chạy riêng trên database cũ, giữ nguyên dữ liệu.
+-- Tài khoản nhận hoàn do khách cung cấp; version chống ghi đè khi nhiều phiên cùng xử lý.
+ALTER TABLE refunds
+  ADD COLUMN IF NOT EXISTS bank_name VARCHAR(160) NULL,
+  ADD COLUMN IF NOT EXISTS account_number VARCHAR(40) NULL,
+  ADD COLUMN IF NOT EXISTS account_holder VARCHAR(160) NULL,
+  ADD COLUMN IF NOT EXISTS bank_account_updated_at DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0;

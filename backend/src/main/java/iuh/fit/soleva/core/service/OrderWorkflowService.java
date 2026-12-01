@@ -194,7 +194,7 @@ public class OrderWorkflowService {
             if (quantity < 1 || quantity > 999) throw conflict("INVALID_QUANTITY", "Số lượng phải từ 1 đến 999.");
             lockVariants(lines);
             int delta = quantity - target.getQuantity();
-            if (delta > 0) pricing.requireAvailable(data.variant(target.getVariantId(), true), delta);
+            if (delta > 0) pricing.requirePurchasable(data.variant(target.getVariantId(), true), delta, true);
             if (delta != 0) changeStock(target.getVariantId(), -delta, id, "ORDER_ITEM_EDIT",
                     "edit-" + id + "-" + itemId + "-" + version, actor);
             target.setQuantity(quantity);
@@ -306,7 +306,7 @@ public class OrderWorkflowService {
                 result.put("name", item.getProductNameSnapshot());
                 var row = data.variant(item.getVariantId(), false);
                 try {
-                    pricing.requireAvailable(row, item.getQuantity());
+                    pricing.requirePurchasable(row, item.getQuantity(), false);
                     result.put("available", true);
                     result.put("unitPrice", pricing.unitPrice(row).toPlainString());
                 } catch (OrderConflictException e) {

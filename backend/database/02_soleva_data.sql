@@ -536,14 +536,17 @@ seed: BEGIN
         'PAYMENT_RECEIVED',p.amount,p.reference,JSON_OBJECT('source','STORE_SEED','actorId',admin_id,'paymentRevision',0),'PROCESSED',p.confirmed_at,p.confirmed_at
     FROM payments p JOIN orders o ON o.id=p.order_id JOIN seed_store_orders d ON d.order_code=o.order_code WHERE p.confirmed_at IS NOT NULL;
 
-    INSERT INTO refunds(payment_id,operation_key,amount,status,reason,reference,confirmed_by,confirmed_at,created_at)
+    -- Không tạo tài khoản ngân hàng giả cho khách; khoản chờ hoàn cần khách bổ sung trước khi xác nhận.
+    INSERT INTO refunds(payment_id,operation_key,amount,status,reason,reference,confirmed_by,confirmed_at,created_at,
+        bank_name,account_number,account_holder,bank_account_updated_at,version)
     SELECT p.id,CONCAT('cancel-',o.id),p.amount,IF(d.n<=58,'PENDING','COMPLETED'),
         'Hoàn tiền cho đơn hàng đã hủy',IF(d.n<=58,NULL,CONCAT('RFND-',o.order_code)),
-        IF(d.n<=58,NULL,admin_id),IF(d.n<=58,NULL,o.ordered_at+INTERVAL 2 HOUR),o.stock_restored_at
+        IF(d.n<=58,NULL,admin_id),IF(d.n<=58,NULL,o.ordered_at+INTERVAL 2 HOUR),o.stock_restored_at,
+        NULL,NULL,NULL,NULL,0
     FROM payments p JOIN orders o ON o.id=p.order_id JOIN seed_store_orders d ON d.order_code=o.order_code WHERE d.n>=57;
 
-    INSERT INTO refunds(payment_id,operation_key,amount,status,reason,created_at)
-    SELECT p.id,CONCAT('FAILED-',o.id),p.amount,'FAILED','Giao dịch hoàn tiền chưa thành công',o.stock_restored_at
+    INSERT INTO refunds(payment_id,operation_key,amount,status,reason,created_at,version)
+    SELECT p.id,CONCAT('FAILED-',o.id),p.amount,'FAILED','Giao dịch hoàn tiền chưa thành công',o.stock_restored_at,0
     FROM payments p JOIN orders o ON o.id=p.order_id JOIN seed_store_orders d ON d.order_code=o.order_code WHERE d.n=58;
 
     INSERT INTO payment_events(payment_id,source,external_event_key,event_type,amount,reference,payload,processing_status,received_at,processed_at)

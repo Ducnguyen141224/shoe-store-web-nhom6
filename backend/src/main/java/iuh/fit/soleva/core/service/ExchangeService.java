@@ -123,7 +123,7 @@ public class ExchangeService {
         String note=resolveExchangeNote(request.status(),request.note());
         LocalDateTime reserveExpiresAt=null;
         if("APPROVED".equals(request.status()) || "COMPLETED".equals(request.status())) {
-            var order=order(number(row,"order_id"),false); String problem=eligibility(order,true);
+            var order=order(number(row,"order_id"),false); String problem=eligibility(order,true,date(row.get("created_at")));
             if(problem!=null) throw error(409,"EXCHANGE_NOT_ELIGIBLE",problem);
         }
         if("APPROVED".equals(request.status())) {
@@ -151,7 +151,7 @@ public class ExchangeService {
         if("COMPLETED".equals(before)) return view(id);
         version(row,request.version());
         if(!"REQUESTED".equals(before)) throw error(409,"EXCHANGE_STATE","Chỉ hoàn tất trực tiếp cho yêu cầu đang chờ duyệt.");
-        var order=order(number(row,"order_id"),false); String problem=eligibility(order,true);
+        var order=order(number(row,"order_id"),false); String problem=eligibility(order,true,date(row.get("created_at")));
         if(problem!=null) throw error(409,"EXCHANGE_NOT_ELIGIBLE",problem);
         completeExchangeStock(row,id,actor,request.receivedReturned(),request.restockReturned());
         String note=resolveExchangeNote("COMPLETED",request.note());
@@ -227,8 +227,11 @@ public class ExchangeService {
     private long productId(long variant) { var row=data.one("SELECT product_id FROM product_variants WHERE id=?",variant); if(row==null) throw missing(); return number(row,"product_id"); }
     private void requireOwner(Map<String,Object> order,long user) { if(number(order,"user_id")!=user) throw missing(); }
     private String eligibility(Map<String,Object> order,boolean lock) {
+        return eligibility(order,lock,LocalDateTime.now(ZoneOffset.UTC));
+    }
+    private String eligibility(Map<String,Object> order,boolean lock,LocalDateTime submittedAt) {
         if(!"COMPLETED".equals(order.get("status"))) return "Chỉ yêu cầu đổi hàng sau khi đơn đã hoàn thành.";
-        if(order.get("updated_at")!=null && date(order.get("updated_at")).plusDays(windowDays()).isBefore(LocalDateTime.now(ZoneOffset.UTC)))
+        if(order.get("updated_at")!=null && date(order.get("updated_at")).plusDays(windowDays()).isBefore(submittedAt==null?LocalDateTime.now(ZoneOffset.UTC):submittedAt))
             return "Đã quá thời hạn đổi hàng "+windowDays()+" ngày kể từ khi đơn hàng hoàn thành.";
         var payment=data.one("SELECT status FROM payments WHERE order_id=?"+(lock?" FOR UPDATE":""),number(order,"id"));
         return payment==null || !List.of("PAID","PARTIALLY_REFUNDED","REFUND_PENDING").contains(payment.get("status"))?"Đơn cần được xác nhận đã thanh toán và chưa hoàn tiền toàn bộ.":null;

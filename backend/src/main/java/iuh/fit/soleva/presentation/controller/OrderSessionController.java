@@ -49,6 +49,7 @@ public class OrderSessionController {
     @GetMapping("/checkout/variants/{productId}")
     public List<Map<String,Object>> variants(@PathVariable long productId) {
         return data.variants(productId).stream().map(row -> {
+            row.put("stock_quantity", pricing.purchasableStock(row, false));
             row.put("id",row.get("id").toString());
             row.put("price",pricing.unitPrice(row).toPlainString());
             return row;
@@ -78,7 +79,7 @@ public class OrderSessionController {
                 // A merged cart may exceed the per-line limit; let the customer fix its lines one at a time.
                 if(line.quantity()<1 || line.quantity()>999 && (old.isEmpty() || line.quantity()!=old.get().quantity()))
                     throw conflict("INVALID_QUANTITY","Số lượng phải từ 1 đến 999.");
-                if(old.isEmpty() || line.quantity()>old.get().quantity()) pricing.requireAvailable(data.variant(line.variantId(),false),line.quantity());
+                if(old.isEmpty() || line.quantity()>old.get().quantity()) pricing.requirePurchasable(data.variant(line.variantId(),false),line.quantity(),false);
             }
             c.lines = request.lines().stream().map(line -> new CheckoutCart.Line(line.variantId(),line.quantity())).toList();
             c.couponCode = request.couponCode() == null || request.couponCode().isBlank() ? null : request.couponCode().trim().toUpperCase(Locale.ROOT);

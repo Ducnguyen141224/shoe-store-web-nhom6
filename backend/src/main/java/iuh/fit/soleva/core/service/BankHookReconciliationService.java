@@ -134,9 +134,10 @@ public class BankHookReconciliationService {
                     payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
         }
 
-        if (target.matchedWithoutRevision() && payment.getPaymentRevision() != null && payment.getPaymentRevision() > 0) {
+        if (!normalizeReferenceToken(target.reference()).equals(normalizeReferenceToken(payment.getReference()))
+                || target.matchedWithoutRevision() && payment.getPaymentRevision() != null && payment.getPaymentRevision() > 0) {
             recordEvent(payment, "STALE_REFERENCE", eventKey, signal.transferAmount(), storedPayload, "REJECTED");
-            return new ReconcileResult("REJECTED", "Đơn hàng đã chỉnh sửa số tiền; nội dung thiếu mã revision mới.",
+            return new ReconcileResult("REJECTED", "Mã thanh toán đã thay đổi; cần đối soát đúng mã hiện tại của đơn.",
                     payment.getId(), target.orderId(), target.orderCode(), payment.getReference());
         }
 

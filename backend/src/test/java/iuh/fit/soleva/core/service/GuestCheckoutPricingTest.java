@@ -19,6 +19,7 @@ class GuestCheckoutPricingTest {
         ReflectionTestUtils.setField(pricing, "threshold", new BigDecimal("1500000"));
         ReflectionTestUtils.setField(pricing, "fee", new BigDecimal("30000"));
         Map<String, Object> row = new HashMap<>();
+        row.put("id", 17L);
         row.put("product_id", 7L); row.put("price", new BigDecimal("1000000")); row.put("active", true);
         row.put("color_active", true); row.put("size_active", true); row.put("lifecycle_status", "ACTIVE");
         row.put("stock_quantity", 10); row.put("name", "Giày");

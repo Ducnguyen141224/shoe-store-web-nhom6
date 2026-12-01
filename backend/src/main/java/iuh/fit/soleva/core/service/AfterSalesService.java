@@ -132,7 +132,7 @@ public class AfterSalesService {
             linkCancellationRefund(id,n(row,"order_id"));
             next="COMPLETED";
         }else if("RETURN".equals(type)&&!"REJECTED".equals(next)){
-            var order=order(n(row,"order_id"),true);var payment=payment(n(row,"order_id"),true);requireReturn(order,payment);
+            var order=order(n(row,"order_id"),true);var payment=payment(n(row,"order_id"),true);requireReturn(order,payment,date(row.get("created_at")));
             if("COMPLETED".equals(next)){
                 completeReturn(row,id,actor,payment,decision.receivedReturned(),decision.restockReturned());
             }
@@ -148,7 +148,7 @@ public class AfterSalesService {
         if("COMPLETED".equals(before))return view(id);
         version(row,request.version());
         if(!"REQUESTED".equals(before))throw error(409,"REQUEST_STATE","Chỉ hoàn tất trực tiếp cho yêu cầu đang chờ duyệt.");
-        var order=order(n(row,"order_id"),true);var payment=payment(n(row,"order_id"),true);requireReturn(order,payment);
+        var order=order(n(row,"order_id"),true);var payment=payment(n(row,"order_id"),true);requireReturn(order,payment,date(row.get("created_at")));
         completeReturn(row,id,actor,payment,request.receivedReturned(),request.restockReturned());
         String note=resolveAfterSalesNote("RETURN","COMPLETED",request.note());
         update(id,"COMPLETED",note,actor,request.restockReturned());
@@ -263,8 +263,11 @@ public class AfterSalesService {
         return used+quantity==n(item,"quantity")?available:entitlement.multiply(BigDecimal.valueOf(quantity)).divide(BigDecimal.valueOf(n(item,"quantity")),0,RoundingMode.DOWN).min(available);
     }
     private void requireReturn(Map<String,Object> order,Map<String,Object> payment){
+        requireReturn(order,payment,LocalDateTime.now(ZoneOffset.UTC));
+    }
+    private void requireReturn(Map<String,Object> order,Map<String,Object> payment,LocalDateTime submittedAt){
         if(!"COMPLETED".equals(order.get("status"))||payment==null||!SETTLED.contains(payment.get("status")))throw error(409,"RETURN_NOT_ALLOWED","Chỉ trả hàng từ đơn đã hoàn thành và đã thu tiền.");
-        if(order.get("updated_at")!=null&&date(order.get("updated_at")).plusDays(windowDays()).isBefore(LocalDateTime.now(ZoneOffset.UTC)))throw error(409,"RETURN_WINDOW_EXPIRED","Đã quá thời hạn trả hàng "+windowDays()+" ngày kể từ khi đơn hàng hoàn thành.");
+        if(order.get("updated_at")!=null&&date(order.get("updated_at")).plusDays(windowDays()).isBefore(submittedAt==null?LocalDateTime.now(ZoneOffset.UTC):submittedAt))throw error(409,"RETURN_WINDOW_EXPIRED","Đã quá thời hạn trả hàng "+windowDays()+" ngày kể từ khi đơn hàng hoàn thành.");
     }
     private Map<String,Object> order(long id,boolean lock){var row=data.one("SELECT * FROM orders WHERE id=?"+(lock?" FOR UPDATE":""),id);if(row==null)throw missing();return row;}
     private Map<String,Object> payment(long id,boolean lock){return data.one("SELECT * FROM payments WHERE order_id=?"+(lock?" FOR UPDATE":""),id);}
