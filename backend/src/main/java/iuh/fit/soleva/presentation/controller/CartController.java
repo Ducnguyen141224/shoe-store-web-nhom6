@@ -15,6 +15,9 @@ public class CartController {
  private final OrderSessionController sessions;
  private final CheckoutPricingService pricing;
  private final AccountCartService carts;
+
+ private record CouponUpdate(OrderSessionController.CartResponse response, OrderConflictException rejection) {}
+
  private OrderSessionController.CartResponse update(CheckoutCart cart,long version,List<OrderSessionController.Line> lines,String coupon) {
    return sessions.replaceCart(new OrderSessionController.CartRequest(version,lines,coupon),cart);
  }
@@ -52,13 +55,23 @@ public class CartController {
          @AuthenticationPrincipal UserIdPrincipal user, @RequestParam(required = false) String cartId,
          @RequestParam(required = false) List<Long> variantIds) {
    Long userId = user == null ? null : user.getUserId();
-   return carts.access(session, userId, cart -> {
+   var result = carts.access(session, userId, cart -> {
      var candidate = new CheckoutCart();
      candidate.lines = CheckoutPricingService.select(cart, cartId, variantIds).lines;
      candidate.couponCode = request.code();
-     pricing.calculate(candidate, userId, false);
-     return update(cart, request.expectedCartVersion(), lines(cart), request.code());
+     try {
+       pricing.calculate(candidate, userId, false);
+     } catch (OrderConflictException error) {
+       if (!error.getCode().startsWith("COUPON_")) throw error;
+       if (cart.couponCode != null)
+         update(cart, request.expectedCartVersion(), lines(cart), null);
+       return new CouponUpdate(null, error);
+     }
+     return new CouponUpdate(update(cart, request.expectedCartVersion(), lines(cart), request.code()), null);
    });
+   // Report the rejected code after the removal has been saved.
+   if (result.rejection() != null) throw result.rejection();
+   return result.response();
  }
  @DeleteMapping("/coupon") public OrderSessionController.CartResponse removeCoupon(HttpSession session,@RequestParam long expectedCartVersion,@AuthenticationPrincipal UserIdPrincipal user) {
    return carts.access(session,user==null?null:user.getUserId(),c -> update(c,expectedCartVersion,lines(c),null));

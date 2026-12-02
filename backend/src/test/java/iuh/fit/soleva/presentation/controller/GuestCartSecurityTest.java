@@ -1,5 +1,6 @@
 package iuh.fit.soleva.presentation.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.soleva.core.repository.*;
 import iuh.fit.soleva.core.service.*;
 import iuh.fit.soleva.infrastructure.security.*;
@@ -10,7 +11,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
+import java.util.Map;
+
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -22,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, AccountSessionFilter.class, SecurityErrorWriter.class, AccountCartService.class})
 class GuestCartSecurityTest {
     @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
     @MockitoBean CheckoutPricingService pricing;
     @MockitoBean CheckoutDataRepository data;
     @MockitoBean CartReadService cartRead;
@@ -56,6 +63,48 @@ class GuestCartSecurityTest {
         mvc.perform(delete("/api/v1/admin/promotions/1?expectedVersion=0").with(csrf()).with(user("customer").roles("CUSTOMER")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(promotions);
+    }
+
+    @Test void rejectedCouponReplacementClearsDiscountAndRecalculatesTotal() throws Exception {
+        var realPricing = new CheckoutPricingService(data, json, promotions);
+        ReflectionTestUtils.setField(realPricing, "threshold", new BigDecimal("1500000"));
+        ReflectionTestUtils.setField(realPricing, "fee", new BigDecimal("30000"));
+        var realCartRead = new CartReadService(data, realPricing);
+        var price = new BigDecimal("800000");
+        when(data.variant(17, false)).thenReturn(Map.of(
+                "id", 17L, "product_id", 7L, "price", price, "name", "Giày",
+                "active", true, "color_active", true, "size_active", true,
+                "lifecycle_status", "ACTIVE", "stock_quantity", 10));
+        when(promotions.price(7, price)).thenReturn(price);
+        when(data.one("SELECT * FROM coupons WHERE code=?", "SALE")).thenReturn(Map.of(
+                "id", 1L, "code", "SALE", "active", true, "minimum_subtotal", BigDecimal.ZERO,
+                "discount_type", "FIXED", "discount_value", new BigDecimal("80000")));
+        when(pricing.calculate(any(), isNull(), eq(false)))
+                .thenAnswer(call -> realPricing.calculate(call.getArgument(0), null, false));
+        when(cartRead.view(any(), isNull())).thenAnswer(call -> realCartRead.view(call.getArgument(0), null));
+
+        var session = new MockHttpSession();
+        mvc.perform(put("/api/v1/cart/items/17").session(session).with(csrf()).contentType("application/json")
+                .content("{\"quantity\":1,\"expectedCartVersion\":0}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/cart/coupon").session(session).param("variantIds", "17").with(csrf())
+                .contentType("application/json").content("{\"code\":\"SALE\",\"expectedCartVersion\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.couponCode").value("SALE"));
+        mvc.perform(get("/api/v1/cart/detail").session(session).param("variantIds", "17"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.discountAmount").value(80000))
+                .andExpect(jsonPath("$.totalAmount").value(750000));
+
+        mvc.perform(put("/api/v1/cart/coupon").session(session).param("variantIds", "17").with(csrf())
+                .contentType("application/json").content("{\"code\":\"SALES\",\"expectedCartVersion\":2}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COUPON_UNAVAILABLE"));
+        mvc.perform(get("/api/v1/cart/detail").session(session).param("variantIds", "17"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.couponCode").doesNotExist())
+                .andExpect(jsonPath("$.discountAmount").value(0))
+                .andExpect(jsonPath("$.totalAmount").value(830000))
+                .andExpect(jsonPath("$.checkoutAllowed").value(true));
     }
 
     @Test void updatingQuantityPreservesCartLineOrder() throws Exception {
