@@ -66,7 +66,7 @@ public final class AssistantGuardrail {
     );
 
     private static final Pattern FOOTWEAR_TERMS = Pattern.compile(
-            "\\b(?:giay|giay dep|doi dep|dep le|dep quai|dep kieu|dep nam|dep nu|dep bitis|dep xop|dep da|sandal|xang dan|sneaker|boot|loafer|soleva|bitis|biti's|hunter|size|co chan|de giay|quai|got giay|mua hang|don hang|gio hang|doi tra|bao hanh|phoi do|outfit)\\b"
+            "\\b(?:giay|giay dep|doi dep|dep le|dep quai|dep kieu|dep nam|dep nu|dep bitis|dep xop|dep da|sandal|xang dan|sneaker|boot|loafer|soleva|bitis|biti's|hunter|size|co chan|de giay|quai|got giay|mua hang|don hang|gio hang|doi tra|doi hang|tra hang|hoan tien|hoan tra|huy don|kho hau mai|bao hanh|phoi do|outfit)\\b"
     );
 
     private static final Pattern ACCENTED_SLIPPER_TERM = Pattern.compile(
