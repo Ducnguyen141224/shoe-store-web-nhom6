@@ -29,7 +29,9 @@ const DashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
 const ProductsAdminPage = lazy(() => import("@/pages/admin/ProductsAdminPage"));
 const WishlistPage = lazy(() => import("@/pages/WishlistPage"));
 const CouponsAdminPage = lazy(() => import("@/pages/admin/CouponsAdminPage"));
+const SupportChatAdminPage = lazy(() => import("@/pages/admin/SupportChatAdminPage"));
 const SneakerMascotChatbot = lazy(() => import("@/components/store/soleva-assistant"));
+const SupportChatWidget = lazy(() => import("@/components/store/support-chat-widget"));
 const authRoutes = new Set([
   "/dang-nhap", "/dang-ky", "/xac-thuc-dang-ky",
   "/quen-mat-khau", "/dat-lai-mat-khau",
@@ -65,6 +67,7 @@ function StoreLayout() {
         {!isHome && <Footer />}
       </div>
       <Suspense fallback={null}>
+        {!isAuthRoute && <SupportChatWidget key={`support-chat-${user?.id ?? "guest"}`} />}
         <SneakerMascotChatbot
           key={user?.id ?? "guest"}
           onSend={handleAssistantSend}
@@ -123,6 +126,7 @@ export function App() {
           <Route path="hau-mai" element={<AfterSalesAdminPage />} />
           <Route path="doi-hang" element={<Navigate to="/admin/hau-mai?tab=exchange" replace />} />
           <Route path="don-hang" element={<LegacyAdminOrdersRedirect />} />
+          <Route path="tin-nhan" element={<SupportChatAdminPage />} />
           <Route path="khuyen-mai" element={<CouponsAdminPage />} />
         </Route>
 

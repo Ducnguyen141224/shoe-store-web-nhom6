@@ -1,4 +1,4 @@
-import { Check, Heart, Minus, Plus, ShoppingBag } from "lucide-react";
+import { Check, Heart, MessageCircle, Minus, Plus, ShoppingBag } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useCart } from "@/components/store/cart-context";
@@ -8,6 +8,7 @@ import { ActionNotice } from "@/components/ui/action-notice";
 import { formatPrice } from "@/lib/format";
 import { useWishlist } from "@/services/wishlist";
 import { apiAsset } from "@/services/http";
+import { openSupportChatWithProduct } from "@/services/support-chat";
 import { productDetailForColor } from "@/services/catalog";
 import type { Product } from "@/types/product";
 import { imagesForColor, initialColorName } from "@/lib/product-images";
@@ -106,6 +107,23 @@ export function ProductDetail({ product }: { product: Product }) {
         <div className="purchase-actions">
           <Button variant="cobalt" size="lg" onClick={() => void add()} disabled={pending || loading} aria-describedby="product-purchase-message"><ShoppingBag size={19} /> {pending ? "Đang thêm…" : "Thêm vào giỏ hàng"}</Button>
           <Button variant="outline" size="lg" onClick={() => void like()} disabled={wishes.pending} aria-pressed={liked}><Heart size={19} fill={liked ? "currentColor" : "none"} /> {liked ? "Đã lưu" : "Yêu thích"}</Button>
+        </div>
+        <div className="mt-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full"
+            onClick={() => openSupportChatWithProduct({
+              id: Number(product.id),
+              name: product.name,
+              slug: product.slug,
+              price: Number(variant?.unitPrice ?? product.price),
+              imageUrl: image ? apiAsset(image.url) : product.imageUrl,
+            })}
+          >
+            <MessageCircle size={18} aria-hidden="true" /> Hỏi chủ shop về đôi này
+          </Button>
         </div>
         <p id="product-purchase-message" className="detail-message" style={messageError ? { color: "var(--danger)", fontWeight: 700 } : undefined}>{message}</p>
         <div className="product-accordions">
