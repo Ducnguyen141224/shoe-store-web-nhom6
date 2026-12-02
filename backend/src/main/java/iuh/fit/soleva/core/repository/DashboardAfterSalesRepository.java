@@ -32,7 +32,7 @@ public class DashboardAfterSalesRepository {
         return data.one("""
             SELECT
               (SELECT COUNT(*) FROM after_sales_requests WHERE request_type='CANCEL' AND status='REQUESTED') cancellations,
-              (SELECT COUNT(*) FROM exchange_requests WHERE status IN ('REQUESTED','APPROVED')) exchanges,
+              (SELECT COUNT(*) FROM exchange_requests WHERE status IN ('REQUESTED','APPROVED','SHIPPING','DELIVERY_FAILED')) exchanges,
               (SELECT COUNT(*) FROM after_sales_requests WHERE request_type='RETURN' AND status IN ('REQUESTED','APPROVED')) returns,
               (SELECT COUNT(*) FROM refunds WHERE status='PENDING') refunds,
               (SELECT COALESCE(SUM(amount),0) FROM refunds WHERE status='PENDING') refundAmount

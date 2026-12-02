@@ -22,7 +22,7 @@ export type AfterSalesRequest = {
 export type AfterSalesOptions = {
   cancellationEligible: boolean; cancellationRequiresApproval: boolean; cancellationRequiresRefundBankAccount: boolean;
   cancellationMessage: string; returnEligible: boolean; returnMessage: string;
-  lines: { id: string; productName: string; color: string; size: string; remainingQuantity: number }[];
+  lines: { id: string; productName: string; color: string; size: string; remainingQuantity: number; sourceExchangeId?: string | null }[];
   returnWarehouseName?: string | null; returnWarehousePhone?: string | null; returnWarehouseAddress?: string | null;
 };
 export type RefundRow = RefundSummary & {
@@ -35,7 +35,7 @@ export type PendingCounts = {
 };
 export type RequestInput = {
   requestKey: string; type: RequestType; orderId: string; orderItemId?: string; quantity?: number; reason: string;
-  bankName?: string; accountNumber?: string; accountHolder?: string;
+  bankName?: string; accountNumber?: string; accountHolder?: string; sourceExchangeId?: string | null;
 };
 export const afterSalesApi = {
   options: (orderId: string) => apiRequest<AfterSalesOptions>(`/me/orders/${orderId}/after-sales-options`),
@@ -43,7 +43,7 @@ export const afterSalesApi = {
     `${operator ? "/admin" : "/me"}/after-sales?` + new URLSearchParams({ ...(orderId ? { orderId } : {}), type, status, page: String(page), size: "20" })),
   create: (input: RequestInput) => json<AfterSalesRequest>("/me/after-sales", {
     requestKey: input.requestKey, type: input.type, orderId: input.orderId, reason: input.reason,
-    ...(input.type === "RETURN" ? { orderItemId: input.orderItemId, quantity: input.quantity } : {}),
+    ...(input.type === "RETURN" ? { orderItemId: input.orderItemId, quantity: input.quantity, sourceExchangeId: input.sourceExchangeId ?? null } : {}),
     ...(input.bankName ? { bankName: input.bankName, accountNumber: input.accountNumber, accountHolder: input.accountHolder } : {}),
   }),
   withdraw: (request: AfterSalesRequest) => json<AfterSalesRequest>(`/me/after-sales/${request.id}/withdraw`, { version: request.version }),

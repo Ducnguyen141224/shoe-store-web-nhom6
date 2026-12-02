@@ -56,7 +56,7 @@ class StaffExchangeIntegrationTest {
     }
     AccountPrincipal principal(long id) { return AccountPrincipal.from(users.findById(id).orElseThrow()); }
     ExchangeDtos.Create request(int quantity) { return new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,quantity,"Size chưa vừa, sản phẩm chưa sử dụng."); }
-    ExchangeDtos.Decision decision(String status,long version,boolean restock,boolean received) { return new ExchangeDtos.Decision(status,"Đã kiểm tra và hướng dẫn khách.",restock,received,version); }
+    ExchangeDtos.Decision decision(String status,long version,boolean restock,boolean received) { return new ExchangeDtos.Decision(status,"Đã kiểm tra và hướng dẫn khách.",restock,received,version,"GHN","TEST-EXCHANGE"); }
     int stock(long variant) { return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant); }
 
     @Test void adminQueueRequiresAdminRole() throws Exception {
@@ -92,18 +92,19 @@ class StaffExchangeIntegrationTest {
         assertThatThrownBy(()->exchanges.create(buyer,request(1))).hasMessageContaining("hoàn tiền");
     }
 
-    @Test void adminCompletesExactlyOnceWithAuditedStock() {
+    @Test void shipmentAndCustomerReceiptMoveStockExactlyOnce() {
         long actor=admin;
         var created=exchanges.create(buyer,request(2)); long id=Long.parseLong(created.id());
         assertThat(stock(replacement)).isEqualTo(10);
-        assertThatThrownBy(()->exchanges.process(id,actor,decision("COMPLETED",created.version(),true,true))).hasMessageContaining("theo bước");
+        assertThatThrownBy(()->exchanges.process(id,actor,decision("SHIPPING",created.version(),true,true))).hasMessageContaining("theo bước");
         var approved=exchanges.process(id,actor,decision("APPROVED",created.version(),false,false));
         assertThat(stock(replacement)).isEqualTo(10);
-        assertThatThrownBy(()->exchanges.process(id,actor,decision("COMPLETED",approved.version(),true,false))).hasMessageContaining("nhận và kiểm tra");
-        var completed=exchanges.process(id,actor,decision("COMPLETED",approved.version(),true,true));
-        assertThat(completed.status()).isEqualTo("COMPLETED"); assertThat(completed.history()).hasSize(3);
+        assertThatThrownBy(()->exchanges.process(id,actor,decision("SHIPPING",approved.version(),true,false))).hasMessageContaining("nhận và kiểm tra");
+        var shipped=exchanges.process(id,actor,decision("SHIPPING",approved.version(),true,true));
+        var completed=exchanges.confirmReceipt(id,buyer,new ExchangeDtos.Receipt(shipped.version()));
+        assertThat(completed.status()).isEqualTo("COMPLETED"); assertThat(completed.history()).hasSize(4);
         assertThat(stock(original)).isEqualTo(12); assertThat(stock(replacement)).isEqualTo(8);
-        exchanges.process(id,actor,decision("COMPLETED",approved.version(),true,true));
+        exchanges.confirmReceipt(id,buyer,new ExchangeDtos.Receipt(shipped.version()));
         assertThat(stock(original)).isEqualTo(12); assertThat(stock(replacement)).isEqualTo(8);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_movements WHERE operation_key LIKE ?",Integer.class,"exchange-"+id+"-%")).isEqualTo(2);
     }
@@ -112,11 +113,11 @@ class StaffExchangeIntegrationTest {
         var created=exchanges.create(buyer,request(1)); long id=Long.parseLong(created.id());
         var approved=exchanges.process(id,admin,decision("APPROVED",created.version(),false,false));
         jdbc.update("UPDATE product_variants SET stock_quantity=0 WHERE id=?",replacement);
-        assertThatThrownBy(()->exchanges.process(id,admin,decision("COMPLETED",approved.version(),true,true))).hasMessageContaining("Không đủ tồn");
+        assertThatThrownBy(()->exchanges.process(id,admin,decision("SHIPPING",approved.version(),true,true))).hasMessageContaining("Không đủ tồn");
         assertThat(stock(original)).isEqualTo(10);
         assertThat(jdbc.queryForObject("SELECT status FROM exchange_requests WHERE id=?",String.class,id)).isEqualTo("APPROVED");
         jdbc.update("UPDATE product_variants SET stock_quantity=10 WHERE id=?",replacement);
-        exchanges.process(id,admin,decision("COMPLETED",approved.version(),false,true));
+        exchanges.process(id,admin,decision("SHIPPING",approved.version(),false,true));
         assertThat(stock(original)).isEqualTo(10); assertThat(stock(replacement)).isEqualTo(9);
     }
 
@@ -133,10 +134,12 @@ class StaffExchangeIntegrationTest {
                 .content(json.writeValueAsString(decision("APPROVED",0,false,false))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         mvc.perform(post("/api/v1/admin/exchanges/"+id+"/process").with(user(actor)).with(csrf()).contentType("application/json")
-                .content(json.writeValueAsString(decision("COMPLETED",1,true,false))))
+                .content(json.writeValueAsString(decision("SHIPPING",1,true,false))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RETURN_NOT_RECEIVED"));
         mvc.perform(post("/api/v1/admin/exchanges/"+id+"/process").with(user(actor)).with(csrf()).contentType("application/json")
-                .content(json.writeValueAsString(decision("COMPLETED",1,true,true))))
+                .content(json.writeValueAsString(decision("SHIPPING",1,true,true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SHIPPING"));
+        mvc.perform(post("/api/v1/me/exchanges/"+id+"/received").with(user(principal(buyer))).with(csrf()).contentType("application/json").content("{\"version\":2}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
         assertThat(stock(original)).isEqualTo(11); assertThat(stock(replacement)).isEqualTo(9);
     }

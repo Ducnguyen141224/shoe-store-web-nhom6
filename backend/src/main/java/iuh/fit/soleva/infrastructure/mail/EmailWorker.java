@@ -103,7 +103,9 @@ public class EmailWorker {
                 String note = data.path("note").asText("");
                 String statusLabel = switch (status) {
                     case "APPROVED" -> "Đã duyệt đổi hàng (đang giữ size thay thế trong 7 ngày)";
-                    case "COMPLETED" -> "Đã hoàn tất đổi hàng và xuất giao sản phẩm thay thế";
+                    case "SHIPPING" -> "Đang giao hàng thay thế, chờ bạn xác nhận đã nhận";
+                    case "DELIVERY_FAILED" -> "Giao hàng đổi chưa thành công, cửa hàng đang hỗ trợ";
+                    case "COMPLETED" -> "Đã xác nhận nhận hàng đổi, yêu cầu đã hoàn tất";
                     case "REJECTED" -> "Đã từ chối yêu cầu đổi hàng";
                     case "CANCELLED" -> "Đã hủy yêu cầu đổi hàng";
                     default -> status;

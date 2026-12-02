@@ -11,14 +11,17 @@ public final class AfterSalesDtos {
                          @NotNull @Positive Long orderId,@Positive Long orderItemId,
                          @Min(1) @Max(999) Integer quantity,@NotBlank @Size(max=1000) String reason,
                          @Size(max=160) String bankName,@Size(max=40) String accountNumber,
-                         @Size(max=160) String accountHolder) {
+                         @Size(max=160) String accountHolder,@Positive Long sourceExchangeId) {
         public Create {
             bankName=bankName==null||bankName.isBlank()?null:bankName.trim();
             accountNumber=accountNumber==null||accountNumber.isBlank()?null:accountNumber.replaceAll("\\s+","");
             accountHolder=accountHolder==null||accountHolder.isBlank()?null:accountHolder.trim();
         }
         public Create(UUID requestKey,String type,Long orderId,Long orderItemId,Integer quantity,String reason){
-            this(requestKey,type,orderId,orderItemId,quantity,reason,null,null,null);
+            this(requestKey,type,orderId,orderItemId,quantity,reason,null,null,null,null);
+        }
+        public Create(UUID requestKey,String type,Long orderId,Long orderItemId,Integer quantity,String reason,String bankName,String accountNumber,String accountHolder){
+            this(requestKey,type,orderId,orderItemId,quantity,reason,bankName,accountNumber,accountHolder,null);
         }
     }
     public record Decision(@NotNull @Pattern(regexp="APPROVED|REJECTED|COMPLETED") String status,
@@ -30,7 +33,9 @@ public final class AfterSalesDtos {
     public record Shipment(@NotBlank @Size(max=80) String carrier,
                            @NotBlank @Size(max=80) String trackingCode,
                            @NotNull @PositiveOrZero Long version) {}
-    public record Line(String id,String productName,String color,String size,int remainingQuantity) {}
+    public record Line(String id,String productName,String color,String size,int remainingQuantity,String sourceExchangeId) {
+        public Line(String id,String productName,String color,String size,int remainingQuantity){this(id,productName,color,size,remainingQuantity,null);}
+    }
     public record Options(boolean cancellationEligible,boolean cancellationRequiresApproval,boolean cancellationRequiresRefundBankAccount,
                           String cancellationMessage,boolean returnEligible,String returnMessage,List<Line> lines,
                           String returnWarehouseName,String returnWarehousePhone,String returnWarehouseAddress) {

@@ -28,96 +28,68 @@ function ProcessExchange({ exchange, done, notify }: { exchange: Exchange; done:
   const [restock, setRestock] = useState(true);
   const [outboundCarrier, setOutboundCarrier] = useState(exchange.outboundCarrier ?? "");
   const [outboundTracking, setOutboundTracking] = useState(exchange.outboundTrackingCode ?? "");
-  const [confirmMode, setConfirmMode] = useState<"quick" | "complete" | null>(null);
+  const [confirmMode, setConfirmMode] = useState<"ship" | null>(null);
   const mutation = useMutation({
     mutationFn: (status: string) => exchangesApi.process(exchange, status, note.trim(), restock, received, outboundCarrier, outboundTracking),
     onSuccess: (_data, status) => {
-      setConfirmMode(null);
-      const label = status === "APPROVED"
-        ? `Đã duyệt đổi hàng #${exchange.id} và giữ size ${exchange.replacementSize} trong 7 ngày.`
-        : status === "COMPLETED"
-          ? `Đã hoàn tất đổi hàng #${exchange.id} và cập nhật tồn kho.`
-          : `Đã từ chối yêu cầu đổi hàng #${exchange.id}.`;
-      setNote("");
-      notify(label, "success");
-      done();
+      setConfirmMode(null); setNote("");
+      const label = status === "APPROVED" ? "Đã duyệt và giữ sản phẩm thay thế trong 7 ngày."
+        : status === "SHIPPING" ? "Đã ghi nhận gửi hàng đổi. Chờ khách xác nhận đã nhận để hoàn tất."
+        : status === "DELIVERY_FAILED" ? "Đã ghi nhận giao chưa thành công. Có thể cập nhật vận đơn và gửi lại."
+        : "Đã từ chối yêu cầu đổi hàng.";
+      notify(label, "success"); done();
     },
-    onError: error => { setConfirmMode(null); notify(error.message, "error"); done(); }
+    onError: error => { setConfirmMode(null); notify(error.message, "error"); done(); },
   });
-  const quickComplete = useMutation({
-    mutationFn: () => exchangesApi.quickComplete(exchange, note.trim(), restock, true, outboundCarrier, outboundTracking),
-    onSuccess: () => {
-      setConfirmMode(null);
-      setNote("");
-      notify(`Đã kiểm tra hàng tại quầy và hoàn tất đổi hàng #${exchange.id}.`, "success");
-      done();
-    },
-    onError: error => { setConfirmMode(null); notify(error.message, "error"); done(); }
-  });
-  const busy = mutation.isPending || quickComplete.isPending;
-  const canAct = exchange.status === "REQUESTED" || exchange.status === "APPROVED";
-  const presets = exchange.status === "REQUESTED" ? [...APPROVE_CHIPS, ...REJECT_CHIPS] : REJECT_CHIPS;
+  const busy = mutation.isPending;
+  const canAct = ["REQUESTED", "APPROVED", "SHIPPING", "DELIVERY_FAILED"].includes(exchange.status);
+  const sending = exchange.status === "APPROVED" || exchange.status === "DELIVERY_FAILED";
+  const shipmentReady = Boolean(outboundCarrier.trim() && outboundTracking.trim() && (exchange.status === "DELIVERY_FAILED" || received));
+  const guidance = exchange.status === "REQUESTED" ? "Duyệt và giữ hàng thay thế, chờ khách gửi hàng cũ về"
+    : exchange.status === "APPROVED" ? "Nhận và kiểm tra hàng cũ trước khi gửi sản phẩm thay thế"
+    : exchange.status === "SHIPPING" ? "Hàng đổi đang giao · Chờ khách xác nhận nhận hàng"
+    : exchange.status === "DELIVERY_FAILED" ? "Cập nhật vận đơn và gửi lại · Không trừ kho lần nữa"
+    : exchange.status === "COMPLETED" ? "Khách đã nhận hàng đổi · Có thể yêu cầu đổi tiếp trong 14 ngày"
+    : "Yêu cầu đã kết thúc";
   return <article className="ops-card" data-active={canAct}>
-    <ConfirmActionDialog
-      open={confirmMode !== null}
-      onOpenChange={next => { if (!next) setConfirmMode(null); }}
-      busy={busy}
-      eyebrow="XÁC NHẬN ĐỔI HÀNG"
-      title={confirmMode === "quick" ? "Hoàn tất đổi hàng ngay tại quầy?" : "Xác nhận hoàn tất đổi hàng?"}
-      description="Kiểm tra kỹ sản phẩm khách gửi trả trước khi xuất size thay thế và cập nhật tồn kho."
-      details={[
-        { label: "Mã đơn", value: exchange.orderCode },
-        { label: "Đổi sang", value: `${exchange.replacementColor} · Size ${exchange.replacementSize} × ${exchange.quantity}` },
-        { label: "Hàng trả về", value: restock ? "Nhập lại tồn kho bán" : "Không nhập lại kho bán" }
-      ]}
-      effect={`Hệ thống sẽ trừ ${exchange.quantity} sản phẩm size ${exchange.replacementSize}${restock ? ` và cộng lại ${exchange.quantity} sản phẩm size ${exchange.originalSize} vào kho` : ""}.`}
-      confirmLabel={confirmMode === "quick" ? "Hoàn tất ngay" : "Hoàn tất đổi hàng"}
-      onConfirm={() => {
-        if (confirmMode === "quick") quickComplete.mutate();
-        else if (confirmMode === "complete") mutation.mutate("COMPLETED");
-      }}
-    />
-    <header className="ops-card-heading"><h2>{exchange.orderCode}<small>Yêu cầu đổi hàng #{exchange.id}</small></h2><OrderStatusBadge status={exchange.status} label={exchangeStatuses[exchange.status]} /></header>
+    <ConfirmActionDialog open={confirmMode !== null} onOpenChange={next => { if (!next) setConfirmMode(null); }} busy={busy}
+      eyebrow="GIAO HÀNG THAY THẾ" title={exchange.status === "DELIVERY_FAILED" ? "Gửi lại hàng đổi?" : "Xác nhận gửi hàng đổi cho khách?"}
+      description="Yêu cầu chuyển sang Đang giao hàng đổi. Hoàn tất khi khách xác nhận đã nhận hoặc hệ thống tự xác nhận sau 14 ngày kể từ lần gửi gần nhất."
+      details={[{ label: "Mã đơn gốc", value: exchange.orderCode }, { label: "Sản phẩm thay thế", value: `${exchange.replacementColor} · Size ${exchange.replacementSize} × ${exchange.quantity}` },
+        { label: "Giao hàng", value: `${outboundCarrier} · ${outboundTracking}` }]}
+      effect={exchange.status === "DELIVERY_FAILED" ? "Cập nhật lần giao lại, giữ nguyên tồn kho đã xuất."
+        : `Xuất ${exchange.quantity} sản phẩm thay thế${restock ? ` và nhập lại ${exchange.quantity} sản phẩm khách trả` : "; hàng cũ không nhập lại kho bán"}.`}
+      confirmLabel="Xác nhận gửi hàng"
+      onConfirm={() => mutation.mutate("SHIPPING")} />
+    <header className="ops-card-heading"><h2>{exchange.orderCode}<small>Đổi hàng #{exchange.id}{exchange.sourceExchangeId ? ` · Tiếp từ #${exchange.sourceExchangeId}` : " · Từ đơn gốc"}</small></h2><OrderStatusBadge status={exchange.status} label={exchangeStatuses[exchange.status]} /></header>
     <div className="ops-card-meta"><strong>{exchange.customerName}</strong><span>{exchange.customerEmail}</span><time>{dateTime(exchange.createdAt)}</time></div>
-    <div><strong>{exchange.productName} × {exchange.quantity}</strong><div className="ops-exchange-variants"><span>Đã mua: {exchange.originalColor} · Size {exchange.originalSize}</span><ArrowRight size={17} aria-hidden="true" /><span>Muốn đổi: {exchange.replacementColor} · Size {exchange.replacementSize}</span></div></div>
+    <div><strong>{exchange.productName} × {exchange.quantity}</strong><div className="ops-exchange-variants"><span>Khách gửi lại: {exchange.originalColor} · Size {exchange.originalSize}</span><ArrowRight size={17} aria-hidden="true" /><span>Gửi thay thế: {exchange.replacementColor} · Size {exchange.replacementSize}</span></div></div>
     <div className="ops-reason"><strong>LÝ DO VÀ TÌNH TRẠNG HÀNG</strong><p>{exchange.reason}</p></div>
-    {exchange.returnTrackingCode && <p className="order-guidance">Khách đã gửi hàng đổi qua <strong>{exchange.returnCarrier}</strong> · Mã vận đơn: <strong>{exchange.returnTrackingCode}</strong></p>}
-    {exchange.status === "APPROVED" && exchange.reserveExpiresAt && <div className="payment-status-banner" data-tone="waiting" role="status">
-      <Clock3 size={17} aria-hidden="true" />
-      <div><strong>Đang giữ size {exchange.replacementSize} đến {dateTime(exchange.reserveExpiresAt)}</strong><p>Nếu quá hạn chưa nhận được hàng trả về, hệ thống tự động hủy và nhả kho.</p></div>
-    </div>}
-    {exchange.status === "COMPLETED" && <p>{exchange.restockReturned ? "Đã nhập lại hàng trả vào kho bán." : "Hàng trả không nhập lại kho bán."}
-      {(exchange.outboundCarrier || exchange.outboundTrackingCode) ? <> · Gửi bù: <strong>{exchange.outboundCarrier || "ĐVVC"}</strong>{exchange.outboundTrackingCode ? ` (${exchange.outboundTrackingCode})` : ""}</> : null}
-    </p>}
-    <div className="ops-card-actions"><span>{exchange.status === "REQUESTED" ? "Duyệt giữ size 7 ngày hoặc hoàn tất ngay tại quầy" : exchange.status === "APPROVED" ? "Chờ nhận hàng gửi về để hoàn tất" : "Yêu cầu đã kết thúc"}</span><Button variant={canAct ? "primary" : "outline"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Thu gọn" : canAct ? "Mở xử lý đổi hàng" : "Xem lịch sử"}<ArrowRight size={15} aria-hidden="true" /></Button></div>
+    {exchange.returnTrackingCode && <p className="order-guidance">Hàng cũ gửi về: <strong>{exchange.returnCarrier} · {exchange.returnTrackingCode}</strong></p>}
+    {exchange.status === "APPROVED" && exchange.reserveExpiresAt && <div className="payment-status-banner" data-tone="waiting"><Clock3 size={17} aria-hidden="true" /><div><strong>Giữ hàng đến {dateTime(exchange.reserveExpiresAt)}</strong><p>Quá hạn chờ nhận hàng cũ, hệ thống tự hủy và nhả lượng giữ.</p></div></div>}
+    {exchange.outboundTrackingCode && <div className="payment-status-banner" data-tone={exchange.status === "DELIVERY_FAILED" ? "waiting" : "info"}><div><strong>Gửi hàng thay thế: {exchange.outboundCarrier} · {exchange.outboundTrackingCode}</strong>{exchange.outboundShippedAt && <p>Gửi lúc {dateTime(exchange.outboundShippedAt)}</p>}<p>{exchange.receivedAt ? `${exchange.receiptAutomatic ? "Hệ thống tự xác nhận nhận hàng" : "Khách xác nhận nhận hàng"}: ${dateTime(exchange.receivedAt)}` : exchange.status === "DELIVERY_FAILED" ? "Đang giao không thành công nên hệ thống chưa tự xác nhận. Gửi lại sẽ bắt đầu mốc 14 ngày mới." : "Hệ thống tự xác nhận sau 14 ngày kể từ lần gửi gần nhất nếu khách chưa bấm xác nhận và yêu cầu vẫn đang giao. Mã vận đơn chưa đồng bộ với hãng vận chuyển."}</p></div></div>}
+    <div className="ops-card-actions"><span>{guidance}</span><Button variant={canAct ? "primary" : "outline"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Thu gọn" : canAct ? "Mở xử lý và theo dõi" : "Xem lịch sử"}<ArrowRight size={15} aria-hidden="true" /></Button></div>
     {open && <div className="ops-processing"><Link className="order-export-link" to={`/admin/hau-mai?tab=orders&status=&q=${encodeURIComponent(exchange.orderCode)}`}>Xem đơn hàng gốc →</Link>
-    {exchange.staffNote && <div className="order-guidance">Ghi chú gần nhất: {exchange.staffNote}</div>}
-    {canAct && <div className="grid gap-3">
-      <div className="order-reason-chips" aria-label="Gợi ý ghi chú xử lý">{presets.map(text => <button type="button" key={text} onClick={() => setNote(text)}>{text}</button>)}</div>
-      <label className="field">Ghi chú cho khách <span>(tùy chọn khi Duyệt/Hoàn tất, bắt buộc khi Từ chối)</span><textarea rows={2} maxLength={1000} value={note} disabled={busy} onChange={e => setNote(e.target.value)} placeholder="Để trống nếu dùng nội dung mặc định, hoặc nhập lý do cụ thể khi từ chối…" /></label>
-      {exchange.status === "REQUESTED" && <label><input type="checkbox" checked={restock} disabled={busy} onChange={e => setRestock(e.target.checked)} /> Nhập lại đôi cũ vào kho bán (nếu hoàn tất ngay tại quầy)</label>}
-      {exchange.status === "APPROVED" && <><label><input type="checkbox" checked={received} disabled={busy} onChange={e => { setReceived(e.target.checked); if (e.target.checked) setRestock(true); }} /> Đã nhận và kiểm tra hàng khách gửi trả</label>
-        <label><input type="checkbox" checked={restock} disabled={busy || !received} onChange={e => setRestock(e.target.checked)} /> Hàng trả còn nguyên vẹn, nhập lại tồn kho</label></>}
-      <div className="grid gap-2 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
-        <strong className="text-xs font-bold">Vận đơn gửi hàng đổi mới cho khách (tùy chọn khi hoàn tất)</strong>
-        <div className="order-reason-chips" aria-label="Chọn nhanh ĐVVC">{SHIPPING_CARRIERS.map(c => <button type="button" key={c} onClick={() => setOutboundCarrier(c)}>{c}</button>)}</div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="field">ĐVVC gửi bù<input maxLength={80} placeholder="VD: GHN" value={outboundCarrier} disabled={busy} onChange={e => setOutboundCarrier(e.target.value)} /></label>
-          <label className="field">Mã vận đơn gửi bù<input maxLength={80} placeholder="VD: GHN-EX-99" value={outboundTracking} disabled={busy} onChange={e => setOutboundTracking(e.target.value)} /></label>
+      {exchange.staffNote && <div className="order-guidance">Ghi chú gần nhất: {exchange.staffNote}</div>}
+      {canAct && <div className="grid gap-3">
+        <div className="order-reason-chips">{(exchange.status === "REQUESTED" ? [...APPROVE_CHIPS, ...REJECT_CHIPS] : REJECT_CHIPS).map(text => <button type="button" key={text} onClick={() => setNote(text)}>{text}</button>)}</div>
+        <label className="field">Ghi chú cho khách <span>(bắt buộc khi từ chối hoặc giao không thành công)</span><textarea rows={2} maxLength={1000} value={note} disabled={busy} onChange={e => setNote(e.target.value)} /></label>
+        {exchange.status === "APPROVED" && <><label><input type="checkbox" checked={received} disabled={busy} onChange={e => setReceived(e.target.checked)} /> Đã nhận và kiểm tra hàng khách gửi trả</label><label><input type="checkbox" checked={restock} disabled={busy || !received} onChange={e => setRestock(e.target.checked)} /> Hàng cũ đủ điều kiện nhập lại kho bán</label></>}
+        {sending && <div className="grid gap-2 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
+          <strong>Vận đơn gửi hàng thay thế cho khách</strong>
+          <div className="order-reason-chips">{SHIPPING_CARRIERS.map(c => <button type="button" key={c} onClick={() => setOutboundCarrier(c)}>{c}</button>)}</div>
+          <div className="grid gap-2 sm:grid-cols-2"><label className="field">Đơn vị vận chuyển<input required maxLength={80} value={outboundCarrier} disabled={busy} onChange={e => setOutboundCarrier(e.target.value)} /></label><label className="field">Mã vận đơn gửi hàng đổi<input required maxLength={80} value={outboundTracking} disabled={busy} onChange={e => setOutboundTracking(e.target.value)} /></label></div>
+        </div>}
+        <div className="order-action-buttons">
+          {exchange.status === "REQUESTED" && <Button disabled={busy} onClick={() => mutation.mutate("APPROVED")}>Duyệt và giữ hàng 7 ngày</Button>}
+          {sending && <Button disabled={busy || !shipmentReady} onClick={() => setConfirmMode("ship")}>{exchange.status === "DELIVERY_FAILED" ? "Gửi lại hàng đổi" : "Đã nhận hàng cũ · Gửi hàng thay thế"}</Button>}
+          {["REQUESTED", "APPROVED"].includes(exchange.status) && <Button variant="danger" disabled={busy || !note.trim()} onClick={() => mutation.mutate("REJECTED")}>Từ chối và ghi lý do</Button>}
+          {exchange.status === "SHIPPING" && <Button variant="outline" disabled={busy || !note.trim()} onClick={() => mutation.mutate("DELIVERY_FAILED")}>Ghi nhận giao không thành công</Button>}
         </div>
-      </div>
-      <div className="order-action-buttons">
-        {exchange.status === "REQUESTED" && <>
-          <Button disabled={busy} onClick={() => mutation.mutate("APPROVED")}>Duyệt &amp; giữ size 7 ngày</Button>
-          <Button variant="outline" disabled={busy} onClick={() => setConfirmMode("quick")}>Hoàn tất ngay tại quầy</Button>
-        </>}
-        {exchange.status === "APPROVED" && <Button disabled={busy || !received} onClick={() => setConfirmMode("complete")}>Hoàn tất đổi hàng</Button>}
-        <Button variant="danger" disabled={busy || !note.trim()} title={!note.trim() ? "Nhập hoặc chọn lý do từ chối ở trên" : undefined} onClick={() => mutation.mutate("REJECTED")}>Từ chối</Button>
-      </div>
-      {!note.trim() && <small>Mẹo: Bấm Duyệt / Hoàn tất ngay không cần gõ ghi chú; chỉ cần nhập hoặc chọn gợi ý khi Từ chối.</small>}
-    </div>}
-    {(mutation.error || quickComplete.error) && <p role="alert">{(mutation.error || quickComplete.error)?.message} <Button variant="outline" onClick={done}>Tải lại yêu cầu</Button></p>}
-    <details className="order-disclosure" open={!canAct}><summary>Lịch sử xử lý · {exchange.history.length} cập nhật</summary><ProcessingTimeline events={exchange.history.map(event => ({ status: event.status, label: exchangeStatuses[event.status], time: event.occurredAt, note: event.note, actor: event.actorName }))} /></details>
+        {exchange.status === "SHIPPING" && <p className="order-guidance">Khách có thể bấm “Tôi đã nhận hàng đổi”. Nếu quên, hệ thống tự xác nhận sau 14 ngày gửi hàng. Hãy ghi nhận giao không thành công nếu hàng chưa giao được.</p>}
+      </div>}
+      {mutation.error && <p role="alert">{mutation.error.message}</p>}
+      <details className="order-disclosure" open={!canAct}><summary>Lịch sử xử lý · {exchange.history.length} cập nhật</summary><ProcessingTimeline events={exchange.history.map(event => ({ status: event.status, label: exchangeStatuses[event.status], time: event.occurredAt, note: event.note, actor: event.actorName }))} /></details>
     </div>}
   </article>;
 }
@@ -129,8 +101,9 @@ export default function ExchangesAdminPage({ statusCounts }: { statusCounts?: Re
   const initialStatus = orderId ? "" : (params.get("status") ?? "REQUESTED");
   const [selectedStatus, setStatus] = useState(initialStatus), [page, setPage] = useState(0);
   const [manualFilter, setManualFilter] = useState(Boolean(orderId || params.get("status")));
-  const status = !manualFilter && selectedStatus === "REQUESTED" && statusCounts
-    && (statusCounts.REQUESTED ?? 0) === 0 && (statusCounts.APPROVED ?? 0) > 0 ? "APPROVED" : selectedStatus;
+  const status = !manualFilter && statusCounts
+    ? ["REQUESTED", "APPROVED", "SHIPPING", "DELIVERY_FAILED"].find(value => (statusCounts[value] ?? 0) > 0) ?? selectedStatus
+    : selectedStatus;
   const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);
@@ -138,6 +111,7 @@ export default function ExchangesAdminPage({ statusCounts }: { statusCounts?: Re
   const query = useQuery({ queryKey: ["exchanges", "admin", orderId ?? "", status, page], queryFn: () => exchangesApi.list(true, orderId, status, page), refetchInterval: 30000 });
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ["exchanges"] });
+    void client.invalidateQueries({ queryKey: ["exchange-holdings"] });
     void client.invalidateQueries({ queryKey: ["after-sales"] });
     void client.invalidateQueries({ queryKey: ["catalog"] });
     void client.invalidateQueries({ queryKey: ["cart"] });
@@ -145,8 +119,8 @@ export default function ExchangesAdminPage({ statusCounts }: { statusCounts?: Re
   };
   return <section className="ops-page">
     {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}
-    <div className="ops-intro"><Info size={20} aria-hidden="true" /><div><h2>Duyệt và tiếp nhận đổi hàng</h2><p>Duyệt giữ size mới trong 7 ngày (hoặc bấm Hoàn tất ngay tại quầy nếu hàng đã ở shop). Chỉ bắt buộc lý do khi Từ chối.</p></div></div>
-    <QueueStatusFilter value={status} onChange={value => { setManualFilter(true); setStatus(value); setPage(0); }} labels={exchangeStatuses} counts={statusCounts} attentionStatuses={["REQUESTED", "APPROVED"]} />
+    <div className="ops-intro"><Info size={20} aria-hidden="true" /><div><h2>Duyệt và tiếp nhận đổi hàng</h2><p>Duyệt giữ hàng → Nhận và kiểm tra hàng cũ → Gửi hàng thay thế → Khách xác nhận đã nhận. Có thể theo dõi vận đơn và xử lý giao lại ngay tại đây.</p></div></div>
+    <QueueStatusFilter value={status} onChange={value => { setManualFilter(true); setStatus(value); setPage(0); }} labels={exchangeStatuses} counts={statusCounts} attentionStatuses={["REQUESTED", "APPROVED", "SHIPPING", "DELIVERY_FAILED"]} />
     <div className="order-results-heading" role="status"><span>{query.data ? <><strong>{query.data.totalElements}</strong> yêu cầu đổi hàng {status ? `· ${exchangeStatuses[status as keyof typeof exchangeStatuses] ?? status}` : ""}</> : "Đang tải yêu cầu đổi hàng…"}</span><Button variant="ghost" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw size={15} aria-hidden="true" />Làm mới</Button></div>
     {query.error && <p role="alert">{query.error.message} <Button variant="outline" onClick={() => void query.refetch()}>Thử lại</Button></p>}
     {query.data?.items.length === 0 && <div className="order-empty"><RotateCcw size={30} aria-hidden="true" /><strong>Không có yêu cầu đổi hàng ở trạng thái này</strong><p>Chọn trạng thái khác để xem các yêu cầu đã xử lý.</p></div>}

@@ -36,6 +36,7 @@ class ExchangeServiceTest {
             }
         };
         service = new ExchangeService(data, pricing, tx);
+        lenient().when(data.one(contains("FROM order_status_history"), anyLong())).thenReturn(null);
     }
 
     private void stubView(long id, String status, LocalDateTime reserveExpiresAt) {
@@ -127,19 +128,19 @@ class ExchangeServiceTest {
     }
 
     @Test
-    void quickCompleteTransitionsRequestedToCompletedInOneStep() {
-        stubLockedExchange(7L, "REQUESTED");
+    void shippingApprovedExchangeWaitsForCustomerReceipt() {
+        stubLockedExchange(7L, "APPROVED");
         when(data.one("SELECT * FROM order_items WHERE id=?", 20L)).thenReturn(Map.of("id", 20L, "variant_id", 101L));
         when(data.one("SELECT product_id FROM product_variants WHERE id=?", 101L)).thenReturn(Map.of("product_id", 99L));
         when(data.one(eq("SELECT id FROM product_variants WHERE id=? FOR UPDATE"), anyLong())).thenReturn(Map.of("id", 101L));
         when(data.variant(202L)).thenReturn(Map.of("id", 202L, "product_id", 99L, "stock_quantity", 5));
         when(data.reserved(202L, 7L, true)).thenReturn(0);
         when(data.update(contains("UPDATE product_variants SET stock_quantity=stock_quantity+?"), anyInt(), anyLong(), anyInt())).thenReturn(1);
-        stubView(7L, "COMPLETED", null);
+        stubView(7L, "SHIPPING", null);
 
-        var view = service.quickComplete(7L, 1L, new ExchangeDtos.QuickComplete("", true, true, 0L));
+        var view = service.process(7L, 1L, new ExchangeDtos.Decision("SHIPPING", "", true, true, 0L, "GHN", "TEST-EXCHANGE-7"));
 
-        assertThat(view.status()).isEqualTo("COMPLETED");
+        assertThat(view.status()).isEqualTo("SHIPPING");
         verify(data).update(contains("UPDATE product_variants SET stock_quantity=stock_quantity+?"), eq(-1), eq(202L), eq(-1));
         verify(data).update(contains("UPDATE product_variants SET stock_quantity=stock_quantity+?"), eq(1), eq(101L), eq(1));
         verify(data).update(contains("INSERT IGNORE INTO email_outbox"), any(), eq(7L), eq("EXCHANGE_UPDATED"), eq("duc@example.com"), any());

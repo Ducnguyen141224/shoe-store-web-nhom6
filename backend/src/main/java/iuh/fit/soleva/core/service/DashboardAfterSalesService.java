@@ -43,7 +43,7 @@ public class DashboardAfterSalesService {
         for(var row:rows) {
             if(!kind.equals(row.get("kind"))) continue;
             long n=number(row,"total"); total+=n;
-            if(List.of("REQUESTED","APPROVED").contains(row.get("status"))) waiting+=n;
+            if(List.of("REQUESTED","APPROVED","SHIPPING","DELIVERY_FAILED").contains(row.get("status"))) waiting+=n;
             if("COMPLETED".equals(row.get("status"))) completed+=n;
         }
         return new RequestCounts(total,waiting,completed);
