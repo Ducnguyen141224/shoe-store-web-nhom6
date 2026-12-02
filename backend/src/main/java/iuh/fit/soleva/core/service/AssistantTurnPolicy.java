@@ -15,8 +15,10 @@ public final class AssistantTurnPolicy {
             "(?s).*\\b(?:goi y|de xuat) (?:them|khac|lai|moi)\\b.*";
     private static final String SEARCH_REQUEST =
             "(?s).*(?:tim |goi y |de xuat |tu van |cho xem |them .*gio|bo .*gio|so sanh ).*";
+    private static final String EXPLICIT_CATALOG_REQUEST =
+            "(?s).*(?:tim |goi y |de xuat |cho xem |them .*gio|bo .*gio|so sanh |tu van (?:giay|dep|sandal|sneaker|boot|chon)\\b).*";
     private static final String GENERAL_EXPLANATION =
-            "(?s).*(?:la gi|tai sao|vi sao|giai thich|hoat dong the nao|cach hoat dong|cam on|xin chao|chao ban|chinh sach|doi tra|bao hanh|van chuyen|phi ship).*";
+            "(?s).*(?:la gi|tai sao|vi sao|giai thich|hoat dong the nao|cach hoat dong|cam on|xin chao|chao ban|chinh sach|doi tra|tra hang|hoan tien|hoan tra|huy don|bao hanh|van chuyen|phi ship).*";
 
     private AssistantTurnPolicy() {
     }
@@ -42,6 +44,10 @@ public final class AssistantTurnPolicy {
             return false;
         }
 
+        if (AssistantAfterSalesGuide.isAfterSalesTopic(message)) {
+            return text.matches(EXPLICIT_CATALOG_REQUEST);
+        }
+
         if (text.matches(SEARCH_REQUEST)) {
             return true;
         }
@@ -51,11 +57,22 @@ public final class AssistantTurnPolicy {
         return true;
     }
 
+    public static boolean isExplicitCatalogRequest(String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        return cleanMessage(message).matches(EXPLICIT_CATALOG_REQUEST);
+    }
+
     public static String plainReply(String reply) {
         return reply.replaceAll("(?m)^\\h*\\*\\h+", "- ").replace("*", "").trim();
     }
 
     public static boolean asksPersonalRecommendation(String message) {
+        if (AssistantAfterSalesGuide.isAfterSalesTopic(message)
+                && !cleanMessage(message).matches(EXPLICIT_CATALOG_REQUEST)) {
+            return false;
+        }
         String text = AssistantSearchConstraints.normalize(message);
         boolean recommendation = text.matches("(?s).*\\b(goi y|de xuat|tu van)\\b.*");
         boolean personal = text.matches("(?s).*(phu hop(?: nhat)? (?:voi |cho )?(?:toi|minh)\\b"
