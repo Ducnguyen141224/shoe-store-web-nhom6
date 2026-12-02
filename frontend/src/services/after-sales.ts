@@ -11,6 +11,9 @@ export const refundFilterStatuses = { PENDING: "Chờ hoàn tiền", COMPLETED: 
 export function afterSalesStatusLabel(type: RequestType, status: RequestStatus) {
   return (type === "CANCEL" ? cancelRequestStatuses[status as keyof typeof cancelRequestStatuses] : returnRequestStatuses[status]) ?? requestStatuses[status];
 }
+export type UploadedEvidence = {
+  key: string; url: string; width: number; height: number; byteSize: number;
+};
 export type AfterSalesRequest = {
   id: string; type: RequestType; orderId: string; orderCode: string; customerName: string; customerEmail: string;
   orderItemId: string | null; productName: string | null; color: string | null; size: string | null; quantity: number | null;
@@ -18,6 +21,7 @@ export type AfterSalesRequest = {
   staffNote: string | null; restockReturned: boolean; version: number; createdAt: string;
   history: { status: RequestStatus; note: string; actorName: string; occurredAt: string }[];
   returnCarrier?: string | null; returnTrackingCode?: string | null; returnShippedAt?: string | null;
+  evidenceImages?: string[]; returnDeliveryStatus?: string | null; returnDeliveredAt?: string | null;
 };
 export type AfterSalesOptions = {
   cancellationEligible: boolean; cancellationRequiresApproval: boolean; cancellationRequiresRefundBankAccount: boolean;
@@ -36,14 +40,23 @@ export type PendingCounts = {
 export type RequestInput = {
   requestKey: string; type: RequestType; orderId: string; orderItemId?: string; quantity?: number; reason: string;
   bankName?: string; accountNumber?: string; accountHolder?: string; sourceExchangeId?: string | null;
+  evidenceImages?: string[];
 };
 export const afterSalesApi = {
   options: (orderId: string) => apiRequest<AfterSalesOptions>(`/me/orders/${orderId}/after-sales-options`),
   list: (operator: boolean, orderId?: string, type = "", status = "", page = 0) => apiRequest<Page<AfterSalesRequest>>(
     `${operator ? "/admin" : "/me"}/after-sales?` + new URLSearchParams({ ...(orderId ? { orderId } : {}), type, status, page: String(page), size: "20" })),
+  uploadEvidence: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return apiRequest<UploadedEvidence>("/me/after-sales/evidence-images", { method: "POST", body });
+  },
   create: (input: RequestInput) => json<AfterSalesRequest>("/me/after-sales", {
     requestKey: input.requestKey, type: input.type, orderId: input.orderId, reason: input.reason,
-    ...(input.type === "RETURN" ? { orderItemId: input.orderItemId, quantity: input.quantity, sourceExchangeId: input.sourceExchangeId ?? null } : {}),
+    ...(input.type === "RETURN" ? {
+      orderItemId: input.orderItemId, quantity: input.quantity, sourceExchangeId: input.sourceExchangeId ?? null,
+      evidenceImages: input.evidenceImages ?? [],
+    } : {}),
     ...(input.bankName ? { bankName: input.bankName, accountNumber: input.accountNumber, accountHolder: input.accountHolder } : {}),
   }),
   withdraw: (request: AfterSalesRequest) => json<AfterSalesRequest>(`/me/after-sales/${request.id}/withdraw`, { version: request.version }),

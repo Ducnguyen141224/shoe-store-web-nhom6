@@ -7,18 +7,23 @@ import iuh.fit.soleva.core.entity.*;
 import iuh.fit.soleva.core.repository.UserRepository;
 import iuh.fit.soleva.core.service.*;
 import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
+import iuh.fit.soleva.infrastructure.storage.CatalogImageStorage;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.*;
@@ -47,9 +52,24 @@ class AfterSalesIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired CatalogImageStorage storage;
     final long buyer=92001,admin=92003,other=92004;
     long item,order,variant,replacement,payment;
     BigDecimal metricsBefore;
+    final List<String> uploadedEvidence = new ArrayList<>();
+
+    @AfterEach void cleanupEvidence() { uploadedEvidence.forEach(storage::discardNewUpload); uploadedEvidence.clear(); }
+
+    String evidenceKey() {
+        try {
+            BufferedImage img = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(img, "png", out);
+            String key = storage.storeEvidenceImage(new MockMultipartFile("file", "shoe.png", "image/png", out.toByteArray())).key();
+            uploadedEvidence.add(key);
+            return key;
+        } catch (Exception ex) { throw new RuntimeException(ex); }
+    }
 
     @BeforeEach void fixture(){
         CatalogPurchaseFixture.account(jdbc,buyer,"CUSTOMER");CatalogPurchaseFixture.account(jdbc,other,"CUSTOMER");
@@ -69,7 +89,7 @@ class AfterSalesIntegrationTest {
         metricsBefore=metrics.paidCompletedTotal(buyer);
     }
     AccountPrincipal principal(long id){return AccountPrincipal.from(users.findById(id).orElseThrow());}
-    AfterSalesDtos.Create returned(int qty){return new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,qty,"Hàng chưa sử dụng, muốn trả sản phẩm.","Ngân hàng kiểm thử","0000123456","KHACH KIEM THU");}
+    AfterSalesDtos.Create returned(int qty){return new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,qty,"Hàng chưa sử dụng, muốn trả sản phẩm.","Ngân hàng kiểm thử","0000123456","KHACH KIEM THU",null,List.of(evidenceKey()));}
     AfterSalesDtos.Create cancellation(){return new AfterSalesDtos.Create(UUID.randomUUID(),"CANCEL",order,null,null,"Không còn nhu cầu.","Ngân hàng kiểm thử","0000123456","KHACH KIEM THU");}
     AfterSalesDtos.Decision decision(String status,long version,boolean received,boolean restock){return new AfterSalesDtos.Decision(status,"Đã kiểm tra với khách.",received,restock,version);}
     long id(AfterSalesDtos.View r){return Long.parseLong(r.id());}
@@ -138,13 +158,13 @@ class AfterSalesIntegrationTest {
     }
 
     @Test void staleBankUpdateCannotOverwriteAndSeparateReturnsDoNotShareAccounts() {
-        var first=complete(service.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả hàng lần 1.","Ngân hàng A","0000111111","KHACH A")),false);
+        var first=complete(service.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả hàng lần 1.","Ngân hàng A","0000111111","KHACH A",null,List.of(evidenceKey()))),false);
         long refund=Long.parseLong(first.refundId());
         long versionAfterUpdate=payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng A mới","0000111199","KHACH A",0L)).getVersion();
         assertThat(versionAfterUpdate).isEqualTo(1L);
         assertThatThrownBy(()->payments.updateRefundBankAccount(refund,buyer,new iuh.fit.soleva.core.dto.RefundBankAccountDtos.Input("Ngân hàng khác","12345678","KHACH KIEM THU",0L)))
                 .hasMessageContaining("đã thay đổi");
-        var second=complete(service.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả hàng lần 2.","Ngân hàng B","0000222222","KHACH B")),false);
+        var second=complete(service.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả hàng lần 2.","Ngân hàng B","0000222222","KHACH B",null,List.of(evidenceKey()))),false);
         assertThat(payments.refunds(payment)).filteredOn(row->row.getId().toString().equals(first.refundId()))
                 .allSatisfy(row->{assertThat(row.getBankAccount().bankName()).isEqualTo("Ngân hàng A mới");assertThat(row.getBankAccount().accountNumber()).isEqualTo("0000111199");});
         assertThat(payments.refunds(payment)).filteredOn(row->row.getId().toString().equals(second.refundId()))
@@ -198,8 +218,8 @@ class AfterSalesIntegrationTest {
     }
     @Test void selectedQuantityUsesNetPriceKeepsShippingAndSharesQuotaWithExchanges(){
         var created=service.create(buyer,returned(1));assertThat(created.refundAmount()).isEqualByComparingTo("83334");
-        assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,3,"Đổi size"))).hasMessageContaining("vượt số lượng");
-        exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,2,"Đổi size"));
+        assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,3,"Đổi size",null,List.of(evidenceKey())))).hasMessageContaining("vượt số lượng");
+        exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,2,"Đổi size",null,List.of(evidenceKey())));
         assertThatThrownBy(()->service.create(buyer,returned(1))).hasMessageContaining("Số lượng vượt");
         var approved=service.process(id(created),admin,decision("APPROVED",0,false,false));
         assertThatThrownBy(()->service.process(id(created),admin,decision("COMPLETED",approved.version(),false,true))).hasMessageContaining("đã nhận");
@@ -288,7 +308,7 @@ class AfterSalesIntegrationTest {
         var pool=Executors.newFixedThreadPool(2);var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
         try{
             var a=pool.submit(()->{ready.countDown();start.await();try{service.create(buyer,returned(3));return true;}catch(CatalogException|OrderConflictException ex){return false;}});
-            var b=pool.submit(()->{ready.countDown();start.await();try{exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,3,"Đổi size"));return true;}catch(CatalogException|OrderConflictException ex){return false;}});
+            var b=pool.submit(()->{ready.countDown();start.await();try{exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,3,"Đổi size",null,List.of(evidenceKey())));return true;}catch(CatalogException|OrderConflictException ex){return false;}});
             assertThat(ready.await(5,TimeUnit.SECONDS)).isTrue();start.countDown();
             assertThat((a.get(20,TimeUnit.SECONDS)?1:0)+(b.get(20,TimeUnit.SECONDS)?1:0)).isEqualTo(1);
             assertThat(service.options(order,buyer).lines().getFirst().remainingQuantity()).isZero();
@@ -296,7 +316,7 @@ class AfterSalesIntegrationTest {
     }
     @Test void approvedExchangeStockCannotBePurchasedAndReleasesAfterExpiryOrRejection() {
         jdbc.update("UPDATE product_variants SET stock_quantity=1 WHERE id=?",replacement);
-        var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
+        var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size",null,List.of(evidenceKey())));
         var approved=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
         assertThat(variants.get(replacement,false).availableQuantity()).isZero();
         assertThat(variants.get(replacement,true).availableQuantity()).isEqualTo(1);
@@ -306,7 +326,7 @@ class AfterSalesIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,replacement)).isEqualTo(1);
         exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("REJECTED","Khách không đổi nữa",false,false,approved.version()));
         assertThat(pricing.calculate(cart,other,true).lines()).hasSize(1);
-        var next=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
+        var next=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size",null,List.of(evidenceKey())));
         exchanges.process(Long.parseLong(next.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,next.version()));
         jdbc.update("UPDATE exchange_requests SET reserve_expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id=?",Long.parseLong(next.id()));
         assertThat(pricing.calculate(cart,other,true).lines()).hasSize(1);
@@ -317,7 +337,7 @@ class AfterSalesIntegrationTest {
         var cart=new iuh.fit.soleva.core.model.CheckoutCart();
         cart.lines=List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(replacement,1));
         cart.quote=pricing.calculate(cart,other,false);
-        var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
+        var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size",null,List.of(evidenceKey())));
         exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
         var checkout=new iuh.fit.soleva.core.dto.CheckoutRequest(cart.quote.token(),cart.version,"Khách kiểm thử","test@example.invalid","0900000000","Địa chỉ kiểm thử","",PaymentMethod.COD);
         assertThatThrownBy(()->orders.create(other,cart,checkout,"reserved-quote-test")).hasMessageContaining("đang được giữ");
@@ -336,20 +356,20 @@ class AfterSalesIntegrationTest {
     }
 
     @Test void timelyExchangeCanBeCompletedAfterWindowWhileReservationIsActive() {
-        var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
+        var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size",null,List.of(evidenceKey())));
         var approved=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("APPROVED","",false,false,req.version()));
         jdbc.update("UPDATE orders SET updated_at=UTC_TIMESTAMP()-INTERVAL 16 DAY WHERE id=?",order);
         jdbc.update("UPDATE exchange_requests SET created_at=UTC_TIMESTAMP()-INTERVAL 3 DAY WHERE id=?",Long.parseLong(req.id()));
         var sent=exchanges.process(Long.parseLong(req.id()),admin,new ExchangeDtos.Decision("SHIPPING","",true,true,approved.version(),"GHN","TIMELY-EXCHANGE"));
         var done=exchanges.confirmReceipt(Long.parseLong(req.id()),buyer,new ExchangeDtos.Receipt(sent.version()));
         assertThat(done.status()).isEqualTo("COMPLETED");
-        assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"))).hasMessageContaining("14 ngày");
+        assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size",null,List.of(evidenceKey())))).hasMessageContaining("14 ngày");
     }
 
     @RepeatedTest(2) @Transactional(propagation=Propagation.NOT_SUPPORTED)
     void checkoutRacingExchangeApprovalCannotSellReservedLastPair() throws Exception {
         jdbc.update("UPDATE product_variants SET stock_quantity=1 WHERE id=?",replacement);
-        var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size"));
+        var req=exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,1,"Đổi size",null,List.of(evidenceKey())));
         var cart=new iuh.fit.soleva.core.model.CheckoutCart();
         cart.lines=List.of(new iuh.fit.soleva.core.model.CheckoutCart.Line(replacement,1));
         cart.quote=pricing.calculate(cart,other,false);

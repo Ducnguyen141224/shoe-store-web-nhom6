@@ -55,4 +55,14 @@ test("receipt sends owner version with CSRF and repeat selection passes source r
   assert.deepEqual(JSON.parse(receipt.body), { version: 4 });
   await module.namespace.exchangesApi.options("10", "32");
   assert.equal(requests.at(-1).url, "/test-api/me/order-items/10/exchange-options?sourceExchangeId=32");
+  await module.namespace.exchangesApi.confirmOutboundPickup("32", 5);
+  const pickup = requests.find(request => request.url.endsWith("/admin/exchanges/32/confirm-pickup"));
+  assert.equal(pickup.method, "POST");
+  assert.equal(pickup.headers.get("X-CSRF-TOKEN"), "test-token");
+  assert.deepEqual(JSON.parse(pickup.body), { note: "", version: 5 });
+  await module.namespace.exchangesApi.confirmOutboundDelivered("32", 6);
+  const delivered = requests.find(request => request.url.endsWith("/admin/exchanges/32/confirm-delivered"));
+  assert.equal(delivered.method, "POST");
+  assert.equal(delivered.headers.get("X-CSRF-TOKEN"), "test-token");
+  assert.deepEqual(JSON.parse(delivered.body), { note: "", version: 6 });
 });

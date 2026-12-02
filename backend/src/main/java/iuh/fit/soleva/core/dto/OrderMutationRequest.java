@@ -18,6 +18,9 @@ public final class OrderMutationRequest {
     public record Tracking(@Size(max=80) String shippingCarrier,
                            @Size(max=80) String trackingCode,
                            @NotNull @PositiveOrZero Long version) {}
+    public record CreateShipment(@NotBlank @Size(max=80) String shippingCarrier,
+                                 @Size(max=80) String trackingCode,
+                                 @NotNull @PositiveOrZero Long version) {}
     public record ShippingInfo(@NotBlank @Size(min=2, max=160) String recipientName,
                                @NotBlank @Pattern(regexp="^(0|\\+84)[0-9]{9}$") String recipientPhone,
                                @NotBlank @Size(min=6, max=500) String shippingAddress,

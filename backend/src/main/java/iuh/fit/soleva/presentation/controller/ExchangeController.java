@@ -41,6 +41,18 @@ public class ExchangeController {
             @RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
         return exchanges.list(user.id(),true,orderId,status,page,size);
     }
+    @PostMapping("/admin/exchanges/{id}/confirm-return")
+    public View confirmReturn(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody ConfirmReturn request) {
+        return exchanges.confirmReturnReceived(id,user.id(),request);
+    }
+    @PostMapping("/admin/exchanges/{id}/confirm-pickup")
+    public View confirmPickup(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody OutboundManualAction request) {
+        return exchanges.confirmOutboundPickup(id,user.id(),request);
+    }
+    @PostMapping("/admin/exchanges/{id}/confirm-delivered")
+    public View confirmDelivered(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody OutboundManualAction request) {
+        return exchanges.confirmOutboundDelivered(id,user.id(),request);
+    }
     @PostMapping("/admin/exchanges/{id}/process")
     public View process(@PathVariable long id,@AuthenticationPrincipal AccountPrincipal user,@Valid @RequestBody Decision request) { return exchanges.process(id,user.id(),request); }
 }

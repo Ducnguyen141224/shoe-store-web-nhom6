@@ -5,6 +5,7 @@ import iuh.fit.soleva.core.entity.Payment;
 import iuh.fit.soleva.core.entity.PaymentStatus;
 import iuh.fit.soleva.core.repository.AfterSalesRepository;
 import iuh.fit.soleva.core.repository.PaymentRepository;
+import iuh.fit.soleva.infrastructure.storage.CatalogImageStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,10 +26,14 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AfterSalesServiceTest {
+    private static final String EVIDENCE_KEY = "22222222-2222-2222-2222-222222222222.png";
+    private static final String EVENTS_SQL = "SELECT e.*,COALESCE(e.actor_name_override,u.full_name,'Hệ thống') actor_name FROM after_sales_events e LEFT JOIN users u ON u.id=e.actor_id WHERE request_id=? ORDER BY e.id";
+
     @Mock AfterSalesRepository data;
     @Mock OrderWorkflowService orders;
     @Mock CheckoutPricingService pricing;
     @Mock PaymentRepository payments;
+    @Mock CatalogImageStorage storage;
 
     TransactionTemplate tx;
     AfterSalesService service;
@@ -41,8 +46,9 @@ class AfterSalesServiceTest {
                 return action.doInTransaction(mock(TransactionStatus.class));
             }
         };
-        service = new AfterSalesService(data, orders, pricing, tx, payments);
+        service = new AfterSalesService(data, orders, pricing, tx, payments, storage);
         lenient().when(data.one(contains("FROM order_status_history"), anyLong())).thenReturn(null);
+        lenient().when(storage.existsUploaded(EVIDENCE_KEY)).thenReturn(true);
     }
 
     @Test
@@ -113,8 +119,7 @@ class AfterSalesServiceTest {
         viewRow.put("version", 1L);
         viewRow.put("created_at", LocalDateTime.now(ZoneOffset.UTC));
         when(data.view(8L)).thenReturn(viewRow);
-        when(data.query("SELECT e.*,u.full_name actor_name FROM after_sales_events e JOIN users u ON u.id=e.actor_id WHERE request_id=? ORDER BY e.id", 8L))
-                .thenReturn(List.of());
+        when(data.query(EVENTS_SQL, 8L)).thenReturn(List.of());
 
         var result = service.quickComplete(8L, 1L, new AfterSalesDtos.QuickComplete("", true, true, 0L));
 
@@ -165,12 +170,20 @@ class AfterSalesServiceTest {
     }
 
     @Test
-    void createReturnRequiresRefundBankAccount() {
+    void createReturnRequiresAtLeastOneEvidenceImageAndBankAccount() {
         Map<String, Object> order = new HashMap<>(Map.of("id", 10L, "user_id", 7L, "status", "COMPLETED",
                 "subtotal", new BigDecimal("500000"), "discount_amount", BigDecimal.ZERO,
                 "updated_at", LocalDateTime.now(ZoneOffset.UTC)));
         stubWriteContext(10L, 7L, order);
         when(data.one(eq("SELECT * FROM after_sales_requests WHERE user_id=? AND request_key=? FOR UPDATE"), eq(7L), anyString())).thenReturn(null);
+
+        var missingPhoto = new AfterSalesDtos.Create(UUID.randomUUID(), "RETURN", 10L, 20L, 1, "Chật mũi giày",
+                "MB Bank", "0000123456", "KHACH THU", null, List.of());
+        assertThatThrownBy(() -> service.create(7L, missingPhoto))
+                .isInstanceOf(CatalogException.class)
+                .extracting(ex -> ((CatalogException) ex).getCode())
+                .isEqualTo("EVIDENCE_IMAGES_REQUIRED");
+
         when(data.one("SELECT * FROM payments WHERE order_id=? FOR UPDATE", 10L))
                 .thenReturn(Map.of("id", 50L, "status", "PAID", "amount", new BigDecimal("530000")));
         when(data.one("SELECT * FROM order_items WHERE id=? AND order_id=? FOR UPDATE", 20L, 10L))
@@ -178,14 +191,15 @@ class AfterSalesServiceTest {
         when(data.one("SELECT COALESCE(SUM(line_total),0) amount FROM order_items WHERE order_id=? AND id<?", 10L, 20L))
                 .thenReturn(Map.of("amount", BigDecimal.ZERO));
 
-        var missingBank = new AfterSalesDtos.Create(UUID.randomUUID(), "RETURN", 10L, 20L, 1, "Chật mũi giày");
+        var missingBank = new AfterSalesDtos.Create(UUID.randomUUID(), "RETURN", 10L, 20L, 1, "Chật mũi giày",
+                null, null, null, null, List.of(EVIDENCE_KEY));
         assertThatThrownBy(() -> service.create(7L, missingBank))
                 .isInstanceOf(CatalogException.class)
                 .hasMessageContaining("ngân hàng");
     }
 
     @Test
-    void createCancelRequiresBankOnlyWhenPaid() {
+    void createCancelRequiresBankOnlyWhenPaidAndAllowsZeroPhotos() {
         Map<String, Object> order = new HashMap<>(Map.of("id", 11L, "user_id", 7L, "status", "CONFIRMED"));
         stubWriteContext(11L, 7L, order);
         when(data.one(eq("SELECT * FROM after_sales_requests WHERE user_id=? AND request_key=? FOR UPDATE"), eq(7L), anyString())).thenReturn(null);
@@ -217,10 +231,11 @@ class AfterSalesServiceTest {
         viewRow.put("version", 0L);
         viewRow.put("created_at", LocalDateTime.now(ZoneOffset.UTC));
         when(data.view(88L)).thenReturn(viewRow);
+        when(data.query(EVENTS_SQL, 88L)).thenReturn(List.of());
 
         var unpaidResult = service.create(7L, paidWithoutBank);
         assertThat(unpaidResult.status()).isEqualTo("REQUESTED");
-        verify(data).update(contains("INSERT INTO after_sales_requests"), any(), eq("CANCEL"), eq(7L), eq(11L), isNull(), isNull(), eq("Đổi ý"), eq(BigDecimal.ZERO), isNull(), isNull(), isNull(), isNull(), isNull());
+        verify(data).update(contains("INSERT INTO after_sales_requests"), any(), eq("CANCEL"), eq(7L), eq(11L), isNull(), isNull(), eq("Đổi ý"), isNull(), eq(BigDecimal.ZERO), isNull(), isNull(), isNull(), isNull(), isNull());
     }
 
     @Test
@@ -277,8 +292,7 @@ class AfterSalesServiceTest {
         viewRow.put("version", 1L);
         viewRow.put("created_at", LocalDateTime.now(ZoneOffset.UTC));
         when(data.view(9L)).thenReturn(viewRow);
-        when(data.query("SELECT e.*,u.full_name actor_name FROM after_sales_events e JOIN users u ON u.id=e.actor_id WHERE request_id=? ORDER BY e.id", 9L))
-                .thenReturn(List.of());
+        when(data.query(EVENTS_SQL, 9L)).thenReturn(List.of());
 
         var result = service.quickComplete(9L, 1L, new AfterSalesDtos.QuickComplete("", true, true, 0L));
 
@@ -322,8 +336,7 @@ class AfterSalesServiceTest {
         viewRow.put("refund_id", 105L); viewRow.put("refund_status", "PENDING"); viewRow.put("staff_note", "OK");
         viewRow.put("restock_returned", true); viewRow.put("version", 1L); viewRow.put("created_at", LocalDateTime.now(ZoneOffset.UTC));
         when(data.view(12L)).thenReturn(viewRow);
-        when(data.query("SELECT e.*,u.full_name actor_name FROM after_sales_events e JOIN users u ON u.id=e.actor_id WHERE request_id=? ORDER BY e.id", 12L))
-                .thenReturn(List.of());
+        when(data.query(EVENTS_SQL, 12L)).thenReturn(List.of());
 
         var res = service.quickComplete(12L, 1L, new AfterSalesDtos.QuickComplete("", true, true, 0L));
         assertThat(res.status()).isEqualTo("COMPLETED");

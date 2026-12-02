@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Copy, Truck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ActionNotice } from "@/components/ui/action-notice";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { OrderPayment } from "@/components/store/order-payment";
 import { useAuth } from "@/components/store/auth-provider";
 import { OrderExchanges } from "@/components/store/order-exchanges";
 import { OrderAfterSales } from "@/components/store/order-after-sales";
-import { OrderProgress, OrderStatusBadge, orderNextStep, ProcessingTimeline, SHIPPING_CARRIERS } from "@/components/store/order-presentation";
+import { OrderProgress, OrderStatusBadge, orderNextStep, ProcessingTimeline, SHIPPING_CARRIERS, TrackingDirectionBadge } from "@/components/store/order-presentation";
 import { afterSalesApi, afterSalesStatusLabel } from "@/services/after-sales";
 import { exchangesApi, exchangeStatuses } from "@/services/exchanges";
 import { apiResourceUrl } from "@/services/http";
@@ -61,8 +62,9 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
   const [reason, setReason] = useState("");
   const [returnedStockReceived, setReturnedStockReceived] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [shipCarrier, setShipCarrier] = useState(order.shippingCarrier ?? "");
+  const [shipCarrier, setShipCarrier] = useState(order.shippingCarrier ?? "GHN");
   const [shipTracking, setShipTracking] = useState(order.trackingCode ?? "");
+  const [copiedTracking, setCopiedTracking] = useState(false);
   const [editShippingOpen, setEditShippingOpen] = useState(false);
   const [editName, setEditName] = useState(order.recipientName);
   const [editPhone, setEditPhone] = useState(order.recipientPhone);
@@ -75,6 +77,22 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);
   const notify = (message: string, type: "success" | "error") => setNotice({ id: ++noticeId.current, message, type });
+  const copyTracking = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = code;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+    setCopiedTracking(true);
+    window.setTimeout(() => setCopiedTracking(false), 2000);
+  };
   const changed = () => {
     void client.invalidateQueries({ queryKey: ["orders"] });
     void client.invalidateQueries({ queryKey: ["payment", order.id] });
@@ -83,12 +101,17 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
     void client.invalidateQueries({ queryKey: ["exchanges"] });
   };
   const action = useMutation({
-    mutationFn: ({ path, body, method = "POST" }: { path: string; body: unknown; method?: string; successMessage: string; nextStatus?: OrderStatus }) => send(path, body, method),
-    onSuccess: (_data, variables) => {
+    mutationFn: ({ path, body, method = "POST" }: { path: string; body: unknown; method?: string; successMessage: string; nextStatus?: OrderStatus }) =>
+      send<OrderView>(path, body, method),
+    onSuccess: (updatedView, variables) => {
       setConfirmCancel(false);
       setEditShippingOpen(false);
       setReason("");
       setReturnedStockReceived(false);
+      if (updatedView?.order) {
+        setShipCarrier(updatedView.order.shippingCarrier ?? "GHN");
+        setShipTracking(updatedView.order.trackingCode ?? "");
+      }
       if (variables.nextStatus && onTransitioned) {
         onTransitioned(variables.nextStatus, order.id, order.orderCode, variables.successMessage);
       } else {
@@ -113,7 +136,13 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
     onError: error => notify(error.message, "error")
   });
   const path = (admin ? "/admin/orders/" : "/me/orders/") + order.id;
-  const actionLabels: Record<string, string> = { CONFIRMED: "Duyệt và xác nhận đơn", SHIPPING: "Bắt đầu giao hàng", COMPLETED: "Xác nhận giao thành công" };
+  const hasCreatedShipment = Boolean(order.trackingCode);
+  const actionLabels: Record<string, string> = {
+    CONFIRMED: "Duyệt và xác nhận đơn",
+    SHIPPING: hasCreatedShipment ? "Xác nhận shipper đã lấy hàng (thủ công)" : "Bắt đầu giao hàng",
+    COMPLETED: "Xác nhận giao thành công",
+  };
+  const isConfirmed = order.status === "CONFIRMED";
   const isShipping = order.status === "SHIPPING";
   const waitingCodCollection = isShipping && payment?.status === "UNPAID" && order.paymentMethod === "COD";
   const prioritizeQrTop = !admin && order.paymentMethod === "BANK_QR" && payment?.status === "UNPAID" && order.status === "PENDING_CONFIRMATION";
@@ -169,30 +198,57 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
     {prioritizeQrTop && paymentSection}
     {admin && <section className="order-action-panel" aria-label="Thao tác xử lý đơn">
       <h3>Bước xử lý tiếp theo</h3><p>{orderNextStep(view, true)}</p>
-      {allowedActions.includes("SHIPPING") && <div className="grid gap-2 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
-        <strong className="text-xs font-bold">Thông tin giao vận (tùy chọn khi bàn giao đơn vị vận chuyển)</strong>
+      {allowedActions.includes("SHIPPING") && !hasCreatedShipment && <form className="grid gap-2 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3" onSubmit={e => {
+        e.preventDefault();
+        if (!shipCarrier.trim()) return;
+        action.mutate({
+          path: path + "/shipment",
+          body: { shippingCarrier: shipCarrier.trim(), trackingCode: shipTracking.trim(), version: order.version },
+          successMessage: `Đã tạo vận đơn ${shipCarrier.trim()} cho ${order.orderCode}. Chờ shipper lấy hàng.`,
+        });
+      }}>
+        <strong className="text-xs font-bold">Bước 1 giao vận: Tạo vận đơn &amp; gọi shipper lấy hàng</strong>
         <div className="order-reason-chips" aria-label="Chọn nhanh đơn vị vận chuyển">
           {SHIPPING_CARRIERS.map(c => <button type="button" key={c} onClick={() => setShipCarrier(c)}>{c}</button>)}
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
-          <label className="field">Đơn vị vận chuyển<input maxLength={80} placeholder="VD: GHN, GHTK, Viettel Post…" value={shipCarrier} onChange={e => setShipCarrier(e.target.value)} /></label>
-          <label className="field">Mã vận đơn<input maxLength={80} placeholder="VD: GHN889900" value={shipTracking} onChange={e => setShipTracking(e.target.value)} /></label>
+          <label className="field">Đơn vị vận chuyển<input required maxLength={80} placeholder="VD: GHN, GHTK, Viettel Post…" value={shipCarrier} onChange={e => setShipCarrier(e.target.value)} /></label>
+          <label className="field">Mã vận đơn (tùy chọn — để trống tự sinh)<input maxLength={80} placeholder="Để trống hệ thống tự sinh (VD: GHN12345678)" value={shipTracking} onChange={e => setShipTracking(e.target.value)} /></label>
+        </div>
+        <div><Button type="submit" disabled={action.isPending || !shipCarrier.trim()}>{action.isPending ? "Đang tạo vận đơn…" : "Tạo vận đơn & Gọi shipper lấy hàng"}</Button></div>
+      </form>}
+      {(isConfirmed || isShipping) && hasCreatedShipment && <div className="payment-status-banner" data-tone="info" role="status">
+        <Truck size={18} aria-hidden="true" />
+        <div className="grid gap-1">
+          <div className="payment-copy-row">
+            <strong>Đã tạo vận đơn {order.shippingCarrier || "ĐVVC"} · Mã vận đơn: {order.trackingCode}</strong>
+            <TrackingDirectionBadge direction="OUTBOUND" />
+            <button type="button" className="payment-copy-btn" onClick={() => void copyTracking(order.trackingCode!)}>
+              {copiedTracking ? <><Check size={13} aria-hidden="true" />Đã chép</> : <><Copy size={13} aria-hidden="true" />Sao chép mã vận đơn</>}
+            </button>
+          </div>
+          <p>{isConfirmed
+            ? <>Đang chờ bưu tá tới lấy hàng (bắn Postman <code>PICKED_UP</code> theo mã vận đơn này để chuyển sang Đang giao hàng, hoặc bấm xác nhận thủ công bên dưới).</>
+            : <>Shipper đang giao hàng (bắn Postman <code>DELIVERED</code> hoặc <code>RETURNED_TO_SHOP</code> theo mã vận đơn chiều đi này).</>}</p>
         </div>
       </div>}
-      <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels).map(status => <Button key={status} disabled={action.isPending} onClick={() => action.mutate({
+      <div className="order-action-buttons">{allowedActions.filter(value => value in actionLabels && (value !== "SHIPPING" || hasCreatedShipment)).map(status => <Button key={status} variant={status === "SHIPPING" ? "outline" : "primary"} disabled={action.isPending} onClick={() => action.mutate({
         path: path + "/transitions",
         body: {
           status,
           version: order.version,
           reason: "",
-          ...(status === "SHIPPING" ? { shippingCarrier: shipCarrier.trim(), trackingCode: shipTracking.trim() } : {}),
+          ...(status === "SHIPPING" ? {
+            shippingCarrier: hasCreatedShipment ? (order.shippingCarrier ?? shipCarrier.trim()) : shipCarrier.trim(),
+            trackingCode: hasCreatedShipment ? (order.trackingCode ?? shipTracking.trim()) : shipTracking.trim(),
+          } : {}),
         },
         nextStatus: status as OrderStatus,
         successMessage: `Đã cập nhật đơn ${order.orderCode} sang "${statusNames[status as keyof typeof statusNames] ?? status}".`
       })}>{action.isPending ? "Đang xử lý…" : actionLabels[status]}</Button>)}
         {waitingCodCollection && <Button type="button" variant="outline" onClick={jumpToPayment}>Xác nhận đã thu COD ({money(order.totalAmount)})</Button>}
         <a className="order-export-link" href={`#order-payment-${order.id}`}>Xem thanh toán / hoàn tiền</a></div>
-      {isShipping && <details className="order-disclosure"><summary>Cập nhật đơn vị vận chuyển / mã vận đơn</summary>
+      {(isShipping || (isConfirmed && hasCreatedShipment)) && <details className="order-disclosure"><summary>{isConfirmed ? "Đổi đơn vị vận chuyển / mã vận đơn" : "Cập nhật đơn vị vận chuyển / mã vận đơn"}</summary>
         <form className="order-action-form grid gap-2" onSubmit={e => {
           e.preventDefault();
           action.mutate({
@@ -247,8 +303,9 @@ export function OrderDetail({ view, admin = false, standalone = false, onTransit
     <div className="order-detail-columns">
       <div className="order-detail-section"><Heading className="font-bold">Thông tin nhận hàng</Heading><strong>{order.recipientName}</strong><p>{order.recipientPhone}</p><p>{order.recipientEmail}</p>
         <p>{order.shippingAddress}</p>{order.customerNote && <p>Ghi chú: {order.customerNote}</p>}
-        {(order.shippingCarrier || order.trackingCode) && <p className="mt-1 text-sm font-medium text-[var(--cobalt)]">
-          Vận chuyển: <strong>{order.shippingCarrier || "Đơn vị vận chuyển"}</strong>{order.trackingCode ? <> · Mã vận đơn: <strong>{order.trackingCode}</strong></> : null}
+        {(order.shippingCarrier || order.trackingCode) && <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--cobalt)]">
+          <span>Vận chuyển: <strong>{order.shippingCarrier || "Đơn vị vận chuyển"}</strong>{order.trackingCode ? <> · Mã vận đơn: <strong>{order.trackingCode}</strong></> : null}</span>
+          {order.trackingCode && <TrackingDirectionBadge direction="OUTBOUND" />}
         </p>}
         {!admin && allowedActions.includes("EDIT_SHIPPING_INFO") && <div className="mt-2">
           <Button type="button" size="sm" variant="outline" onClick={() => {

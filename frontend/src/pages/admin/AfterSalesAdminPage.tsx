@@ -5,9 +5,17 @@ import { ArrowRight, ClipboardCheck, Info, PackageCheck, RefreshCw, RotateCcw, U
 import { ActionNotice } from "@/components/ui/action-notice";
 import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/ui/confirm-dialog";
+import { EvidenceImageGallery } from "@/components/store/evidence-images";
 import { RefundReceipt } from "@/components/store/order-payment";
 import { OrderWorkspace } from "@/components/store/order-workspace";
-import { OrderStatusBadge, ProcessingTimeline, QueuePagination, QueueStatusFilter } from "@/components/store/order-presentation";
+import {
+  OrderStatusBadge,
+  ProcessingTimeline,
+  QueuePagination,
+  QueueStatusFilter,
+  ReturnShipmentInfoBanner,
+  WorkflowProgress,
+} from "@/components/store/order-presentation";
 import { afterSalesApi, afterSalesStatusLabel, cancelRequestStatuses, refundFilterStatuses, returnRequestStatuses, type AfterSalesRequest, type RequestType } from "@/services/after-sales";
 import { apiRequest } from "@/services/http";
 import type { RefundSummary } from "@/services/refunds";
@@ -16,18 +24,44 @@ import ExchangesAdminPage from "@/pages/admin/ExchangesAdminPage";
 
 type NotifyFn = (msg: string, type: "success" | "error") => void;
 
+const RETURN_STEPS = ["Duyệt yêu cầu", "Nhận & kiểm hàng trả", "Hoàn tiền"] as const;
 const CANCEL_PRESETS = [
   "Đã duyệt hủy đơn theo yêu cầu của khách hàng.",
   "Đơn hàng đã bàn giao đơn vị vận chuyển nên không thể hủy trực tiếp."
-];
-const RETURN_APPROVE_CHIPS = [
-  "Đã duyệt yêu cầu trả hàng, mời khách gửi sản phẩm về cửa hàng để kiểm tra.",
-  "Đã kiểm tra hàng nguyên vẹn và hoàn tất tiếp nhận trả hàng."
 ];
 const RETURN_REJECT_CHIPS = [
   "Sản phẩm đã qua sử dụng / mất tem hộp nên không đủ điều kiện trả.",
   "Đã quá thời hạn hỗ trợ trả hàng 14 ngày."
 ];
+
+function RejectDisclosure({
+  summary,
+  presets,
+  note,
+  onNoteChange,
+  busy,
+  onReject,
+}: {
+  summary: string;
+  presets: string[];
+  note: string;
+  onNoteChange: (value: string) => void;
+  busy: boolean;
+  onReject: () => void;
+}) {
+  return <details className="order-disclosure">
+    <summary>{summary}</summary>
+    <div className="grid gap-3 pt-2">
+      <div className="order-reason-chips" aria-label="Gợi ý lý do từ chối">{presets.map(text => <button type="button" key={text} disabled={busy} onClick={() => onNoteChange(text)}>{text}</button>)}</div>
+      <label className="field">Lý do từ chối (bắt buộc)
+        <textarea rows={2} maxLength={1000} value={note} disabled={busy} onChange={e => onNoteChange(e.target.value)} placeholder="Chọn gợi ý trên hoặc nhập lý do gửi khách…" />
+      </label>
+      <div className="order-action-buttons">
+        <Button variant="danger" disabled={busy || !note.trim()} title={!note.trim() ? "Nhập hoặc chọn lý do từ chối ở trên" : undefined} onClick={onReject}>Từ chối yêu cầu</Button>
+      </div>
+    </div>
+  </details>;
+}
 
 function InlineRefundReceipt({ request, refresh, notify }: { request: AfterSalesRequest; refresh: () => void; notify: NotifyFn }) {
   const query = useQuery({ queryKey: ["refunds", "request", request.refundId],
@@ -42,7 +76,10 @@ function InlineRefundReceipt({ request, refresh, notify }: { request: AfterSales
 }
 
 function RequestCard({ request, refresh, notify }: { request: AfterSalesRequest; refresh: () => void; notify: NotifyFn }) {
-  const [open, setOpen] = useState(false);
+  const active = request.status === "REQUESTED" || request.status === "APPROVED";
+  const inlineRefund = Boolean((request.type === "RETURN" || request.type === "CANCEL") && request.refundId && request.refundStatus === "PENDING");
+  const isActionable = active || inlineRefund;
+  const [open, setOpen] = useState(isActionable);
   const [note, setNote] = useState("");
   const [received, setReceived] = useState(false);
   const [restock, setRestock] = useState(true);
@@ -75,16 +112,23 @@ function RequestCard({ request, refresh, notify }: { request: AfterSalesRequest;
     onError: error => { setConfirmMode(null); notify(error.message, "error"); refresh(); }
   });
   const busy = process.isPending || quickComplete.isPending;
-  const active = request.status === "REQUESTED" || request.status === "APPROVED";
-  const inlineRefund = (request.type === "RETURN" || request.type === "CANCEL") && request.refundId && request.refundStatus === "PENDING";
+  const returnTerminated = request.status === "REJECTED"
+    ? "Yêu cầu trả hàng đã bị từ chối."
+    : request.status === "CANCELLED"
+      ? "Khách đã rút yêu cầu trả hàng."
+      : null;
+  const returnAllDone = request.status === "COMPLETED" && request.refundStatus === "COMPLETED";
+  const returnCurrentStep = request.status === "REQUESTED" ? 0 : request.status === "APPROVED" ? 1 : 2;
   const nextStep = request.status === "REQUESTED"
-    ? (request.type === "CANCEL" ? "Cần duyệt hủy hoặc từ chối" : "Duyệt chờ gửi hàng hoặc hoàn tất ngay tại quầy")
-    : request.status === "APPROVED" ? "Chờ nhận và kiểm tra hàng khách trả"
-    : inlineRefund ? "Chờ hoàn tiền cho khách" : "Yêu cầu đã kết thúc";
-  const presets = request.type === "CANCEL"
-    ? CANCEL_PRESETS
-    : request.status === "REQUESTED" ? [...RETURN_APPROVE_CHIPS, ...RETURN_REJECT_CHIPS] : RETURN_REJECT_CHIPS;
-  return <article className="ops-card" data-active={active || !!inlineRefund}>
+    ? (request.type === "CANCEL" ? "Cần duyệt hủy đơn" : "Bước 1/3 · Xem ảnh minh chứng & duyệt yêu cầu")
+    : request.status === "APPROVED"
+      ? "Bước 2/3 · Nhận & kiểm hàng trả để lập khoản hoàn"
+      : inlineRefund ? (request.type === "RETURN" ? "Bước 3/3 · Chờ chuyển khoản hoàn tiền cho khách" : "Chờ chuyển khoản hoàn tiền cho khách") : "Yêu cầu đã kết thúc";
+  const handleReceivedChange = (next: boolean) => {
+    setReceived(next);
+    if (next) setRestock(true);
+  };
+  return <article className="ops-card" data-active={isActionable}>
     <ConfirmActionDialog
       open={confirmMode !== null}
       onOpenChange={next => { if (!next) setConfirmMode(null); }}
@@ -120,39 +164,79 @@ function RequestCard({ request, refresh, notify }: { request: AfterSalesRequest;
     <div className="ops-card-meta"><strong>{request.customerName}</strong><span>{request.customerEmail}</span><time>{dateTime(request.createdAt)}</time></div>
     {request.type === "RETURN" && <div className="ops-card-facts"><div><strong>{request.productName} × {request.quantity}</strong><p>{request.color} · Size {request.size}</p></div><div className="ops-card-money"><small>{request.refundId ? "Khoản hoàn đã lập" : "Tiền hoàn dự kiến"}</small><strong>{money(request.refundAmount)}</strong></div></div>}
     <div className="ops-reason"><strong>LÝ DO KHÁCH GỬI</strong><p>{request.reason}</p></div>
-    {request.type === "RETURN" && request.returnTrackingCode && <p className="order-guidance">Khách đã gửi hàng trả qua <strong>{request.returnCarrier}</strong> · Mã vận đơn: <strong>{request.returnTrackingCode}</strong></p>}
+    {request.type === "RETURN" && <EvidenceImageGallery keys={request.evidenceImages} />}
+    {request.type === "RETURN" && (request.returnTrackingCode || request.returnDeliveryStatus === "DELIVERED_TO_SHOP") && <ReturnShipmentInfoBanner
+      admin
+      carrier={request.returnCarrier}
+      trackingCode={request.returnTrackingCode}
+      deliveryStatus={request.returnDeliveryStatus}
+      shippedAt={request.returnShippedAt}
+      deliveredAt={request.returnDeliveredAt}
+    />}
     {request.type === "CANCEL" && Number(request.refundAmount) > 0 && <p>Tiền hoàn {request.refundId ? "đã lập" : "dự kiến"}: <strong>{money(request.refundAmount)}</strong></p>}
     {request.refundId && <OrderStatusBadge status={request.refundStatus ?? "PENDING"} label={request.refundStatus === "COMPLETED" ? "Đã hoàn tiền" : request.refundStatus === "FAILED" ? "Hoàn tiền thất bại" : "Chờ quản lý hoàn tiền"} />}
-    {inlineRefund && <div className="ops-processing">
-      <p className="order-guidance">Xác nhận hoàn tiền ngay tại đây sau khi đã chuyển trả {money(request.refundAmount)} cho khách (không cần chuyển sang tab Hoàn tiền):</p>
-      <InlineRefundReceipt request={request} refresh={refresh} notify={notify} />
-    </div>}
-    <div className="ops-card-actions"><span>{nextStep}</span><Button variant={active ? "primary" : "outline"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Thu gọn" : active ? "Mở xử lý yêu cầu" : "Xem lịch sử"}<ArrowRight size={15} aria-hidden="true" /></Button></div>
+    {request.type === "RETURN" && <WorkflowProgress
+      steps={RETURN_STEPS}
+      currentStep={returnCurrentStep}
+      allDone={returnAllDone}
+      terminatedMessage={returnTerminated}
+      ariaLabel="Tiến trình xử lý trả hàng"
+    />}
+    <div className="ops-card-actions"><span>{nextStep}</span><Button variant={isActionable ? "primary" : "outline"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Thu gọn" : isActionable ? "Mở xử lý yêu cầu" : "Xem lịch sử"}<ArrowRight size={15} aria-hidden="true" /></Button></div>
     {open && <div className="ops-processing">
       <Link className="order-export-link" to={`/admin/hau-mai?tab=orders&status=&q=${encodeURIComponent(request.orderCode)}`}>Xem đơn hàng gốc →</Link>
       {request.staffNote && <div className="order-guidance">Ghi chú gần nhất: {request.staffNote}</div>}
-      {active && <>
-        <div className="order-reason-chips" aria-label="Gợi ý ghi chú xử lý">{presets.map(text => <button type="button" key={text} onClick={() => setNote(text)}>{text}</button>)}</div>
-        <label className="field">Ghi chú cho khách <span>(tùy chọn khi Duyệt/Hoàn tất, bắt buộc khi Từ chối)</span><textarea rows={2} maxLength={1000} value={note} disabled={busy} onChange={e => setNote(e.target.value)} placeholder="Để trống nếu dùng thông báo mặc định, hoặc nhập lý do khi từ chối…" /></label>
-        {request.type === "RETURN" && request.status === "REQUESTED" && <label><input type="checkbox" checked={restock} disabled={busy} onChange={e => setRestock(e.target.checked)} /> Nhập lại hàng trả vào tồn kho (nếu hoàn tất ngay tại quầy)</label>}
-        {request.type === "RETURN" && request.status === "APPROVED" && <>
-          <label><input type="checkbox" checked={received} disabled={busy} onChange={e => { setReceived(e.target.checked); if (e.target.checked) setRestock(true); }} /> Đã nhận và kiểm tra hàng khách gửi trả</label>
-          <label><input type="checkbox" checked={restock} disabled={busy || !received} onChange={e => setRestock(e.target.checked)} /> Hàng còn bán được, nhập lại tồn kho</label>
-          <p className="order-guidance">Hoàn tất tiếp nhận sẽ tạo khoản chờ hoàn tiền. Quản trị viên có thể xác nhận hoàn tiền ngay trên thẻ này.</p>
+      {isActionable && <section className="order-action-panel" aria-label="Bước xử lý tiếp theo">
+        {request.type === "CANCEL" && request.status === "REQUESTED" && <>
+          <h3>Bước xử lý tiếp theo · Duyệt yêu cầu hủy đơn</h3>
+          <p>Đơn chưa giao cho đơn vị vận chuyển. Duyệt sẽ hủy đơn và hoàn tồn kho ngay.</p>
+          <div className="order-action-buttons">
+            <Button disabled={busy} onClick={() => setConfirmMode("approve-cancel")}>{busy ? "Đang xử lý…" : "Duyệt hủy đơn"}</Button>
+          </div>
+          <RejectDisclosure summary="Từ chối yêu cầu hủy" presets={CANCEL_PRESETS} note={note} onNoteChange={setNote} busy={busy} onReject={() => process.mutate("REJECTED")} />
         </>}
-        <div className="order-action-buttons">
-          {request.status === "REQUESTED" && request.type === "CANCEL" && <Button disabled={busy} onClick={() => setConfirmMode("approve-cancel")}>{busy ? "Đang xử lý…" : "Duyệt hủy đơn"}</Button>}
-          {request.status === "REQUESTED" && request.type === "RETURN" && <>
-            <Button disabled={busy} onClick={() => process.mutate("APPROVED")}>Duyệt chờ gửi hàng</Button>
-            <Button variant="outline" disabled={busy} onClick={() => setConfirmMode("quick-return")}>Hoàn tất nhận hàng ngay</Button>
-          </>}
-          {request.status === "APPROVED" && <Button disabled={busy || !received} onClick={() => setConfirmMode("complete-return")}>Hoàn tất nhận hàng trả</Button>}
-          <Button variant="danger" disabled={busy || !note.trim()} title={!note.trim() ? "Nhập hoặc chọn lý do từ chối ở trên" : undefined} onClick={() => process.mutate("REJECTED")}>Từ chối yêu cầu</Button>
-        </div>
-        {!note.trim() && <small>Mẹo: Bấm Duyệt / Hoàn tất không cần gõ ghi chú; chỉ cần nhập hoặc chọn gợi ý khi Từ chối.</small>}
-      </>}
+        {request.type === "CANCEL" && inlineRefund && <>
+          <h3>Bước xử lý tiếp theo · Hoàn tiền đơn đã hủy ({money(request.refundAmount)})</h3>
+          <p>Chuyển khoản theo số tài khoản bên dưới rồi nhập mã giao dịch để hoàn tất.</p>
+          <InlineRefundReceipt request={request} refresh={refresh} notify={notify} />
+        </>}
+        {request.type === "RETURN" && request.status === "REQUESTED" && <>
+          <h3>Bước 1/3 · Xem ảnh minh chứng &amp; Duyệt yêu cầu trả hàng</h3>
+          <p>Kiểm tra ảnh khách chụp ở trên. Nếu hợp lệ, bấm duyệt để chuyển sang bước nhận và kiểm tra hàng trả.</p>
+          <div className="order-action-buttons">
+            <Button disabled={busy} onClick={() => process.mutate("APPROVED")}>{busy ? "Đang xử lý…" : "Duyệt yêu cầu trả hàng"}</Button>
+          </div>
+          <details className="order-disclosure">
+            <summary>Khách mang giày trả trực tiếp tại quầy (hoàn tất ngay)</summary>
+            <div className="grid gap-3 pt-2">
+              <label className="flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" checked={restock} disabled={busy} onChange={e => setRestock(e.target.checked)} /> Nhập lại hàng trả vào tồn kho</label>
+              <div className="order-action-buttons">
+                <Button variant="outline" disabled={busy} onClick={() => setConfirmMode("quick-return")}>Hoàn tất nhận hàng ngay</Button>
+              </div>
+            </div>
+          </details>
+          <RejectDisclosure summary="Từ chối yêu cầu trả hàng" presets={RETURN_REJECT_CHIPS} note={note} onNoteChange={setNote} busy={busy} onReject={() => process.mutate("REJECTED")} />
+        </>}
+        {request.type === "RETURN" && request.status === "APPROVED" && <>
+          <h3>Bước 2/3 · Nhận &amp; kiểm tra hàng trả tại kho</h3>
+          <p>Mở kiện hàng khách gửi về (không cần bắn Postman), đối chiếu với ảnh minh chứng, tích kiểm tra rồi bấm lập khoản hoàn tiền.</p>
+          <div className="grid gap-2">
+            <label className="flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" checked={received} disabled={busy} onChange={e => handleReceivedChange(e.target.checked)} /> Đã nhận và kiểm tra hàng khách gửi trả</label>
+            <label className="flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" checked={restock} disabled={busy || !received} onChange={e => setRestock(e.target.checked)} /> Hàng còn bán được, nhập lại tồn kho</label>
+          </div>
+          <div className="order-action-buttons">
+            <Button disabled={busy || !received} onClick={() => setConfirmMode("complete-return")}>Xác nhận đã nhận hàng trả &amp; Lập khoản hoàn</Button>
+          </div>
+          <RejectDisclosure summary="Hàng gửi về không đạt điều kiện (Từ chối trả hàng)" presets={RETURN_REJECT_CHIPS} note={note} onNoteChange={setNote} busy={busy} onReject={() => process.mutate("REJECTED")} />
+        </>}
+        {request.type === "RETURN" && inlineRefund && <>
+          <h3>Bước 3/3 · Chuyển khoản hoàn tiền cho khách ({money(request.refundAmount)})</h3>
+          <p>Chuyển khoản theo số tài khoản bên dưới rồi nhập mã giao dịch để hoàn tất yêu cầu trả hàng.</p>
+          <InlineRefundReceipt request={request} refresh={refresh} notify={notify} />
+        </>}
+      </section>}
       {(process.error || quickComplete.error) && <p role="alert">{(process.error || quickComplete.error)?.message} <Button variant="outline" onClick={refresh}>Tải lại yêu cầu</Button></p>}
-      <details className="order-disclosure" open={!active}><summary>Lịch sử xử lý · {request.history.length} cập nhật</summary><ProcessingTimeline events={request.history.map(event => ({ status: event.status, label: afterSalesStatusLabel(request.type, event.status), time: event.occurredAt, note: event.note, actor: event.actorName }))} /></details>
+      <details className="order-disclosure" open={!isActionable}><summary>Lịch sử xử lý · {request.history.length} cập nhật</summary><ProcessingTimeline events={request.history.map(event => ({ status: event.status, label: afterSalesStatusLabel(request.type, event.status), time: event.occurredAt, note: event.note, actor: event.actorName }))} /></details>
     </div>}
   </article>;
 }
@@ -169,7 +253,7 @@ function RequestQueue({ type, statusCounts }: { type: RequestType; statusCounts?
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);
   const notify: NotifyFn = useCallback((message, typeNotice) => setNotice({ id: ++noticeId.current, message, type: typeNotice }), []);
-  const query = useQuery({ queryKey: ["after-sales", "queue", type, orderId ?? "", status, page], queryFn: () => afterSalesApi.list(true, orderId, type, status, page), refetchInterval: 30000 });
+  const query = useQuery({ queryKey: ["after-sales", "queue", type, orderId ?? "", status, page], queryFn: () => afterSalesApi.list(true, orderId, type, status, page), refetchInterval: 5000, refetchIntervalInBackground: true });
   const refresh = () => { for (const key of ["after-sales", "orders", "payment", "refunds", "catalog", "exchanges", "exchange-options"]) void client.invalidateQueries({ queryKey: [key] }); };
   const labels: Record<string, string> = type === "CANCEL"
     ? { REQUESTED: cancelRequestStatuses.REQUESTED, COMPLETED: cancelRequestStatuses.COMPLETED, REJECTED: cancelRequestStatuses.REJECTED }
@@ -194,7 +278,7 @@ function RefundQueue({ statusCounts }: { statusCounts?: Record<string, number> }
   const noticeId = useRef(0);
   const closeNotice = useCallback(() => setNotice(null), []);
   const notify: NotifyFn = useCallback((message, typeNotice) => setNotice({ id: ++noticeId.current, message, type: typeNotice }), []);
-  const query = useQuery({ queryKey: ["after-sales", "refunds", status, page], queryFn: () => afterSalesApi.refunds(status, page), refetchInterval: 30000 });
+  const query = useQuery({ queryKey: ["after-sales", "refunds", status, page], queryFn: () => afterSalesApi.refunds(status, page), refetchInterval: 5000, refetchIntervalInBackground: true });
   const refresh = () => { for (const key of ["after-sales", "orders", "payment", "refunds"]) void client.invalidateQueries({ queryKey: [key] }); };
   const badgeLabels: Record<string, string> = { ...refundFilterStatuses, FAILED: "Thất bại" };
   return <section className="ops-page">
@@ -230,7 +314,7 @@ export default function AfterSalesAdminPage() {
   const [params, setParams] = useSearchParams();
   const value = params.get("tab") ?? "orders";
   const tab = Object.hasOwn(tabs, value) ? value : "orders";
-  const countsQuery = useQuery({ queryKey: ["after-sales", "pending-counts"], queryFn: () => afterSalesApi.pendingCounts(), refetchInterval: 15000 });
+  const countsQuery = useQuery({ queryKey: ["after-sales", "pending-counts"], queryFn: () => afterSalesApi.pendingCounts(), refetchInterval: 3000, refetchIntervalInBackground: true });
   const counts = countsQuery.data;
   const tabCount: Record<keyof typeof tabs, number> = {
     orders: (counts?.orders ?? 0) + (counts?.paymentClaims ?? 0),

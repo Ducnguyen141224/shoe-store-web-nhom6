@@ -134,6 +134,15 @@ public class CheckoutPricingService {
         try { return json.writeValueAsString(value); }
         catch (Exception e) { throw new IllegalStateException("Không mã hóa được dữ liệu đơn.", e); }
     }
+    public List<String> decodeStringList(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) return List.of();
+        try {
+            List<String> values = json.readValue(rawJson, new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
+            return values == null ? List.of() : values;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
     public static String hash(String value) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(value.getBytes(StandardCharsets.UTF_8))); }

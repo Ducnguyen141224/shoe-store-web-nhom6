@@ -900,3 +900,37 @@ SET a.return_variant_id=i.variant_id,a.updated_at=a.updated_at WHERE a.request_t
 ALTER TABLE exchange_events MODIFY actor_id BIGINT UNSIGNED NULL;
 ALTER TABLE exchange_requests
   ADD INDEX IF NOT EXISTS ix_exchange_shipping_receipt (status,outbound_shipped_at,id);
+
+-- V25: customer evidence images (1-5 photos) and two-way carrier webhook tracking for exchanges & returns.
+ALTER TABLE exchange_requests
+  ADD COLUMN IF NOT EXISTS evidence_images_json LONGTEXT NULL CHECK (evidence_images_json IS NULL OR JSON_VALID(evidence_images_json)),
+  ADD COLUMN IF NOT EXISTS return_delivery_status VARCHAR(24) NULL,
+  ADD COLUMN IF NOT EXISTS return_delivered_at DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS outbound_delivery_status VARCHAR(24) NULL,
+  ADD INDEX IF NOT EXISTS ix_exchange_return_tracking (return_tracking_code),
+  ADD INDEX IF NOT EXISTS ix_exchange_outbound_tracking (outbound_tracking_code);
+
+ALTER TABLE exchange_requests DROP CONSTRAINT IF EXISTS ck_exchange_return_delivery_status;
+ALTER TABLE exchange_requests ADD CONSTRAINT ck_exchange_return_delivery_status
+  CHECK (return_delivery_status IS NULL OR return_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED_TO_SHOP','PICKUP_FAILED'));
+
+ALTER TABLE exchange_requests DROP CONSTRAINT IF EXISTS ck_exchange_outbound_delivery_status;
+ALTER TABLE exchange_requests ADD CONSTRAINT ck_exchange_outbound_delivery_status
+  CHECK (outbound_delivery_status IS NULL OR outbound_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED','RETURNED_TO_SHOP'));
+
+ALTER TABLE exchange_events
+  ADD COLUMN IF NOT EXISTS actor_name_override VARCHAR(160) NULL;
+
+ALTER TABLE after_sales_requests
+  ADD COLUMN IF NOT EXISTS evidence_images_json LONGTEXT NULL CHECK (evidence_images_json IS NULL OR JSON_VALID(evidence_images_json)),
+  ADD COLUMN IF NOT EXISTS return_delivery_status VARCHAR(24) NULL,
+  ADD COLUMN IF NOT EXISTS return_delivered_at DATETIME(6) NULL,
+  ADD INDEX IF NOT EXISTS ix_after_sales_return_tracking (return_tracking_code);
+
+ALTER TABLE after_sales_requests DROP CONSTRAINT IF EXISTS ck_after_sales_return_delivery_status;
+ALTER TABLE after_sales_requests ADD CONSTRAINT ck_after_sales_return_delivery_status
+  CHECK (return_delivery_status IS NULL OR return_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED_TO_SHOP','PICKUP_FAILED'));
+
+ALTER TABLE after_sales_events
+  MODIFY COLUMN actor_id BIGINT UNSIGNED NULL,
+  ADD COLUMN IF NOT EXISTS actor_name_override VARCHAR(160) NULL;

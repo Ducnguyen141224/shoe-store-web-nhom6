@@ -283,6 +283,7 @@ public class OrderWorkflowService {
             if (next == OrderStatus.SHIPPING) {
                 String carrier = shippingCarrier == null || shippingCarrier.isBlank() ? null : shippingCarrier.trim();
                 String tracking = trackingCode == null || trackingCode.isBlank() ? null : trackingCode.trim();
+                if (tracking != null) ensureUniqueTrackingCode(tracking, id);
                 if (carrier != null) order.setShippingCarrier(carrier);
                 if (tracking != null) order.setTrackingCode(tracking);
                 if ((historyReason == null || historyReason.isBlank()) && (carrier != null || tracking != null)) {
@@ -297,6 +298,31 @@ public class OrderWorkflowService {
         });
     }
 
+    public OrderView createShipment(long id, String shippingCarrier, String rawTrackingCode, long version, long actor) {
+        return orderTransaction(id, actor, s -> {
+            Order order = owned(id, actor, true, true);
+            checkVersion(order, version);
+            var payment = payment(order, true);
+            if (order.getStatus() != OrderStatus.CONFIRMED)
+                throw conflict("SHIPMENT_NOT_ALLOWED", "Chỉ tạo vận đơn khi đơn hàng ở trạng thái Đã xác nhận.");
+            var pendingCancel = data.one("SELECT id FROM after_sales_requests WHERE order_id=? AND request_type='CANCEL' AND status='REQUESTED' FOR UPDATE", id);
+            if (pendingCancel != null && pendingCancel.get("id") != null)
+                throw conflict("CANCELLATION_PENDING", "Đơn có yêu cầu hủy chờ duyệt. Hãy xử lý tại Hủy / Đổi / Trả trước.");
+            if (order.getPaymentMethod() == PaymentMethod.BANK_QR && !"PAID".equals(payment.get("status")))
+                throw conflict("PAYMENT_REQUIRED", "Đơn QR cần xác nhận thanh toán trước khi tạo vận đơn.");
+            String carrier = shippingCarrier.trim();
+            String tracking = resolveUniqueTrackingCode(carrier, rawTrackingCode, id);
+            order.setShippingCarrier(carrier);
+            order.setTrackingCode(tracking);
+            touch(order);
+            String note = "Đã tạo vận đơn " + carrier + " · MVĐ: " + tracking + " — Chờ shipper lấy hàng";
+            history(order, OrderStatus.CONFIRMED, OrderStatus.CONFIRMED, actor, note);
+            outbox(order, "ORDER_UPDATED", "shipment-" + id + "-" + order.getVersion(),
+                    "Đã tạo vận đơn " + carrier + " (" + tracking + "), chờ bàn giao bưu tá.", (String) payment.get("status"));
+            return view(order, true);
+        });
+    }
+
     public OrderView updateTracking(long id, String shippingCarrier, String trackingCode, long version, long actor) {
         return orderTransaction(id, actor, s -> {
             Order order = owned(id, actor, true, true);
@@ -305,6 +331,7 @@ public class OrderWorkflowService {
                 throw conflict("TRACKING_NOT_EDITABLE", "Chỉ cập nhật mã vận đơn khi đơn đã xác nhận hoặc đang giao hàng.");
             String carrier = shippingCarrier == null || shippingCarrier.isBlank() ? null : shippingCarrier.trim();
             String tracking = trackingCode == null || trackingCode.isBlank() ? null : trackingCode.trim();
+            if (tracking != null) ensureUniqueTrackingCode(tracking, id);
             order.setShippingCarrier(carrier);
             order.setTrackingCode(tracking);
             touch(order);
@@ -357,6 +384,14 @@ public class OrderWorkflowService {
     }
 
     private OrderView cancelInside(Order order, Map<String,Object> payment, String reason, Long actor, boolean admin, boolean returnedStockReceived, boolean closePendingCancel) {
+        return cancelInside(order, payment, reason, actor, null, admin, returnedStockReceived, closePendingCancel);
+    }
+
+    OrderView cancelFromWebhook(Order order, Map<String, Object> payment, String carrierLabel, String reason) {
+        return cancelInside(order, payment, reason, null, carrierLabel, true, true, true);
+    }
+
+    private OrderView cancelInside(Order order, Map<String,Object> payment, String reason, Long actor, String actorNameOverride, boolean admin, boolean returnedStockReceived, boolean closePendingCancel) {
         if (reason == null || reason.isBlank() || reason.length() > 1000)
             throw conflict("REASON_REQUIRED", "Cần lý do hủy tối đa 1000 ký tự.");
         if (order.getStatus() != OrderStatus.PENDING_CONFIRMATION
@@ -422,7 +457,7 @@ public class OrderWorkflowService {
         }
         order.setStatus(OrderStatus.CANCELLED);
         touch(order);
-        history(order, before, order.getStatus(), actor, reason);
+        history(order, before, order.getStatus(), actor, actorNameOverride, reason);
         outbox(order, "ORDER_CANCELLED", "cancel-" + order.getId(), reason, nextPaymentStatus);
         return view(order, admin);
     }
@@ -524,10 +559,16 @@ public class OrderWorkflowService {
         catch (Exception e) { throw conflict("INVALID_SNAPSHOT", "Snapshot voucher không hợp lệ."); }
     }
     private void history(Order order, OrderStatus before, OrderStatus after, Long actor, String reason) {
+        history(order, before, after, actor, null, reason);
+    }
+    void history(Order order, OrderStatus before, OrderStatus after, Long actor, String actorNameOverride, String reason) {
         var user = actor == null ? null : data.one("SELECT full_name FROM users WHERE id=?",actor);
+        String actorName = user != null && user.get("full_name") != null
+                ? String.valueOf(user.get("full_name"))
+                : (actorNameOverride != null && !actorNameOverride.isBlank() ? actorNameOverride : "Hệ thống");
         data.update("INSERT INTO order_status_history(order_id,from_status,to_status,actor_id,actor_name_snapshot,reason) VALUES(?,?,?,?,?,?)",
                 order.getId(), before == null ? null : before.name(), after.name(), actor,
-                user == null ? "Hệ thống" : user.get("full_name"), reason);
+                actorName, reason);
         data.update("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,change_summary) VALUES(?,?,?,?,?)",
                 actor,"ORDER_" + after.name(),"ORDER",order.getId().toString(),
                 pricing.encode(Map.of("reason",reason == null ? "" : reason,
@@ -536,7 +577,7 @@ public class OrderWorkflowService {
     private void outbox(Order order, String template, String key) {
         outbox(order, template, key, null, null);
     }
-    private void outbox(Order order, String template, String key, String reason, String paymentStatus) {
+    void outbox(Order order, String template, String key, String reason, String paymentStatus) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("orderId", order.getId().toString());
         payload.put("orderCode", order.getOrderCode());
@@ -548,7 +589,20 @@ public class OrderWorkflowService {
         data.update("INSERT INTO email_outbox(event_key,user_id,template_code,recipient_email,payload) VALUES(?,?,?,?,?)",
                 key, order.getUserId(), template, order.getRecipientEmail(), pricing.encode(payload));
     }
-    private OrderView view(Order order, boolean admin) {
+    <T> T runOrderTransaction(long id, Long actor,
+            java.util.function.Function<org.springframework.transaction.TransactionStatus, T> work) {
+        return orderTransaction(id, actor, work);
+    }
+    Order lockedOrder(long id) {
+        return orders.findLockedById(id).orElseThrow(OrderNotFoundException::new);
+    }
+    Map<String, Object> lockedPayment(Order order) {
+        return payment(order, true);
+    }
+    void touchOrder(Order order) {
+        touch(order);
+    }
+    OrderView view(Order order, boolean admin) {
         var payment = data.one("SELECT status,method,amount,reference,due_at,cancel_after_at,claim_status,claim_reference,claim_note,claim_staff_note,claimed_at FROM payments WHERE order_id=?", order.getId());
         if (payment != null && payment.get("amount") != null) payment.put("amount", payment.get("amount").toString());
         if (payment != null && "REFUND_PENDING".equals(payment.get("status"))) {
@@ -564,11 +618,34 @@ public class OrderWorkflowService {
         if (admin) {
             if (List.of(OrderStatus.PENDING_CONFIRMATION,OrderStatus.CONFIRMED).contains(order.getStatus()) && "UNPAID".equals(paid)) actions.add("EDIT_ITEMS");
             if (order.getStatus() == OrderStatus.PENDING_CONFIRMATION && (order.getPaymentMethod() == PaymentMethod.COD || "PAID".equals(paid))) actions.add("CONFIRMED");
-            if (order.getStatus() == OrderStatus.CONFIRMED && (order.getPaymentMethod() == PaymentMethod.COD || "PAID".equals(paid))) actions.add("SHIPPING");
+            if (order.getStatus() == OrderStatus.CONFIRMED && (order.getPaymentMethod() == PaymentMethod.COD || "PAID".equals(paid))) {
+                if (order.getTrackingCode() == null || order.getTrackingCode().isBlank()) actions.add("CREATE_SHIPMENT");
+                actions.add("SHIPPING");
+            }
             if (order.getStatus() == OrderStatus.SHIPPING && "PAID".equals(paid)) actions.add("COMPLETED");
         } else actions.add("REORDER");
         return new OrderView(mapper.toDetailResponse(order, items.findAllByOrder_IdOrderByIdAsc(order.getId())),
                 payment, data.query("SELECT from_status,to_status,reason,occurred_at FROM order_status_history WHERE order_id=? ORDER BY occurred_at,id", order.getId()), actions);
+    }
+
+    private void ensureUniqueTrackingCode(String trackingCode, long orderId) {
+        String normalized = TrackingCodeSupport.normalize(trackingCode);
+        if (normalized != null && TrackingCodeSupport.usedElsewhereForOrder(data::one, normalized, orderId))
+            throw conflict("DUPLICATE_TRACKING_CODE", "Mã vận đơn đã được gắn cho đơn hàng hoặc vận đơn khác.");
+    }
+
+    private String resolveUniqueTrackingCode(String carrier, String rawTrackingCode, long orderId) {
+        String normalized = TrackingCodeSupport.normalize(rawTrackingCode);
+        if (normalized != null) {
+            ensureUniqueTrackingCode(normalized, orderId);
+            return normalized;
+        }
+        try {
+            return TrackingCodeSupport.generateUnique(carrier,
+                    candidate -> TrackingCodeSupport.usedElsewhereForOrder(data::one, candidate, null));
+        } catch (CatalogException ex) {
+            throw conflict(ex.getCode(), ex.getMessage());
+        }
     }
 
     private static final char[] ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ".toCharArray();

@@ -38,6 +38,11 @@ public class AdminOrderController {
             @AuthenticationPrincipal UserIdPrincipal principal, @Valid @RequestBody OrderMutationRequest.Tracking request) {
         return workflow.updateTracking(id,request.shippingCarrier(),request.trackingCode(),request.version(),principal.getUserId());
     }
+    @PostMapping("/{id}/shipment")
+    public OrderWorkflowService.OrderView createShipment(@PathVariable long id,
+            @AuthenticationPrincipal UserIdPrincipal principal, @Valid @RequestBody OrderMutationRequest.CreateShipment request) {
+        return workflow.createShipment(id,request.shippingCarrier(),request.trackingCode(),request.version(),principal.getUserId());
+    }
     @PostMapping("/{id}/cancel")
     public OrderWorkflowService.OrderView cancel(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal,
             @Valid @RequestBody OrderMutationRequest.Cancel request) {

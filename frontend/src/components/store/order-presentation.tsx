@@ -1,10 +1,85 @@
 import { useState, type ReactNode } from "react";
-import { Check, CheckCircle2, Clock3, MapPin, RotateCcw, Truck, XCircle } from "lucide-react";
+import { Check, CheckCircle2, Clock3, Copy, MapPin, RotateCcw, Truck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dateTime, paymentNames, statusNames, type OrderStatus, type OrderView } from "@/services/order-api";
 import "./order-management.css";
 
 export const SHIPPING_CARRIERS = ["GHN", "GHTK", "Viettel Post", "J&T Express"] as const;
+
+export function CopyTrackingButton({ code, label = "Sao chép mã vận đơn" }: { code: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = code;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+  return <button type="button" className="payment-copy-btn" onClick={() => void copy()}>
+    {copied ? <><Check size={13} aria-hidden="true" />Đã chép</> : <><Copy size={13} aria-hidden="true" />{label}</>}
+  </button>;
+}
+
+export function TrackingDirectionBadge({ direction }: { direction: "OUTBOUND" | "RETURN" }) {
+  const outbound = direction === "OUTBOUND";
+  return <span
+    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-tight ${
+      outbound
+        ? "border-[color-mix(in_srgb,var(--cobalt)_35%,transparent)] bg-[color-mix(in_srgb,var(--cobalt)_10%,var(--order-panel))] text-[var(--cobalt)]"
+        : "border-[color-mix(in_srgb,var(--order-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--order-warning)_11%,var(--order-panel))] text-[var(--order-warning)]"
+    }`}
+  >
+    {outbound ? "Chiều đi · Shop → Khách" : "Chiều về · Khách → Shop"}
+  </span>;
+}
+
+export function ReturnShipmentInfoBanner({
+  carrier,
+  trackingCode,
+  deliveryStatus,
+  shippedAt,
+  deliveredAt,
+  admin = false,
+}: {
+  carrier?: string | null;
+  trackingCode?: string | null;
+  deliveryStatus?: string | null;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
+  admin?: boolean;
+}) {
+  const delivered = deliveryStatus === "DELIVERED_TO_SHOP";
+  if (!trackingCode && !delivered) return null;
+  const tone = delivered ? "success" : "info";
+  const headline = delivered
+    ? `Đã nhận & kiểm tra hàng tại kho${trackingCode ? ` (${carrier || "ĐVVC"} · ${trackingCode})` : ""}`
+    : `Khách gửi hàng về: ${carrier || "ĐVVC"} · ${trackingCode}`;
+  const hint = delivered
+    ? `Cửa hàng đã xác nhận nhận hàng hoàn/đổi${deliveredAt ? ` lúc ${dateTime(deliveredAt)}` : ""}.`
+    : (admin
+      ? `Khách đã báo gửi hàng${shippedAt ? ` lúc ${dateTime(shippedAt)}` : ""}. Khi nhận được kiện tại kho, bấm xác nhận ở khung xử lý bên dưới (không dùng Postman chiều về).`
+      : `Bạn đã báo gửi hàng về kho SOLEVA${shippedAt ? ` lúc ${dateTime(shippedAt)}` : ""}.`);
+  return <div className="payment-status-banner" data-tone={tone} role="status">
+    <Truck size={18} aria-hidden="true" />
+    <div className="grid gap-1">
+      <div className="payment-copy-row">
+        <strong>{headline}</strong>
+        {trackingCode && <TrackingDirectionBadge direction="RETURN" />}
+        {admin && trackingCode && <CopyTrackingButton code={trackingCode} />}
+      </div>
+      <p>{hint}</p>
+    </div>
+  </div>;
+}
 
 export const DEFAULT_RETURN_WAREHOUSE = {
   name: "Kho Hậu Mãi SOLEVA",
@@ -65,10 +140,13 @@ export function ReturnShipmentBox({
   const [tracking, setTracking] = useState(returnTrackingCode ?? "");
   return <div className="grid gap-3 rounded-lg border border-[var(--order-border)] bg-[var(--order-soft)] p-3">
     <ReturnWarehouseHeader warehouseName={warehouseName} warehousePhone={warehousePhone} warehouseAddress={warehouseAddress} />
-    {returnTrackingCode ? <p className="text-xs font-medium text-[var(--order-success)]">
-      Đã báo gửi hàng qua <strong>{returnCarrier}</strong> · Mã vận đơn: <strong>{returnTrackingCode}</strong>
-      {returnShippedAt ? ` (${dateTime(returnShippedAt)})` : ""}
-    </p> : <form className="grid gap-2 border-t border-[var(--order-border)] pt-2" onSubmit={e => {
+    {returnTrackingCode ? <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--order-success)]">
+      <TrackingDirectionBadge direction="RETURN" />
+      <span>
+        Đã báo gửi hàng qua <strong>{returnCarrier}</strong> · Mã vận đơn: <strong>{returnTrackingCode}</strong>
+        {returnShippedAt ? ` (${dateTime(returnShippedAt)})` : ""}
+      </span>
+    </div> : <form className="grid gap-2 border-t border-[var(--order-border)] pt-2" onSubmit={e => {
       e.preventDefault();
       if (submitDisabled || !carrier.trim() || !tracking.trim()) return;
       onSubmitShipment(carrier, tracking);
@@ -91,7 +169,7 @@ export function ReturnShipmentBox({
 export function OrderStatusBadge({ status, label, payment = false }: { status: string; label?: string; payment?: boolean }) {
   const tone = ["CANCELLED", "REJECTED", "FAILED", "DELIVERY_FAILED"].includes(status) ? "danger"
     : ["COMPLETED", "PAID", "REFUNDED"].includes(status) ? "success"
-    : ["PENDING_CONFIRMATION", "REQUESTED", "PENDING", "UNPAID", "REFUND_PENDING", "CLAIM_REPORTED"].includes(status) ? "waiting" : "info";
+    : ["PENDING_CONFIRMATION", "REQUESTED", "PENDING", "UNPAID", "REFUND_PENDING", "CLAIM_REPORTED", "AWAITING_PICKUP"].includes(status) ? "waiting" : "info";
   const Icon = tone === "danger" ? XCircle : tone === "success" ? CheckCircle2 : status === "SHIPPING" ? Truck : status.includes("REFUND") ? RotateCcw : Clock3;
   return <span className="order-state-badge" data-tone={tone}><Icon size={15} aria-hidden="true" />{label ?? (payment ? paymentNames[status] : statusNames[status as OrderStatus]) ?? status}</span>;
 }
@@ -117,7 +195,11 @@ export function orderNextStep({ order, payment, allowedActions }: OrderView, adm
         : "Đang giữ đơn chờ khách thanh toán QR (chưa cần duyệt trước)";
     }
     if (order.status === "PENDING_CONFIRMATION") return "Kiểm tra thông tin và duyệt xác nhận đơn";
-    if (order.status === "CONFIRMED") return "Đóng gói hàng và chuyển sang đang giao";
+    if (order.status === "CONFIRMED") {
+      return order.trackingCode
+        ? `Đã tạo vận đơn ${order.shippingCarrier ? `${order.shippingCarrier} · ` : ""}${order.trackingCode} · Chờ shipper lấy hàng`
+        : "Đóng gói hàng và bấm Tạo vận đơn gọi shipper lấy hàng";
+    }
     if (order.status === "SHIPPING" && !allowedActions.includes("COMPLETED")) return "Đang giao COD · Xác nhận đã thu tiền để hoàn thành, hoặc xử lý giao thất bại";
     return "Xác nhận giao thành công hoặc ghi nhận giao thất bại nếu khách không nhận";
   }
@@ -129,7 +211,11 @@ export function orderNextStep({ order, payment, allowedActions }: OrderView, adm
     }
     return "Cửa hàng đang chờ xác nhận đơn của bạn";
   }
-  if (order.status === "CONFIRMED") return "Cửa hàng đang chuẩn bị hàng";
+  if (order.status === "CONFIRMED") {
+    return order.trackingCode
+      ? `Đã lên vận đơn (${order.trackingCode}) · Chờ đơn vị vận chuyển lấy hàng`
+      : "Cửa hàng đang chuẩn bị hàng";
+  }
   if (order.paymentMethod === "COD" && payment?.status === "UNPAID") return "Đang giao hàng · Chuẩn bị tiền mặt thanh toán khi nhận giày";
   return "Đơn hàng đang trên đường giao đến bạn";
 }
@@ -141,6 +227,32 @@ export function OrderProgress({ status }: { status: OrderStatus }) {
   return <ol className="order-progress" aria-label="Tiến trình đơn hàng">{steps.map((step, index) => <li key={step} data-done={index < current} aria-current={index === current ? "step" : undefined}>
     <span>{index < current ? <Check size={14} aria-hidden="true" /> : index + 1}</span><strong>{statusNames[step]}</strong>
   </li>)}</ol>;
+}
+
+export function WorkflowProgress({
+  steps,
+  currentStep,
+  allDone = false,
+  terminatedMessage,
+  ariaLabel,
+}: {
+  steps: readonly string[];
+  currentStep: number;
+  allDone?: boolean;
+  terminatedMessage?: string | null;
+  ariaLabel: string;
+}) {
+  if (terminatedMessage) {
+    return <div className="order-guidance"><XCircle size={18} aria-hidden="true" /><span>{terminatedMessage}</span></div>;
+  }
+  return <ol className="order-progress" aria-label={ariaLabel} style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>{steps.map((label, index) => {
+    const done = allDone || index < currentStep;
+    const active = !allDone && index === currentStep;
+    return <li key={label} data-done={done} aria-current={active ? "step" : undefined}>
+      <span>{done ? <Check size={14} aria-hidden="true" /> : index + 1}</span>
+      <strong>{label}</strong>
+    </li>;
+  })}</ol>;
 }
 
 export function ProcessingTimeline({ events }: { events: { status: string; label: string; time: string; note?: string | null; actor?: string }[] }) {

@@ -50,7 +50,7 @@ public class CheckoutDataRepository {
         return query("""
             SELECT quantity FROM exchange_requests
             WHERE replacement_variant_id=? AND status='APPROVED'
-              AND reserve_expires_at>UTC_TIMESTAMP(6)
+              AND (return_delivery_status='DELIVERED_TO_SHOP' OR reserve_expires_at>UTC_TIMESTAMP(6))
             """ + (lock ? " FOR UPDATE" : ""), variantId).stream()
                 .mapToInt(row -> ((Number) row.get("quantity")).intValue()).sum();
     }
