@@ -44,6 +44,10 @@ public final class AssistantTurnPolicy {
             return false;
         }
 
+        if (AssistantOrderLookupService.isOrderLookupRequest(message)) {
+            return false;
+        }
+
         if (AssistantAfterSalesGuide.isAfterSalesTopic(message)) {
             return text.matches(EXPLICIT_CATALOG_REQUEST);
         }
@@ -69,6 +73,9 @@ public final class AssistantTurnPolicy {
     }
 
     public static boolean asksPersonalRecommendation(String message) {
+        if (AssistantOrderLookupService.isOrderLookupRequest(message)) {
+            return false;
+        }
         if (AssistantAfterSalesGuide.isAfterSalesTopic(message)
                 && !cleanMessage(message).matches(EXPLICIT_CATALOG_REQUEST)) {
             return false;

@@ -45,6 +45,7 @@ public class AssistantService {
     private final AssistantMemoryRepository memory;
     private final AssistantComparisonReplyService comparisonReplies;
     private final AssistantOutfitService outfits;
+    private final AssistantOrderLookupService orderLookup;
 
     @Value("${soleva.after-sales.window-days:14}")
     private long afterSalesWindowDays = 14;
@@ -60,14 +61,21 @@ public class AssistantService {
     public AssistantService(ChatClient chatClient, AssistantRetrievalService retrieval, ObjectMapper objectMapper,
                             AssistantUnderstandingService understanding, AssistantCatalogReader catalog,
                             AssistantMemoryRepository memory) {
-        this(chatClient, retrieval, objectMapper, understanding, catalog, memory, null);
+        this(chatClient, retrieval, objectMapper, understanding, catalog, memory, null, null);
+    }
+
+    public AssistantService(ChatClient chatClient, AssistantRetrievalService retrieval, ObjectMapper objectMapper,
+                            AssistantUnderstandingService understanding, AssistantCatalogReader catalog,
+                            AssistantMemoryRepository memory, AssistantOutfitService outfits) {
+        this(chatClient, retrieval, objectMapper, understanding, catalog, memory, outfits, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public AssistantService(@Qualifier("assistantChatClient") ChatClient chatClient,
                             AssistantRetrievalService retrieval, ObjectMapper objectMapper,
                             AssistantUnderstandingService understanding, AssistantCatalogReader catalog,
-                            AssistantMemoryRepository memory, AssistantOutfitService outfits) {
+                            AssistantMemoryRepository memory, AssistantOutfitService outfits,
+                            AssistantOrderLookupService orderLookup) {
         this.chatClient = chatClient;
         this.retrieval = retrieval;
         this.objectMapper = objectMapper;
@@ -76,6 +84,7 @@ public class AssistantService {
         this.memory = memory;
         this.comparisonReplies = new AssistantComparisonReplyService(chatClient, objectMapper);
         this.outfits = outfits;
+        this.orderLookup = orderLookup;
     }
 
     public record ConversationView(
@@ -128,6 +137,25 @@ public class AssistantService {
                     conversation.orderSelection(), conversation.pendingDraftId());
             memory.save(userId, snapshot.revision(), updatedConversation);
             return refusal;
+        }
+        if (orderLookup != null && AssistantOrderLookupService.isOrderLookupRequest(question)) {
+            String lookupReply = orderLookup.lookupReply(userId, question);
+            String activeSelectionId = conversation.orderSelection() != null
+                    ? conversation.orderSelection().id() : null;
+            AssistantChatResponse lookupResponse = new AssistantChatResponse(
+                    lookupReply,
+                    List.of(),
+                    "NOT_SEARCHED",
+                    null,
+                    "NO_HISTORY",
+                    null,
+                    activeSelectionId,
+                    snapshot.revision() + 1);
+            AssistantConversation updatedConversation = conversation.append(
+                    question, lookupResponse, conversation.latestProducts(),
+                    conversation.orderSelection(), conversation.pendingDraftId());
+            memory.save(userId, snapshot.revision(), updatedConversation);
+            return lookupResponse;
         }
        var previousOutfit = conversation.messages().stream().map(AssistantConversation.Entry::outfit)
                .filter(java.util.Objects::nonNull).reduce((earlier, later) -> later).orElse(null);
