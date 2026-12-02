@@ -1,17 +1,17 @@
 -- SOLEVA / MariaDB 10.6+ (khuyến nghị 11.7+ nếu bật AI RAG Vector Store).
--- File 1/2: Tạo database `soleva` và toàn bộ 44 bảng (gộp V1..V25).
--- Đã gồm đổi hàng, hủy/trả hàng, hoàn tiền, giữ đơn QR 24h, đối soát khiếu nại, giỏ tài khoản, chat hỗ trợ trực tiếp và các bảng hỗ trợ AI.
--- Đã tổng hợp cấu trúc cuối cùng V1..V25; chỉ giữ 2 vai trò CUSTOMER và ADMIN; database mới chỉ chạy file 01 rồi file 02.
--- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem 02_soleva_data.sql).
+-- File 1/2: Tạo database `soleva` và toàn bộ 44 bảng cấu trúc chuẩn (hợp nhất đầy đủ toàn dự án).
+-- Đã gồm đổi hàng tối đa 2 lần, ảnh minh chứng đổi/trả, vận đơn shipper 2 chiều, hủy/trả hàng, hoàn tiền, giữ đơn QR 15 phút,
+-- đối soát khiếu nại, giỏ tài khoản, chat hỗ trợ trực tiếp Khách <-> Admin, chỉ giữ 2 vai trò CUSTOMER và ADMIN và các bảng hỗ trợ AI.
+-- Chỉ dùng cho database trống/mới. Không chứa dữ liệu INSERT (xem file 2/2: `02_soleva_data.sql`).
 -- Cách chạy từ thư mục gốc repository (MariaDB CLI):
 --   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/01_soleva_schema.sql
--- Hoặc trong HeidiSQL: mở toàn bộ file này trong Query tab mới và nhấn F9.
+--   mariadb --default-character-set=utf8mb4 -u root -p < backend/database/02_soleva_data.sql
+-- Hoặc trong HeidiSQL: mở lần lượt `01_soleva_schema.sql` rồi `02_soleva_data.sql` và nhấn F9.
 -- Lưu ý:
--- - Không chạy lại vào database đang có sẵn bảng (CREATE TABLE sẽ dừng khi trùng bảng).
--- - Nếu database cũ thiếu thông tin tài khoản nhận hoàn, chỉ chạy khối NÂNG CẤP REFUNDS ở cuối file.
--- - Bảng vector AI `soleva_vectors_gemini_001_v1` sẽ được Spring AI tự tạo khi bật AI_RAG_ENABLED=true.
--- - Múi giờ chuẩn UTC DATETIME(6); tiền tệ VND lưu dạng DECIMAL(19,0).
--- - Giỏ Guest và báo giá nằm trong HttpSession; giỏ tài khoản lưu trong account_carts.
+-- - Không chạy lại vào database đang có sẵn bảng (`CREATE TABLE` sẽ dừng khi trùng bảng).
+-- - Bảng vector AI `soleva_vectors_gemini_001_v1` sẽ được Spring AI tự tạo khi bật `AI_RAG_ENABLED=true`.
+-- - Múi giờ chuẩn UTC `DATETIME(6)`; tiền tệ VND lưu dạng `DECIMAL(19,0)`.
+-- - Giỏ Guest và báo giá nằm trong HttpSession; giỏ tài khoản lưu trong `account_carts`.
 
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
@@ -666,7 +666,7 @@ CREATE TABLE promotion_products (
     CONSTRAINT fk_promotion_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- V10: Requests, processing history and auditable stock movements for exchanges.
+-- Yêu cầu đổi hàng, lịch sử xử lý, nguồn đổi tiếp (holdings) và theo dõi vận đơn 2 chiều.
 CREATE TABLE exchange_requests (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   request_key CHAR(36) NOT NULL,
@@ -689,27 +689,42 @@ CREATE TABLE exchange_requests (
   version BIGINT NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  source_exchange_id BIGINT UNSIGNED NULL,
+  source_variant_id BIGINT UNSIGNED NOT NULL,
+  outbound_shipped_at DATETIME(6) NULL,
+  received_at DATETIME(6) NULL,
+  evidence_images_json LONGTEXT NULL CHECK (evidence_images_json IS NULL OR JSON_VALID(evidence_images_json)),
+  return_delivery_status VARCHAR(24) NULL,
+  return_delivered_at DATETIME(6) NULL,
+  outbound_delivery_status VARCHAR(24) NULL,
   UNIQUE KEY uq_exchange_request_key (user_id,request_key),
   KEY ix_exchange_user (user_id,created_at),
   KEY ix_exchange_status (status,created_at),
   KEY ix_exchange_item (order_item_id,status),
   KEY ix_exchange_approved_expiry (status,reserve_expires_at),
+  KEY ix_exchange_source (order_item_id,source_exchange_id,status),
+  KEY ix_exchange_shipping_receipt (status,outbound_shipped_at,id),
+  KEY ix_exchange_return_tracking (return_tracking_code),
+  KEY ix_exchange_outbound_tracking (outbound_tracking_code),
   CONSTRAINT fk_exchange_user FOREIGN KEY(user_id) REFERENCES users(id),
   CONSTRAINT fk_exchange_order FOREIGN KEY(order_id) REFERENCES orders(id),
   CONSTRAINT fk_exchange_item FOREIGN KEY(order_item_id) REFERENCES order_items(id),
   CONSTRAINT fk_exchange_variant FOREIGN KEY(replacement_variant_id) REFERENCES product_variants(id),
   CONSTRAINT fk_exchange_operator FOREIGN KEY(processed_by) REFERENCES users(id),
   CONSTRAINT ck_exchange_quantity CHECK(quantity BETWEEN 1 AND 999),
-  CONSTRAINT ck_exchange_status CHECK(status IN ('REQUESTED','APPROVED','REJECTED','COMPLETED','CANCELLED'))
+  CONSTRAINT ck_exchange_status CHECK(status IN ('REQUESTED','APPROVED','SHIPPING','DELIVERY_FAILED','REJECTED','COMPLETED','CANCELLED')),
+  CONSTRAINT ck_exchange_return_delivery_status CHECK(return_delivery_status IS NULL OR return_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED_TO_SHOP','PICKUP_FAILED')),
+  CONSTRAINT ck_exchange_outbound_delivery_status CHECK(outbound_delivery_status IS NULL OR outbound_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED','RETURNED_TO_SHOP'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE exchange_events (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   exchange_id BIGINT UNSIGNED NOT NULL,
-  actor_id BIGINT UNSIGNED NOT NULL,
+  actor_id BIGINT UNSIGNED NULL,
   status VARCHAR(24) NOT NULL,
   note VARCHAR(1000) NOT NULL,
   occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  actor_name_override VARCHAR(160) NULL,
   KEY ix_exchange_event (exchange_id,id),
   CONSTRAINT fk_exchange_event_request FOREIGN KEY(exchange_id) REFERENCES exchange_requests(id),
   CONSTRAINT fk_exchange_event_actor FOREIGN KEY(actor_id) REFERENCES users(id)
@@ -745,7 +760,7 @@ CREATE TABLE account_carts (
     CONSTRAINT fk_account_cart_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT ck_account_cart_json CHECK (JSON_VALID(state_json))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
--- Additive upgrade: requests to cancel an order or return selected purchased units.
+-- Yêu cầu hủy đơn, trả hàng, ảnh minh chứng và theo dõi vận đơn chiều về.
 CREATE TABLE after_sales_requests (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   request_key CHAR(36) NOT NULL,
@@ -772,10 +787,17 @@ CREATE TABLE after_sales_requests (
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   active_cancel_order BIGINT UNSIGNED GENERATED ALWAYS AS
     (CASE WHEN request_type='CANCEL' AND status='REQUESTED' THEN order_id ELSE NULL END) PERSISTENT,
+  source_exchange_id BIGINT UNSIGNED NULL,
+  return_variant_id BIGINT UNSIGNED NULL,
+  evidence_images_json LONGTEXT NULL CHECK (evidence_images_json IS NULL OR JSON_VALID(evidence_images_json)),
+  return_delivery_status VARCHAR(24) NULL,
+  return_delivered_at DATETIME(6) NULL,
   UNIQUE KEY uq_after_sales_key(user_id,request_key),
   UNIQUE KEY uq_after_sales_active_cancel(active_cancel_order),
   KEY ix_after_sales_queue(request_type,status,created_at),
   KEY ix_after_sales_item(order_item_id,status),
+  KEY ix_return_source(order_item_id,source_exchange_id,status),
+  KEY ix_after_sales_return_tracking(return_tracking_code),
   CONSTRAINT fk_after_sales_user FOREIGN KEY(user_id) REFERENCES users(id),
   CONSTRAINT fk_after_sales_order FOREIGN KEY(order_id) REFERENCES orders(id),
   CONSTRAINT fk_after_sales_item FOREIGN KEY(order_item_id) REFERENCES order_items(id),
@@ -786,16 +808,18 @@ CREATE TABLE after_sales_requests (
   CONSTRAINT ck_after_sales_amount CHECK(refund_amount>=0),
   CONSTRAINT ck_after_sales_item CHECK(
     (request_type='CANCEL' AND order_item_id IS NULL AND quantity IS NULL)
-    OR (request_type='RETURN' AND order_item_id IS NOT NULL AND quantity BETWEEN 1 AND 999))
+    OR (request_type='RETURN' AND order_item_id IS NOT NULL AND quantity BETWEEN 1 AND 999)),
+  CONSTRAINT ck_after_sales_return_delivery_status CHECK(return_delivery_status IS NULL OR return_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED_TO_SHOP','PICKUP_FAILED'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE after_sales_events (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   request_id BIGINT UNSIGNED NOT NULL,
-  actor_id BIGINT UNSIGNED NOT NULL,
+  actor_id BIGINT UNSIGNED NULL,
   status VARCHAR(24) NOT NULL,
   note VARCHAR(1000) NOT NULL,
   occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  actor_name_override VARCHAR(160) NULL,
   KEY ix_after_sales_event(request_id,id),
   CONSTRAINT fk_after_sales_event_request FOREIGN KEY(request_id) REFERENCES after_sales_requests(id),
   CONSTRAINT fk_after_sales_event_actor FOREIGN KEY(actor_id) REFERENCES users(id)
@@ -806,103 +830,8 @@ CREATE TABLE catalog_code_sequences (
   last_value BIGINT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- NÂNG CẤP REFUNDS (V17): có thể chạy riêng trên database cũ, giữ nguyên dữ liệu.
--- Tài khoản nhận hoàn do khách cung cấp; version chống ghi đè khi nhiều phiên cùng xử lý.
-ALTER TABLE refunds
-  ADD COLUMN IF NOT EXISTS bank_name VARCHAR(160) NULL,
-  ADD COLUMN IF NOT EXISTS account_number VARCHAR(40) NULL,
-  ADD COLUMN IF NOT EXISTS account_holder VARCHAR(160) NULL,
-  ADD COLUMN IF NOT EXISTS bank_account_updated_at DATETIME(6) NULL,
-  ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0;
-
--- NÂNG CẤP QR HOLD, KHIẾU NẠI & HẬU MÃI (V18..V20): có thể chạy riêng trên database cũ, giữ nguyên dữ liệu.
-ALTER TABLE users
-  ADD COLUMN IF NOT EXISTS refund_bank_name VARCHAR(160) NULL,
-  ADD COLUMN IF NOT EXISTS refund_account_number VARCHAR(40) NULL,
-  ADD COLUMN IF NOT EXISTS refund_account_holder VARCHAR(160) NULL;
-
-ALTER TABLE orders
-  ADD COLUMN IF NOT EXISTS shipping_carrier VARCHAR(80) NULL,
-  ADD COLUMN IF NOT EXISTS tracking_code VARCHAR(80) NULL;
-
-ALTER TABLE payments
-  ADD COLUMN IF NOT EXISTS cancel_after_at DATETIME(6) NULL,
-  ADD COLUMN IF NOT EXISTS claim_status VARCHAR(24) NULL,
-  ADD COLUMN IF NOT EXISTS claim_reference VARCHAR(140) NULL,
-  ADD COLUMN IF NOT EXISTS claim_note VARCHAR(500) NULL,
-  ADD COLUMN IF NOT EXISTS claim_staff_note VARCHAR(500) NULL,
-  ADD COLUMN IF NOT EXISTS claimed_at DATETIME(6) NULL;
-
-UPDATE payments
-SET cancel_after_at = DATE_ADD(created_at, INTERVAL 24 HOUR)
-WHERE method = 'BANK_QR' AND status = 'UNPAID' AND cancel_after_at IS NULL;
-
-ALTER TABLE after_sales_requests
-  ADD COLUMN IF NOT EXISTS refund_bank_name VARCHAR(160) NULL,
-  ADD COLUMN IF NOT EXISTS refund_account_number VARCHAR(40) NULL,
-  ADD COLUMN IF NOT EXISTS refund_account_holder VARCHAR(160) NULL,
-  ADD COLUMN IF NOT EXISTS return_carrier VARCHAR(80) NULL,
-  ADD COLUMN IF NOT EXISTS return_tracking_code VARCHAR(80) NULL,
-  ADD COLUMN IF NOT EXISTS return_shipped_at DATETIME(6) NULL;
-
-ALTER TABLE exchange_requests
-  ADD COLUMN IF NOT EXISTS return_carrier VARCHAR(80) NULL,
-  ADD COLUMN IF NOT EXISTS return_tracking_code VARCHAR(80) NULL,
-  ADD COLUMN IF NOT EXISTS return_shipped_at DATETIME(6) NULL,
-  ADD COLUMN IF NOT EXISTS outbound_carrier VARCHAR(80) NULL,
-  ADD COLUMN IF NOT EXISTS outbound_tracking_code VARCHAR(80) NULL;
-
--- NÂNG CẤP V21: Gỡ bỏ vai trò STAFF, chỉ giữ CUSTOMER và ADMIN.
-DELETE u FROM users u
-JOIN roles r ON r.id = u.role_id
-WHERE (r.code = 'STAFF' OR u.normalized_email = 'staff@soleva.test')
-  AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.user_id = u.id)
-  AND NOT EXISTS (SELECT 1 FROM order_requests oq WHERE oq.user_id = u.id)
-  AND NOT EXISTS (SELECT 1 FROM coupon_redemptions cr WHERE cr.user_id = u.id)
-  AND NOT EXISTS (SELECT 1 FROM reviews rv WHERE rv.user_id = u.id)
-  AND NOT EXISTS (SELECT 1 FROM exchange_requests ex WHERE ex.user_id = u.id OR ex.processed_by = u.id)
-  AND NOT EXISTS (SELECT 1 FROM after_sales_requests asr WHERE asr.user_id = u.id OR asr.processed_by = u.id)
-  AND NOT EXISTS (SELECT 1 FROM exchange_events ee WHERE ee.actor_id = u.id)
-  AND NOT EXISTS (SELECT 1 FROM after_sales_events ae WHERE ae.actor_id = u.id);
-
-DELETE FROM roles WHERE code = 'STAFF';
-
--- V22: exchange shipment, customer receipt and received-item lineage.
--- Shipment and receipt are separate. Each new exchange consumes one received lot.
-ALTER TABLE exchange_requests
-  ADD COLUMN IF NOT EXISTS source_exchange_id BIGINT UNSIGNED NULL,
-  ADD COLUMN IF NOT EXISTS source_variant_id BIGINT UNSIGNED NULL,
-  ADD COLUMN IF NOT EXISTS outbound_shipped_at DATETIME(6) NULL,
-  ADD COLUMN IF NOT EXISTS received_at DATETIME(6) NULL;
-
-UPDATE exchange_requests e JOIN order_items i ON i.id=e.order_item_id
-SET e.source_variant_id=i.variant_id,e.updated_at=e.updated_at WHERE e.source_variant_id IS NULL;
--- Preserve closed legacy requests; their old completion date remains the baseline.
-UPDATE exchange_requests SET received_at=updated_at,updated_at=updated_at
-WHERE status='COMPLETED' AND received_at IS NULL;
-
-ALTER TABLE exchange_requests
-  MODIFY source_variant_id BIGINT UNSIGNED NOT NULL,
-  ADD INDEX IF NOT EXISTS ix_exchange_source (order_item_id,source_exchange_id,status);
-ALTER TABLE exchange_requests DROP CONSTRAINT IF EXISTS ck_exchange_status;
-ALTER TABLE exchange_requests ADD CONSTRAINT ck_exchange_status CHECK
-  (status IN ('REQUESTED','APPROVED','SHIPPING','DELIVERY_FAILED','REJECTED','COMPLETED','CANCELLED'));
-
-ALTER TABLE after_sales_requests
-  ADD COLUMN IF NOT EXISTS source_exchange_id BIGINT UNSIGNED NULL,
-  ADD COLUMN IF NOT EXISTS return_variant_id BIGINT UNSIGNED NULL,
-  ADD INDEX IF NOT EXISTS ix_return_source (order_item_id,source_exchange_id,status);
-UPDATE after_sales_requests a JOIN order_items i ON i.id=a.order_item_id
-SET a.return_variant_id=i.variant_id,a.updated_at=a.updated_at WHERE a.request_type='RETURN' AND a.return_variant_id IS NULL;
-
--- V23: automatic exchange receipt after 14 days in transit.
--- NULL actor means a system action, not a customer or administrator confirmation.
-ALTER TABLE exchange_events MODIFY actor_id BIGINT UNSIGNED NULL;
-ALTER TABLE exchange_requests
-  ADD INDEX IF NOT EXISTS ix_exchange_shipping_receipt (status,outbound_shipped_at,id);
-
--- V24: real-time customer-to-store support chat conversations and messages.
-CREATE TABLE IF NOT EXISTS support_conversations (
+-- Chat hỗ trợ trực tiếp Khách hàng <-> Quản trị viên (Realtime SSE).
+CREATE TABLE support_conversations (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   customer_id BIGINT UNSIGNED NOT NULL,
   last_message_preview VARCHAR(240) NULL,
@@ -920,7 +849,7 @@ CREATE TABLE IF NOT EXISTS support_conversations (
   CONSTRAINT ck_support_conv_unread CHECK (unread_for_admin >= 0 AND unread_for_customer >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS support_messages (
+CREATE TABLE support_messages (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   conversation_id BIGINT UNSIGNED NOT NULL,
   sender_id BIGINT UNSIGNED NOT NULL,
@@ -940,37 +869,3 @@ CREATE TABLE IF NOT EXISTS support_messages (
   CONSTRAINT fk_support_msg_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL,
   CONSTRAINT ck_support_msg_sender_role CHECK (sender_role IN ('CUSTOMER', 'ADMIN'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- V25: customer evidence images (1-5 photos) and two-way carrier webhook tracking for exchanges & returns.
-ALTER TABLE exchange_requests
-  ADD COLUMN IF NOT EXISTS evidence_images_json LONGTEXT NULL CHECK (evidence_images_json IS NULL OR JSON_VALID(evidence_images_json)),
-  ADD COLUMN IF NOT EXISTS return_delivery_status VARCHAR(24) NULL,
-  ADD COLUMN IF NOT EXISTS return_delivered_at DATETIME(6) NULL,
-  ADD COLUMN IF NOT EXISTS outbound_delivery_status VARCHAR(24) NULL,
-  ADD INDEX IF NOT EXISTS ix_exchange_return_tracking (return_tracking_code),
-  ADD INDEX IF NOT EXISTS ix_exchange_outbound_tracking (outbound_tracking_code);
-
-ALTER TABLE exchange_requests DROP CONSTRAINT IF EXISTS ck_exchange_return_delivery_status;
-ALTER TABLE exchange_requests ADD CONSTRAINT ck_exchange_return_delivery_status
-  CHECK (return_delivery_status IS NULL OR return_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED_TO_SHOP','PICKUP_FAILED'));
-
-ALTER TABLE exchange_requests DROP CONSTRAINT IF EXISTS ck_exchange_outbound_delivery_status;
-ALTER TABLE exchange_requests ADD CONSTRAINT ck_exchange_outbound_delivery_status
-  CHECK (outbound_delivery_status IS NULL OR outbound_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED','RETURNED_TO_SHOP'));
-
-ALTER TABLE exchange_events
-  ADD COLUMN IF NOT EXISTS actor_name_override VARCHAR(160) NULL;
-
-ALTER TABLE after_sales_requests
-  ADD COLUMN IF NOT EXISTS evidence_images_json LONGTEXT NULL CHECK (evidence_images_json IS NULL OR JSON_VALID(evidence_images_json)),
-  ADD COLUMN IF NOT EXISTS return_delivery_status VARCHAR(24) NULL,
-  ADD COLUMN IF NOT EXISTS return_delivered_at DATETIME(6) NULL,
-  ADD INDEX IF NOT EXISTS ix_after_sales_return_tracking (return_tracking_code);
-
-ALTER TABLE after_sales_requests DROP CONSTRAINT IF EXISTS ck_after_sales_return_delivery_status;
-ALTER TABLE after_sales_requests ADD CONSTRAINT ck_after_sales_return_delivery_status
-  CHECK (return_delivery_status IS NULL OR return_delivery_status IN ('AWAITING_PICKUP','IN_TRANSIT','DELIVERED_TO_SHOP','PICKUP_FAILED'));
-
-ALTER TABLE after_sales_events
-  MODIFY COLUMN actor_id BIGINT UNSIGNED NULL,
-  ADD COLUMN IF NOT EXISTS actor_name_override VARCHAR(160) NULL;

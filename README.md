@@ -72,7 +72,7 @@ cmd.exe /d /c "mariadb --default-character-set=utf8mb4 -u root -p < backend\data
 cmd.exe /d /c "mariadb --default-character-set=utf8mb4 -u root -p < backend\database\02_soleva_data.sql"
 ```
 
-Cũng có thể mở hai file trong HeidiSQL hoặc DBeaver và chạy lần lượt. Với database đã có dữ liệu, sao lưu và xác định phiên bản trước khi áp dụng [migration còn thiếu](backend/src/main/resources/db/migration). Flyway mặc định tắt. Nếu bật trên database đã tạo bằng SQL, cần xác định baseline trước.
+Cũng có thể mở hai file trong HeidiSQL hoặc DBeaver và chạy lần lượt. Với database đã có dữ liệu, sao lưu và đối chiếu schema hiện tại với hai file SQL trước khi cập nhật. Hai file dùng để khởi tạo database mới.
 
 - **MongoDB (tùy chọn cho lịch sử AI)**: mặc định kết nối `mongodb://127.0.0.1:27017/soleva_chat`. Dùng `MONGODB_URI` để đổi kết nối hoặc `AI_HISTORY_ENABLED=false` nếu chạy không lưu lịch sử chatbot. Có thể khởi tạo index bằng [03_soleva_chat_mongodb.js](backend/database/03_soleva_chat_mongodb.js).
 - **Ảnh catalog 200 mẫu (tùy chọn)**: ảnh upload không commit trong Git; để tải bộ ảnh thật về `backend/uploads/catalog/`:
@@ -148,6 +148,7 @@ Vì bảo mật hệ thống (`SecurityConfig`), các đường dẫn `/swagger-
 
 | File Collection | Nội dung & Mục đích |
 | --- | --- |
+| [SOLEVA Full API](backend/postman/SOLEVA_Full_API.postman_collection.json) | Bộ kiểm thử 79 yêu cầu cho giỏ hàng, đơn hàng, vận chuyển giả lập, hậu mãi và API quản trị. Dùng database thử nghiệm và chọn ảnh mẫu cho bước tải minh chứng. |
 | [`N03-N04.postman_collection.json`](backend/postman/N03-N04.postman_collection.json) | Bộ kiểm thử chi tiết module Danh mục, Sản phẩm & Biến thể (màu/size, lọc tồn kho, kiểm tra ảnh). |
 | [`N05-N08.postman_collection.json`](backend/postman/N05-N08.postman_collection.json) | Bộ kiểm thử mở rộng Catalog upload ảnh, publish và checkout cơ bản. |
 

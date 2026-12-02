@@ -10,7 +10,7 @@ Project Java Maven dùng Java 21 và Spring Boot 3.5.16, package gốc `iuh.fit.
 
 Đã tích hợp API REST cho tài khoản, catalog, giỏ, đơn hàng, kho, thanh toán/hoàn tiền, hậu mãi, quản trị và trợ lý AI. Cấu hình chung nằm trong `src/main/resources/application.properties`; cấu hình riêng dùng `application-local.properties` với profile `local`. MariaDB giữ nghiệp vụ/tracking/vector, MongoDB giữ lịch sử chatbot đầy đủ. Xem [README chính](../README.md) để chạy toàn bộ dự án và [ACCOUNT_API.md](../docs/backend/ACCOUNT_API.md) cho contract tài khoản.
 
-Đăng ký bằng email nay cần mã OTP gửi qua SMTP; đăng nhập Google có thể bật bằng Client ID/Secret. Với database đã có dữ liệu, xác định phiên bản schema trước khi áp dụng migration còn thiếu. Xem [SOCIAL_AND_OTP_SETUP.md](../docs/backend/SOCIAL_AND_OTP_SETUP.md) để cấu hình và kiểm tra từng bước.
+Đăng ký bằng email nay cần mã OTP gửi qua SMTP; đăng nhập Google có thể bật bằng Client ID/Secret. Với database đã có dữ liệu, sao lưu và đối chiếu cấu trúc trước khi cập nhật. Hai file SQL hợp nhất dùng để khởi tạo database mới. Xem [SOCIAL_AND_OTP_SETUP.md](../docs/backend/SOCIAL_AND_OTP_SETUP.md) để cấu hình và kiểm tra từng bước.
 
 ## Dependencies
 

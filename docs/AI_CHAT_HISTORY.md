@@ -19,7 +19,7 @@ Không có TTL cho hai collection lịch sử. Tin không tự bị xóa khi vư
 
 1. Cài/chạy MongoDB trên máy hoặc dùng một MongoDB server của nhóm. Không bắt buộc Docker. Máy triển khai đã kiểm tra trực tiếp với MongoDB 6.0.8; môi trường mới nên chọn phiên bản còn được nhà cung cấp hỗ trợ.
 2. Máy mới: chạy hai file MariaDB `backend/database/01_soleva_schema.sql` và `02_soleva_data.sql` như hướng dẫn setup. Schema mới đã có các bảng lịch sử cần thiết.
-3. Máy đã có schema đến V10, Flyway đang tắt: backup trước, chọn đúng database rồi chạy **một lần** `backend/src/main/resources/db/migration/V11__persistent_chat_history.sql`. Không import lại file schema/data. Nếu Flyway đang quản lý schema, để Flyway chạy V11 theo quy trình đang dùng; không sửa checksum các migration đã áp dụng.
+3. Với database đã có dữ liệu, sao lưu và đối chiếu các bảng lịch sử chatbot với cấu trúc trong file 01 trước khi cập nhật. Hai file SQL hợp nhất dùng để khởi tạo database trống.
 4. Trong `application-local.properties`, thêm URL MongoDB (kích hoạt profile `local`), hoặc đặt biến môi trường `MONGODB_URI`:
 
 ```properties

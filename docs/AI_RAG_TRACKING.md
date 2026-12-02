@@ -45,9 +45,7 @@ Tài liệu Spring AI 1.1.8: https://docs.spring.io/spring-ai/reference/1.1/api/
 
 ## Bảng tracking
 
-Migration mới: `backend/src/main/resources/db/migration/V6__user_interaction_events.sql`.
-
-Nếu Flyway đang quản lý đầy đủ schema, chạy migration theo quy trình hiện có. Nếu dùng database đã import bằng SQL và `FLYWAY_ENABLED=false`, chạy riêng nội dung file V6 trên đúng database SOLEVA. Không bật Flyway tùy tiện trên schema cũ chưa baseline và không import lại V1.
+Bảng tracking được khai báo trong [schema MariaDB hợp nhất](../backend/database/01_soleva_schema.sql). Với máy đã có dữ liệu, sao lưu và đối chiếu cấu trúc bảng trước khi bổ sung.
 
 V6 chỉ bổ sung bảng `user_interaction_events`; không thay thế bảng sản phẩm hoặc tài khoản. Bảng tracking lưu UUID sự kiện, user ID lấy từ phiên đăng nhập, loại tương tác, product ID và thời gian server UTC. Riêng bảng tracking không lưu nội dung hội thoại, email, IP hay thao tác gõ phím. Bộ nhớ chat riêng ở V7 có lưu nội dung hội thoại theo tài khoản.
 
@@ -148,7 +146,7 @@ Không tra vector mặc định ở mọi tin nhắn. Lời chào, cảm ơn và
 
 ## Bộ nhớ server và đặt đơn trong chat (V7)
 
-Chạy `backend/src/main/resources/db/migration/V7__assistant_memory_and_order_drafts.sql` trên database đang dùng nếu Flyway tắt. Nếu đã quản lý schema bằng Flyway, cho Flyway chạy V7 theo quy trình hiện tại. Không import lại schema/dữ liệu cửa hàng.
+Các bảng phục vụ bộ nhớ và đơn nháp được khai báo trong [schema MariaDB hợp nhất](../backend/database/01_soleva_schema.sql).
 
 - Từ V11, mỗi tài khoản có nhiều cuộc trò chuyện. `assistant_conversations` giữ bộ nhớ làm việc tối đa 20 tin gần nhất mỗi phiên, kết quả tìm, lựa chọn mua và ID bản nháp. MongoDB giữ toàn bộ lịch sử để F5/chuyển phiên/tải thêm tin cũ. Đây là bộ nhớ do ứng dụng quản lý, không phải ChatMemory Advisor tự động của Spring AI. Xem [cài đặt và luồng lịch sử](AI_CHAT_HISTORY.md).
 - `assistant_order_drafts`: báo giá, biến thể, thông tin nhận hàng, mã bản nháp và đơn đã tạo. Dữ liệu nhận hàng nhập trong form riêng, không đưa vào prompt/model. Nếu người dùng tự gõ thông tin riêng trong tin nhắn, nó vẫn thuộc nội dung chat gửi cho model.
