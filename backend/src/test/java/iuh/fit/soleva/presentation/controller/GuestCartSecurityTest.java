@@ -11,6 +11,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
@@ -55,6 +56,33 @@ class GuestCartSecurityTest {
         mvc.perform(delete("/api/v1/admin/promotions/1?expectedVersion=0").with(csrf()).with(user("customer").roles("CUSTOMER")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(promotions);
+    }
+
+    @Test void updatingQuantityPreservesCartLineOrder() throws Exception {
+        var session = new MockHttpSession();
+        mvc.perform(put("/api/v1/cart/items/17").session(session).with(csrf()).contentType("application/json")
+                .content("{\"quantity\":2,\"expectedCartVersion\":0}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/cart/items/9").session(session).with(csrf()).contentType("application/json")
+                .content("{\"quantity\":3,\"expectedCartVersion\":1}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/cart/items/25").session(session).with(csrf()).contentType("application/json")
+                .content("{\"quantity\":4,\"expectedCartVersion\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lines[*].variantId", contains("17", "9", "25")));
+
+        mvc.perform(put("/api/v1/cart/items/17").session(session).with(csrf()).contentType("application/json")
+                .content("{\"quantity\":5,\"expectedCartVersion\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[*].variantId", contains("17", "9", "25")))
+                .andExpect(jsonPath("$.lines[*].quantity", contains(5, 3, 4)));
+        mvc.perform(put("/api/v1/cart/items/9").session(session).with(csrf()).contentType("application/json")
+                .content("{\"quantity\":1,\"expectedCartVersion\":4}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/cart").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[*].variantId", contains("17", "9", "25")))
+                .andExpect(jsonPath("$.lines[*].quantity", contains(5, 1, 4)));
     }
 
     @Test void cartMutationStillRequiresCsrfAndAdminCanDeletePromotions() throws Exception {
