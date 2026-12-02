@@ -13,6 +13,7 @@ public interface UserRepository extends JpaRepository<UserAccount, Long> {
     Optional<UserAccount> lockById(@org.springframework.data.repository.query.Param("id") Long id);
     Optional<UserAccount> findByNormalizedEmail(String normalizedEmail);
     boolean existsByNormalizedEmail(String normalizedEmail);
+    Optional<UserAccount> findFirstByRole_CodeAndStatusOrderByIdAsc(String roleCode, String status);
 
     @Query("select u from UserAccount u where u.role.code = 'CUSTOMER' and " +
             "(:query is null or lower(u.fullName) like lower(concat('%', :query, '%')) " +

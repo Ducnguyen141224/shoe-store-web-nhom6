@@ -1,5 +1,6 @@
 package iuh.fit.soleva.infrastructure.security;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.*;
@@ -81,6 +82,7 @@ public class SecurityConfig {
                 .securityContext(config -> config.securityContextRepository(context))
                 .authenticationProvider(provider)
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/bankhook").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auth/csrf", "/api/v1/auth/social-providers",
@@ -103,7 +105,8 @@ public class SecurityConfig {
                                 "/api/v1/me/orders/*/after-sales-options", "/api/v1/me/orders/*/cancel",
                                 "/api/v1/me/orders/*/shipping-info",
                                 "/api/v1/me/orders/*/refresh-qr", "/api/v1/me/orders/*/switch-to-cod",
-                                "/api/v1/me/orders/*/payment-claim").hasRole("CUSTOMER")
+                                "/api/v1/me/orders/*/payment-claim",
+                                "/api/v1/me/support-chat", "/api/v1/me/support-chat/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/v1/assistant/**").hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/interactions").hasAnyRole("CUSTOMER", "ADMIN")
                         .requestMatchers("/api/v1/**").authenticated()
