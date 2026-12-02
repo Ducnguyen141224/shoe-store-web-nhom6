@@ -102,7 +102,7 @@ export function CartReview({ selection, preview, onSelectionChange, locked = fal
       <h2>Tóm tắt đơn hàng</h2>
       <form className="cart-coupon" onSubmit={e => { e.preventDefault(); if (selection) void act(() => cart.applyCoupon(couponDraft ?? cart.couponCode, selection)); }}>
         <label htmlFor={couponId}>Mã giảm giá</label>
-        <div><input id={couponId} maxLength={60} placeholder="Nhập mã giảm giá" disabled={disabled} value={couponDraft ?? cart.couponCode} onChange={e => { setCouponDraft(e.target.value); changed(); }} />
+        <div><input id={couponId} maxLength={40} placeholder="Nhập mã giảm giá" disabled={disabled} value={couponDraft ?? cart.couponCode} onChange={e => { setCouponDraft(e.target.value); changed(); }} />
           <Button type="submit" variant="outline" disabled={disabled || !selection}>Áp dụng</Button></div>
         {cart.couponCode && <button className="cart-coupon-remove" type="button" disabled={disabled} onClick={() => { setCouponDraft(""); void act(() => cart.applyCoupon("")); }}>Bỏ mã {cart.couponCode}</button>}
       </form>
