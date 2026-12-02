@@ -27,7 +27,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const { refetch } = query;
   const clear = useCallback(() => {
     resetMutation();
-    void client.invalidateQueries({ queryKey: ["cart"] });
+    // The previous checkout selection may already have been consumed by the order.
+    void client.invalidateQueries({ queryKey: ["cart"], refetchType: "none" });
     void refetch();
   }, [client, refetch, resetMutation]);
   const value = useMemo<Value>(() => {
