@@ -41,7 +41,23 @@ public class CatalogImageStorage {
 
     /** Persist a customer-uploaded search/outfit photo with search-grade validation. */
     public Stored storeSearchImage(MultipartFile file) {
-        return writeValidated(validateSearchImage(file));
+        return writeValidated(validateCustomerImage(file, "Vui lòng chọn ảnh để tìm kiếm."));
+    }
+
+    /** Persist a customer-uploaded exchange/return evidence photo (PNG/JPEG/WebP, max 8 MB). */
+    public Stored storeEvidenceImage(MultipartFile file) {
+        return writeValidated(validateCustomerImage(file, "Vui lòng chọn ảnh minh chứng."));
+    }
+
+    /** Check whether an uploaded UUID media key exists in managed storage. */
+    public boolean existsUploaded(String key) {
+        if (key == null || !key.matches(KEY)) return false;
+        try {
+            Path path = uploadPath(key);
+            return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path);
+        } catch (CatalogException ex) {
+            return false;
+        }
     }
 
     private Stored writeValidated(ValidatedImage image) {
@@ -95,7 +111,11 @@ public class CatalogImageStorage {
 
     /** Decode and validate a customer search photo without enforcing filename extensions or strict trailing-byte layouts. */
     public ValidatedImage validateSearchImage(MultipartFile file) {
-        if (file == null) throw invalid("Vui lòng chọn ảnh để tìm kiếm.");
+        return validateCustomerImage(file, "Vui lòng chọn ảnh để tìm kiếm.");
+    }
+
+    private ValidatedImage validateCustomerImage(MultipartFile file, String emptyMessage) {
+        if (file == null) throw invalid(emptyMessage);
         String filename = file.getOriginalFilename();
         if (filename != null && (filename.length() > 200
                 || filename.contains("/") || filename.contains("\\") || filename.contains(":")

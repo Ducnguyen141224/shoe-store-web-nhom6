@@ -12,6 +12,7 @@ export type Exchange = {
   returnCarrier?: string | null; returnTrackingCode?: string | null; returnShippedAt?: string | null;
   outboundCarrier?: string | null; outboundTrackingCode?: string | null;
   sourceExchangeId: string | null; outboundShippedAt: string | null; receivedAt: string | null; remainingQuantity: number; receiptAutomatic: boolean;
+  evidenceImages?: string[]; returnDeliveryStatus?: string | null; returnDeliveredAt?: string | null; outboundDeliveryStatus?: string | null;
 };
 export type ExchangeOptions = {
   eligible: boolean; remainingQuantity: number; message: string;
@@ -23,11 +24,18 @@ export const exchangesApi = {
   holdings: (orderId: string) => apiRequest<ExchangeHolding[]>(`/me/exchanges/holdings?orderId=${encodeURIComponent(orderId)}`),
   list: (admin: boolean, orderId?: string, status = "", page = 0) => apiRequest<Page<Exchange>>((admin ? "/admin" : "/me") + "/exchanges?" + new URLSearchParams({ ...(orderId ? { orderId } : {}), status, page: String(page), size: "20" })),
   options: (itemId: string, sourceExchangeId?: string) => apiRequest<ExchangeOptions>(`/me/order-items/${itemId}/exchange-options${sourceExchangeId ? `?sourceExchangeId=${encodeURIComponent(sourceExchangeId)}` : ""}`),
-  create: (input: { requestKey: string; orderItemId: string; replacementVariantId: string; quantity: number; reason: string; sourceExchangeId?: string }) => json<Exchange>("/me/exchanges", input),
+  create: (input: { requestKey: string; orderItemId: string; replacementVariantId: string; quantity: number; reason: string; sourceExchangeId?: string; evidenceImages: string[] }) =>
+    json<Exchange>("/me/exchanges", input),
   cancel: (exchange: Exchange) => json<Exchange>(`/me/exchanges/${exchange.id}/cancel`, { version: exchange.version }),
   received: (exchange: Exchange) => json<Exchange>(`/me/exchanges/${exchange.id}/received`, { version: exchange.version }),
   submitShipment: (id: string, carrier: string, trackingCode: string, version: number) => json<Exchange>(
     `/me/exchanges/${id}/shipment`, { carrier: carrier.trim(), trackingCode: trackingCode.trim(), version }),
+  confirmReturnReceived: (id: string, receivedReturned: boolean, restockReturned: boolean, note: string, version: number) => json<Exchange>(
+    `/admin/exchanges/${id}/confirm-return`, { receivedReturned, restockReturned, note: note.trim(), version }),
+  confirmOutboundPickup: (id: string, version: number, note = "") => json<Exchange>(
+    `/admin/exchanges/${id}/confirm-pickup`, { note: note.trim(), version }),
+  confirmOutboundDelivered: (id: string, version: number, note = "") => json<Exchange>(
+    `/admin/exchanges/${id}/confirm-delivered`, { note: note.trim(), version }),
   process: (exchange: Exchange, status: string, note: string, restockReturned: boolean, receivedReturned: boolean, outboundCarrier?: string, outboundTrackingCode?: string) =>
     json<Exchange>(`/admin/exchanges/${exchange.id}/process`, {
       status, note, restockReturned, receivedReturned, version: exchange.version,

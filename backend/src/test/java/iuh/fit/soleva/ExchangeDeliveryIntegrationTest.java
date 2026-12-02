@@ -6,18 +6,23 @@ import iuh.fit.soleva.core.dto.ExchangeDtos;
 import iuh.fit.soleva.core.repository.UserRepository;
 import iuh.fit.soleva.core.service.*;
 import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
+import iuh.fit.soleva.infrastructure.storage.CatalogImageStorage;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.*;
 import java.util.concurrent.*;
 import java.time.LocalDateTime;
@@ -42,8 +47,23 @@ class ExchangeDeliveryIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired UserRepository users;
+    @Autowired CatalogImageStorage storage;
     final long buyer=94001,admin=94002,other=94003;
     long item,order,original,second,third;
+    final List<String> uploadedEvidence = new ArrayList<>();
+
+    @AfterEach void cleanupEvidence() { uploadedEvidence.forEach(storage::discardNewUpload); uploadedEvidence.clear(); }
+
+    String evidenceKey() {
+        try {
+            BufferedImage img = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(img, "png", out);
+            String key = storage.storeEvidenceImage(new MockMultipartFile("file", "shoe.png", "image/png", out.toByteArray())).key();
+            uploadedEvidence.add(key);
+            return key;
+        } catch (Exception ex) { throw new RuntimeException(ex); }
+    }
 
     @BeforeEach void fixture(){
         CatalogPurchaseFixture.account(jdbc,buyer,"CUSTOMER");CatalogPurchaseFixture.account(jdbc,other,"CUSTOMER");CatalogPurchaseFixture.account(jdbc,admin,"ADMIN");
@@ -61,7 +81,7 @@ class ExchangeDeliveryIntegrationTest {
     AccountPrincipal principal(long id){return AccountPrincipal.from(users.findById(id).orElseThrow());}
     long id(ExchangeDtos.View view){return Long.parseLong(view.id());}
     int stock(long variant){return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant);}
-    ExchangeDtos.View request(long target,int qty,Long source){return exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,target,qty,"Đổi size, sản phẩm còn nguyên.",source));}
+    ExchangeDtos.View request(long target,int qty,Long source){return exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,target,qty,"Đổi size, sản phẩm còn nguyên.",source,List.of(evidenceKey())));}
     ExchangeDtos.View approve(ExchangeDtos.View row){return exchanges.process(id(row),admin,new ExchangeDtos.Decision("APPROVED","",false,false,row.version()));}
     ExchangeDtos.View send(ExchangeDtos.View row){return exchanges.process(id(row),admin,new ExchangeDtos.Decision("SHIPPING","",true,true,row.version(),"GHN","EX-"+row.id()));}
     ExchangeDtos.View receive(ExchangeDtos.View row){return exchanges.confirmReceipt(id(row),buyer,new ExchangeDtos.Receipt(row.version()));}
@@ -71,7 +91,7 @@ class ExchangeDeliveryIntegrationTest {
         var approved=approve(request(second,1,null));
         assertThat(stock(second)).isEqualTo(10);
         assertThatThrownBy(()->exchanges.process(id(approved),admin,new ExchangeDtos.Decision("SHIPPING","",true,true,approved.version())))
-                .hasMessageContaining("mã vận đơn");
+                .hasMessageContaining("đơn vị vận chuyển");
         var shipped=send(approved);
         assertThat(shipped.status()).isEqualTo("SHIPPING");assertThat(shipped.receivedAt()).isNull();
         assertThat(stock(second)).isEqualTo(9);assertThat(stock(original)).isEqualTo(11);
@@ -95,11 +115,17 @@ class ExchangeDeliveryIntegrationTest {
         var next=request(third,1,id(first));
         assertThat(jdbc.queryForObject("SELECT source_variant_id FROM exchange_requests WHERE id=?",Long.class,id(next))).isEqualTo(second);
         var secondReceipt=receive(send(approve(next)));
-        var thirdReceipt=delivered(original,1,id(secondReceipt));
-        assertThat(thirdReceipt.sourceExchangeId()).isEqualTo(secondReceipt.id());
+        assertThat(secondReceipt.sourceExchangeId()).isEqualTo(first.id());
+        assertThat(secondReceipt.remainingQuantity()).isZero();
+        assertThat(exchanges.options(item,buyer,id(secondReceipt)).eligible()).isFalse();
+        assertThat(exchanges.holdings(order,buyer)).noneMatch(holding->secondReceipt.id().equals(holding.sourceExchangeId()));
+        assertThatThrownBy(()->request(original,1,id(secondReceipt)))
+                .isInstanceOf(CatalogException.class)
+                .extracting(ex->((CatalogException)ex).getCode())
+                .isEqualTo("EXCHANGE_LIMIT_REACHED");
         assertThat(jdbc.queryForObject("SELECT variant_id FROM order_items WHERE id=?",Long.class,item)).isEqualTo(original);
-        assertThat(exchanges.holdings(order,buyer).stream().mapToInt(ExchangeDtos.Holding::remainingQuantity).sum()).isEqualTo(2);
-        assertThat(stock(original)).isEqualTo(10);assertThat(stock(second)).isEqualTo(10);assertThat(stock(third)).isEqualTo(10);
+        assertThat(exchanges.holdings(order,buyer).stream().mapToInt(ExchangeDtos.Holding::remainingQuantity).sum()).isEqualTo(1);
+        assertThat(stock(original)).isEqualTo(11);assertThat(stock(second)).isEqualTo(10);assertThat(stock(third)).isEqualTo(9);
         assertThatThrownBy(()->request(third,1,id(first))).hasMessageContaining("vượt số lượng");
     }
 
@@ -108,7 +134,7 @@ class ExchangeDeliveryIntegrationTest {
         assertThat(exchanges.holdings(order,buyer)).hasSize(2);
         assertThat(returns.options(order,buyer).lines().stream().filter(l->l.remainingQuantity()>0)).hasSize(2);
         int old=stock(original), a=stock(second),b=stock(third);
-        var requested=returns.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả đôi vừa đổi.","Ngân hàng thử","0000123456","KHACH THU",id(secondReceipt)));
+        var requested=returns.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả đôi vừa đổi.","Ngân hàng thử","0000123456","KHACH THU",id(secondReceipt),List.of(evidenceKey())));
         var approved=returns.process(Long.parseLong(requested.id()),admin,new AfterSalesDtos.Decision("APPROVED","",false,false,requested.version()));
         returns.process(Long.parseLong(requested.id()),admin,new AfterSalesDtos.Decision("COMPLETED","",true,true,approved.version()));
         assertThat(stock(original)).isEqualTo(old);assertThat(stock(second)).isEqualTo(a);assertThat(stock(third)).isEqualTo(b+1);
@@ -148,8 +174,8 @@ class ExchangeDeliveryIntegrationTest {
     @Test void returnAndRepeatedExchangeShareTheReceivedQuantityBudget(){
         var first=delivered(second,2,null);
         var child=request(third,1,id(first));
-        assertThatThrownBy(()->returns.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,2,"Trả đôi vừa đổi.","Ngân hàng thử","0000123456","KHACH THU",id(first)))).hasMessageContaining("Số lượng vượt");
-        var returned=returns.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả một đôi.","Ngân hàng thử","0000123456","KHACH THU",id(first)));
+        assertThatThrownBy(()->returns.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,2,"Trả đôi vừa đổi.","Ngân hàng thử","0000123456","KHACH THU",id(first),List.of(evidenceKey())))).hasMessageContaining("Số lượng vượt");
+        var returned=returns.create(buyer,new AfterSalesDtos.Create(UUID.randomUUID(),"RETURN",order,item,1,"Trả một đôi.","Ngân hàng thử","0000123456","KHACH THU",id(first),List.of(evidenceKey())));
         assertThat(exchanges.options(item,buyer,id(first)).remainingQuantity()).isZero();
         exchanges.cancel(id(child),buyer,child.version());
         returns.withdraw(Long.parseLong(returned.id()),buyer,returned.version());

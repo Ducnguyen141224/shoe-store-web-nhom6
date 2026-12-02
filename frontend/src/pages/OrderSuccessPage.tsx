@@ -9,7 +9,12 @@ export default function OrderSuccessPage() {
   const [params] = useSearchParams();
   const id = params.get("orderId");
   const query = useQuery({ queryKey: ["orders", "detail", id],
-    queryFn: () => api<OrderView>("/me/orders/" + encodeURIComponent(id!)), enabled: !!id, retry: false });
+    queryFn: () => api<OrderView>("/me/orders/" + encodeURIComponent(id!)), enabled: !!id, retry: false,
+    refetchInterval: q => {
+      const st = q.state.data?.order.status;
+      return st && st !== "COMPLETED" && st !== "CANCELLED" ? 3000 : false;
+    },
+    refetchIntervalInBackground: true });
   const order = query.data?.order;
   const payment = query.data?.payment;
   const latestNote = query.data?.history.at(-1)?.reason;

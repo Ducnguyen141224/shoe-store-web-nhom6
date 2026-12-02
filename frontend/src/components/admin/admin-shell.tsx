@@ -55,9 +55,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [toastKey, setToastKey] = useState(0);
   const [toastPaused, setToastPaused] = useState(false);
   const remainingRef = useRef(AUTO_HIDE_MS);
-  const notifications = useQuery({ queryKey: ["orders", "notifications"], queryFn: () => apiRequest<OrderPage>("/admin/orders?status=PENDING_CONFIRMATION&size=10"), refetchInterval: 60000 });
-  const countsQuery = useQuery({ queryKey: ["after-sales", "pending-counts"], queryFn: () => afterSalesApi.pendingCounts(), refetchInterval: 10000 });
-  const chatUnreadQuery = useQuery({ queryKey: ["support-chat", "admin-unread"], queryFn: () => getAdminSupportUnreadCount(), refetchInterval: 10000 });
+  const notifications = useQuery({ queryKey: ["orders", "notifications"], queryFn: () => apiRequest<OrderPage>("/admin/orders?status=PENDING_CONFIRMATION&size=10"), refetchInterval: 10000, refetchIntervalInBackground: true });
+  const countsQuery = useQuery({ queryKey: ["after-sales", "pending-counts"], queryFn: () => afterSalesApi.pendingCounts(), refetchInterval: 3000, refetchIntervalInBackground: true });
+  const chatUnreadQuery = useQuery({ queryKey: ["support-chat", "admin-unread"], queryFn: () => getAdminSupportUnreadCount(), refetchInterval: 10000, refetchIntervalInBackground: true });
   const unreadChatCount = chatUnreadQuery.data?.unreadCount ?? 0;
   const counts = countsQuery.data;
   const totalUnhandled = counts ? counts.orders + counts.paymentClaims + counts.cancel + counts.exchange + counts.returns + counts.refunds : 0;

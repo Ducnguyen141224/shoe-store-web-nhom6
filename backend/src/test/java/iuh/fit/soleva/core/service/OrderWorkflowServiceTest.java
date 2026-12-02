@@ -221,4 +221,40 @@ class OrderWorkflowServiceTest {
                 .isInstanceOf(OrderConflictException.class)
                 .hasMessageContaining("quá nhiều đơn chuyển khoản QR");
     }
+
+    @Test
+    void createShipmentAutoGeneratesUniqueTrackingCodeAndKeepsOrderConfirmed() {
+        Order order = sampleOrder(70L, OrderStatus.CONFIRMED, PaymentMethod.COD);
+        Map<String, Object> payment = new HashMap<>(Map.of("id", 504L, "status", "UNPAID", "method", "COD", "amount", new BigDecimal("698500"), "reference", "SLVTEST12345R0"));
+        stubOrderTx(order, payment);
+        lenient().when(data.one(contains("tracking_code"), anyString())).thenReturn(null);
+        when(data.one("SELECT status,method,amount,reference,due_at,cancel_after_at,claim_status,claim_reference,claim_note,claim_staff_note,claimed_at FROM payments WHERE order_id=?", 70L))
+                .thenReturn(payment);
+
+        OrderWorkflowService.OrderView view = service.createShipment(70L, "GHN", "", 1L, 1L);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(order.getShippingCarrier()).isEqualTo("GHN");
+        assertThat(order.getTrackingCode()).matches("^GHN\\d{8}$");
+        assertThat(view.allowedActions()).contains("SHIPPING").doesNotContain("CREATE_SHIPMENT");
+    }
+
+    @Test
+    void createShipmentRejectsDuplicateTrackingCodeAndNonConfirmedStatus() {
+        Order confirmed = sampleOrder(71L, OrderStatus.CONFIRMED, PaymentMethod.COD);
+        Map<String, Object> payment = new HashMap<>(Map.of("id", 505L, "status", "UNPAID", "amount", new BigDecimal("698500")));
+        stubOrderTx(confirmed, payment);
+        when(data.one("SELECT id FROM orders WHERE tracking_code IS NOT NULL AND UPPER(TRIM(tracking_code))=? AND id<>?", "GHN889900", 71L))
+                .thenReturn(Map.of("id", 99L));
+
+        assertThatThrownBy(() -> service.createShipment(71L, "GHN", "ghn889900", 1L, 1L))
+                .isInstanceOf(OrderConflictException.class)
+                .hasMessageContaining("Mã vận đơn đã được gắn");
+
+        Order pending = sampleOrder(72L, OrderStatus.PENDING_CONFIRMATION, PaymentMethod.COD);
+        stubOrderTx(pending, payment);
+        assertThatThrownBy(() -> service.createShipment(72L, "GHN", "", 1L, 1L))
+                .isInstanceOf(OrderConflictException.class)
+                .hasMessageContaining("Đã xác nhận");
+    }
 }

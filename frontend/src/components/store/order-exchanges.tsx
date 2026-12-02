@@ -4,13 +4,16 @@ import { Check } from "lucide-react";
 import { ActionNotice } from "@/components/ui/action-notice";
 import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/ui/confirm-dialog";
+import { EvidenceImageGallery, EvidenceImageUploader } from "@/components/store/evidence-images";
 import { exchangesApi, exchangeStatuses, type Exchange } from "@/services/exchanges";
 import { dateTime, type OrderDetail } from "@/services/order-api";
 import {
   OrderStatusBadge,
   ProcessingTimeline,
+  ReturnShipmentInfoBanner,
   ReturnShipmentBox,
   ReturnWarehouseHeader,
+  TrackingDirectionBadge,
 } from "@/components/store/order-presentation";
 
 import { exchangeLines, type ExchangeLine } from "@/lib/exchange-lines";
@@ -63,6 +66,7 @@ function BatchExchangeForm({
 }) {
   const [sharedReason, setSharedReason] = useState("");
   const [separateReasons, setSeparateReasons] = useState(false);
+  const [evidenceImages, setEvidenceImages] = useState<string[]>([]);
 
   const optionQueries = useQueries({
     queries: items.map(item => ({
@@ -107,7 +111,7 @@ function BatchExchangeForm({
   });
 
   const allLoaded = optionQueries.every(q => !q.isPending);
-  const allReady = items.length > 0 && allLoaded && lineStates.every(line => line.valid);
+  const allReady = items.length > 0 && allLoaded && evidenceImages.length >= 1 && evidenceImages.length <= 5 && lineStates.every(line => line.valid);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -121,6 +125,7 @@ function BatchExchangeForm({
             replacementVariantId: line.draft.variantId,
             quantity: line.draft.quantity,
             reason: line.effectiveReason,
+            evidenceImages,
           });
           succeededIds.push(line.item.selectionId);
         } catch (error) {
@@ -308,6 +313,16 @@ function BatchExchangeForm({
           </div>
         )}
 
+        <EvidenceImageUploader
+          value={evidenceImages}
+          onChange={keys => {
+            setEvidenceImages(keys);
+            onRefreshAllKeys();
+          }}
+          disabled={save.isPending}
+          label="Ảnh chụp tình trạng sản phẩm cần đổi (bắt buộc 1–5 ảnh)"
+        />
+
         <p className="text-sm text-[var(--order-text)]">
           Sau khi cửa hàng duyệt, size thay thế sẽ được giữ chỗ trong 7 ngày để bạn gửi hàng đổi về.
         </p>
@@ -347,12 +362,16 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
   const notify = (message: string, type: "success" | "error") => setNotice({ id: ++noticeId.current, message, type });
 
   const holdings = useQuery({
-    queryKey: ["exchange-holdings", order.id], queryFn: () => exchangesApi.holdings(order.id), refetchInterval: 30000,
+    queryKey: ["exchange-holdings", order.id],
+    queryFn: () => exchangesApi.holdings(order.id),
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
   });
   const query = useQuery({
     queryKey: ["exchanges", "mine", order.id, page],
     queryFn: () => exchangesApi.list(false, order.id, "", page),
-    refetchInterval: 30000,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
   });
 
   const refresh = async () => {
@@ -478,7 +497,7 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
   };
 
   const approvedExchanges = exchanges.filter(e => e.status === "APPROVED");
-  const pendingShipmentExchanges = approvedExchanges.filter(e => !e.returnTrackingCode);
+  const pendingShipmentExchanges = approvedExchanges.filter(e => !e.returnTrackingCode && e.returnDeliveryStatus !== "DELIVERED_TO_SHOP");
   const selectedShipmentTargets = pendingShipmentExchanges.filter(e => !excludedShipmentIds.includes(e.id));
   const shippedReference = exchanges.find(e => Boolean(e.returnCarrier && e.returnTrackingCode));
 
@@ -515,7 +534,9 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
 
     <ConfirmActionDialog open={!!receiptTarget} onOpenChange={open => { if (!open) setReceiptTarget(null); }}
       busy={receipt.isPending} eyebrow="NHẬN HÀNG ĐỔI" title="Bạn đã nhận đủ hàng thay thế?"
-      description="Chỉ xác nhận khi bạn đã thực sự nhận và kiểm tra sản phẩm. Yêu cầu sẽ hoàn tất và thời hạn đổi tiếp là 14 ngày từ lúc xác nhận."
+      description={receiptTarget?.sourceExchangeId
+        ? "Chỉ xác nhận khi bạn đã thực sự nhận và kiểm tra sản phẩm. Đây là lần đổi thứ 2 (đạt tối đa 2 lần đổi)."
+        : "Chỉ xác nhận khi bạn đã thực sự nhận và kiểm tra sản phẩm. Sau khi hoàn tất, bạn còn 1 lượt đổi tiếp trong 14 ngày."}
       details={receiptTarget ? [{ label: "Sản phẩm", value: `${receiptTarget.productName} · ${receiptTarget.replacementColor} · Size ${receiptTarget.replacementSize} × ${receiptTarget.quantity}` }] : undefined}
       confirmLabel="Tôi đã nhận đủ hàng" onConfirm={() => { if (receiptTarget) receipt.mutate(receiptTarget); }} />
     <h3 className="font-bold text-xl">Đổi hàng và theo dõi giao hàng đổi</h3>
@@ -523,11 +544,11 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
     {order.status === "COMPLETED" && (
       <>
         <p>
-          Chọn sản phẩm đang giữ để đổi size hoặc màu. Hàng đổi đã nhận được đổi tiếp trong 14 ngày từ mốc khách hoặc hệ thống xác nhận nhận hàng. Mỗi lần nhận được theo dõi riêng.
+          Chọn sản phẩm đang giữ để đổi size hoặc màu (tối đa 2 lần đổi cho mỗi sản phẩm). Hàng đổi lần 1 sau khi nhận được đổi tiếp thêm tối đa 1 lần trong vòng 14 ngày.
         </p>
         {holdings.isPending && <p role="status">Đang kiểm tra sản phẩm còn được đổi…</p>}
         {holdings.error && <p role="alert">{holdings.error.message} <Button variant="outline" onClick={() => void holdings.refetch()}>Thử lại</Button></p>}
-        {!holdings.isPending && !holdings.error && selectableLines.length === 0 && <p className="order-guidance">Chưa có sản phẩm đủ điều kiện đổi tiếp. Hãy xác nhận nhận hàng đổi khi đã nhận được, hoặc xem các yêu cầu đang xử lý bên dưới.</p>}
+        {!holdings.isPending && !holdings.error && selectableLines.length === 0 && <p className="order-guidance">Chưa có sản phẩm đủ điều kiện đổi tiếp (đang chờ xử lý, quá hạn 14 ngày hoặc đã dùng hết tối đa 2 lần đổi).</p>}
         <div className="flex flex-wrap gap-2">
           {selectableLines.map(line => {
             const isSelected = selectedIds.includes(line.selectionId);
@@ -657,11 +678,14 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
     {exchanges.map(exchange => {
       const isSinglePendingTarget = useSinglePendingBox && exchange.id === singlePendingId;
       const isSingleApprovedCard = approvedExchanges.length === 1 && exchange.status === "APPROVED";
+      const awaitingOutboundPickup = exchange.status === "SHIPPING" && exchange.outboundDeliveryStatus === "AWAITING_PICKUP";
       return (
         <article key={exchange.id} className="grid gap-2 rounded-xl border border-[var(--rule)] p-4">
           <div className="ops-card-heading">
             <strong>Yêu cầu đổi hàng #{exchange.id}</strong>
-            <OrderStatusBadge status={exchange.status} label={exchangeStatuses[exchange.status]} />
+            {awaitingOutboundPickup
+              ? <OrderStatusBadge status="AWAITING_PICKUP" label="Đã tạo đơn · Chờ shipper lấy" />
+              : <OrderStatusBadge status={exchange.status} label={exchangeStatuses[exchange.status]} />}
           </div>
           <p>
             {exchange.productName} × {exchange.quantity}: {exchange.originalColor} / {exchange.originalSize} →{" "}
@@ -673,7 +697,16 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
               <strong>{dateTime(exchange.reserveExpiresAt)}</strong>. Vui lòng gửi hàng về trước hạn này.
             </p>
           )}
-          {exchange.status === "APPROVED" &&
+          {(exchange.returnTrackingCode || exchange.returnDeliveryStatus === "DELIVERED_TO_SHOP") && (
+            <ReturnShipmentInfoBanner
+              carrier={exchange.returnCarrier}
+              trackingCode={exchange.returnTrackingCode}
+              deliveryStatus={exchange.returnDeliveryStatus}
+              shippedAt={exchange.returnShippedAt}
+              deliveredAt={exchange.returnDeliveredAt}
+            />
+          )}
+          {exchange.status === "APPROVED" && exchange.returnDeliveryStatus !== "DELIVERED_TO_SHOP" &&
             (isSinglePendingTarget ? (
               <ReturnShipmentBox
                 returnCarrier={exchange.returnCarrier}
@@ -706,7 +739,7 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
                   </div>
                 )}
               </ReturnShipmentBox>
-            ) : isSingleApprovedCard ? (
+            ) : !exchange.returnTrackingCode && isSingleApprovedCard ? (
               <ReturnShipmentBox
                 returnCarrier={exchange.returnCarrier}
                 returnTrackingCode={exchange.returnTrackingCode}
@@ -717,35 +750,51 @@ export function OrderExchanges({ order }: { order: OrderDetail }) {
                   shipment.mutate({ targets: [exchange], carrier, trackingCode })
                 }
               />
-            ) : exchange.returnTrackingCode ? (
-              <p className="text-xs font-medium text-[var(--order-success)]">
-                Đã báo gửi hàng qua <strong>{exchange.returnCarrier}</strong> · Mã vận đơn:{" "}
-                <strong>{exchange.returnTrackingCode}</strong>
-                {exchange.returnShippedAt ? ` (${dateTime(exchange.returnShippedAt)})` : ""}
-              </p>
-            ) : (
+            ) : !exchange.returnTrackingCode ? (
               <p className="text-xs text-[var(--order-text)]">
                 Đóng chung kiện và nhập mã vận đơn một lần tại khung{" "}
-                <strong>Địa chỉ kho nhận hàng hoàn / đổi</strong> phía trên.
+                <strong>Địa chỉ kho nhận hàng hoàn / đổi</strong> phía trên trước khi gửi về shop.
               </p>
-            ))}
+            ) : null)}
           {["SHIPPING", "DELIVERY_FAILED", "COMPLETED"].includes(exchange.status) && (exchange.outboundCarrier || exchange.outboundTrackingCode) && (
-            <p className="order-guidance">
-              Đơn gửi size mới: <strong>{exchange.outboundCarrier || "Đơn vị vận chuyển"}</strong>
-              {exchange.outboundTrackingCode ? (
-                <>
-                  {" "}
-                  · Mã vận đơn: <strong>{exchange.outboundTrackingCode}</strong>
-                </>
-              ) : null}
-            </p>
+            <div className="order-guidance flex-wrap items-center">
+              <span>
+                Đơn gửi size mới: <strong>{exchange.outboundCarrier || "Đơn vị vận chuyển"}</strong>
+                {exchange.outboundTrackingCode ? (
+                  <>
+                    {" "}
+                    · Mã vận đơn: <strong>{exchange.outboundTrackingCode}</strong>
+                  </>
+                ) : null}
+                {exchange.outboundDeliveryStatus === "AWAITING_PICKUP"
+                  ? " · Chờ shipper lấy hàng đổi"
+                  : exchange.outboundDeliveryStatus === "IN_TRANSIT"
+                    ? " · Shipper đang giao đến bạn"
+                    : exchange.outboundDeliveryStatus === "DELIVERED"
+                      ? " · Shipper đã giao thành công"
+                      : exchange.outboundDeliveryStatus === "RETURNED_TO_SHOP"
+                        ? " · Giao chưa thành công"
+                        : ""}
+              </span>
+              {exchange.outboundTrackingCode && <TrackingDirectionBadge direction="OUTBOUND" />}
+            </div>
           )}
           {exchange.outboundShippedAt && <p className="text-sm">Shop gửi hàng đổi: {dateTime(exchange.outboundShippedAt)}</p>}
-          {exchange.status === "SHIPPING" && <div className="order-guidance grid gap-2"><strong>Hàng thay thế đang được giao đến bạn.</strong><p>Đối chiếu mã vận đơn ở trên. Khi nhận đủ hàng, xác nhận để hoàn tất và mở thời hạn đổi tiếp. Nếu bạn chưa xác nhận, hệ thống sẽ tự xác nhận sau 14 ngày kể từ lần cửa hàng gửi hàng đổi gần nhất.</p><div><Button disabled={receipt.isPending} onClick={() => setReceiptTarget(exchange)}>Tôi đã nhận hàng đổi</Button></div></div>}
+          {awaitingOutboundPickup && <p className="order-guidance">Cửa hàng đã đóng gói đôi mới và tạo vận đơn chiều đi, đang chờ đơn vị vận chuyển tới lấy hàng.</p>}
+          {exchange.status === "SHIPPING" && !awaitingOutboundPickup && <div className="order-guidance grid gap-2"><strong>Hàng thay thế đang được giao đến bạn.</strong><p>Đối chiếu mã vận đơn ở trên. Khi nhận đủ hàng, xác nhận để hoàn tất và mở thời hạn đổi tiếp. Nếu bạn chưa xác nhận, hệ thống sẽ tự xác nhận sau 14 ngày kể từ lần cửa hàng gửi hàng đổi gần nhất.</p><div><Button disabled={receipt.isPending} onClick={() => setReceiptTarget(exchange)}>Tôi đã nhận hàng đổi</Button></div></div>}
           {exchange.status === "DELIVERY_FAILED" && <p className="order-guidance">Giao hàng đổi chưa thành công. Cửa hàng đang xử lý để giao lại; bạn chưa cần xác nhận nhận hàng.</p>}
-          {exchange.receivedAt && <p className="order-guidance">{exchange.receiptAutomatic ? "Hệ thống tự xác nhận nhận hàng đổi sau 14 ngày gửi hàng, mốc xác nhận" : "Bạn đã xác nhận nhận hàng ngày"} {dateTime(exchange.receivedAt)}. Thời hạn yêu cầu đổi tiếp là 14 ngày từ mốc này.</p>}
-          {exchange.sourceExchangeId && <p className="text-sm">Đổi tiếp sản phẩm đã nhận từ yêu cầu #{exchange.sourceExchangeId}.</p>}
+          {exchange.receivedAt && (() => {
+            const completedEvent = [...exchange.history].reverse().find(event => event.status === "COMPLETED");
+            const receiptLead = exchange.receiptAutomatic
+              ? "Hệ thống tự xác nhận nhận hàng đổi sau 14 ngày gửi hàng, mốc xác nhận"
+              : completedEvent?.actorName === exchange.customerName
+                ? "Bạn đã xác nhận nhận hàng ngày"
+                : "Đã xác nhận giao hàng đổi thành công ngày";
+            return <p className="order-guidance">{receiptLead} {dateTime(exchange.receivedAt)}. {exchange.sourceExchangeId ? "Sản phẩm đã hoàn tất lần đổi 2/2 (đã hết lượt đổi tiếp)." : "Bạn còn tối đa 1 lượt đổi tiếp trong 14 ngày từ mốc này."}</p>;
+          })()}
+          {exchange.sourceExchangeId && <p className="text-sm">Lần đổi 2/2 · Đổi tiếp sản phẩm nhận từ yêu cầu #{exchange.sourceExchangeId}.</p>}
           <p>Lý do: {exchange.reason}</p>
+          <EvidenceImageGallery keys={exchange.evidenceImages} heading="Ảnh minh chứng đã gửi" />
           {exchange.staffNote && <p>Cửa hàng: {exchange.staffNote}</p>}
           <details className="order-disclosure">
             <summary>Lịch sử xử lý · {exchange.history.length} cập nhật</summary>

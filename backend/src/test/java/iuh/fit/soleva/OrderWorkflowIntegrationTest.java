@@ -145,8 +145,10 @@ class OrderWorkflowIntegrationTest {
         var payment=payments.getPaymentByOrderId(id);
         payments.confirmPayment(payment.getId(),iuh.fit.soleva.core.dto.ConfirmPaymentRequest.builder()
             .reference("TEST-RECEIPT").amount(payment.getAmount()).expectedReference(payment.getReference()).version(payment.getVersion()).confirmedBy(admin).build());
-        assertThat(workflow.detail(id,buyer,false).payment().get("status")).isEqualTo("PAID");
-        var cancelled=workflow.cancel(id,buyer,false,"Hủy đơn kiểm thử",order.order().getVersion());
+        var paid=workflow.detail(id,buyer,false);
+        assertThat(paid.payment().get("status")).isEqualTo("PAID");
+        assertThat(paid.order().getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        var cancelled=workflow.cancel(id,admin,true,"Hủy đơn kiểm thử",paid.order().getVersion());
         assertThat(cancelled.payment().get("status")).isEqualTo("REFUND_PENDING");
         long refund=((Number)data.one("SELECT id FROM refunds WHERE payment_id=?",payment.getId()).get("id")).longValue();
         payments.confirmRefund(refund,admin,"TEST-REFUND",provideRefundAccount(refund));

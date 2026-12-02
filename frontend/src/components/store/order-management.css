@@ -47,7 +47,7 @@ html[data-admin-theme='dark'] .admin-shell { --order-warning: var(--admin-coral)
 .order-record-footer > span { text-align: right; color: var(--order-ink); font-weight: 650; }
 .order-record > div[id] { padding: 0 20px 20px; }
 .order-pdf-link { margin-top: 18px; }
-.order-detail .order-detail-section, .order-detail .order-action-panel { border: 1px solid var(--order-border); border-radius: 12px; padding: 18px; background: var(--order-panel); }
+.order-detail .order-detail-section, .order-detail .order-action-panel, .ops-card .order-action-panel { border: 1px solid var(--order-border); border-radius: 12px; padding: 18px; background: var(--order-panel); }
 .order-detail-section > h3, .order-detail-section > h2 { font-weight: 800; font-size: 15px; margin-bottom: 14px; }
 .order-action-panel { display: grid; gap: 12px; border-left: 4px solid var(--cobalt) !important; }
 .order-action-panel h3 { font-size: 16px; font-weight: 800; }
@@ -222,3 +222,13 @@ html[data-admin-theme='dark'] .admin-shell { --order-warning: var(--admin-coral)
 .order-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 20px 28px; border-top: 1px solid var(--rule); }
 .order-confirm-actions button { height: auto; min-height: 44px; white-space: normal; }
 @media (max-width: 480px) { .order-confirm-copy { padding: 22px; } .order-confirm-actions { padding: 18px 22px; } .order-confirm-actions button { flex: 1 1 100%; } }
+
+.admin-product-dialog.evidence-lightbox-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(calc(100% - 32px), 720px);
+  max-height: min(90dvh, 860px);
+  padding: 18px;
+  overflow: hidden;
+}

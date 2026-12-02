@@ -91,17 +91,30 @@ export function OrderPayment({ orderId, orderVersion, orderStatus, admin, cancel
     queryFn: () => apiRequest<Payment>("/payments/order/" + orderId),
     refetchInterval: query => {
       const current = query.state.data;
-      if (current?.method !== "BANK_QR" || current.status !== "UNPAID" || cancelled) return false;
+      if (!current) return false;
+      if (current.status === "REFUND_PENDING") return 5000;
+      if (current.status === "UNPAID" && !cancelled && orderStatus === "SHIPPING") return 3000;
+      if (current.method !== "BANK_QR" || current.status !== "UNPAID" || cancelled) return false;
       const dueMs = current.dueAt ? parseUtcMs(current.dueAt) : Number.NaN;
       if (Number.isFinite(dueMs) && dueMs - Date.now() <= 5000 && dueMs > Date.now()) return 1000;
       if (Number.isFinite(dueMs) && dueMs > Date.now()) return 3000;
       return 10000;
     },
+    refetchIntervalInBackground: true,
   });
 
   const p = payment.data;
   const amount = amountDraft ?? p?.amount ?? "";
   const prevStatus = useRef<string | undefined>(undefined);
+  const prevOrderSyncRef = useRef(`${orderStatus ?? ""}:${orderVersion ?? ""}`);
+  useEffect(() => {
+    const syncKey = `${orderStatus ?? ""}:${orderVersion ?? ""}`;
+    if (prevOrderSyncRef.current !== syncKey) {
+      prevOrderSyncRef.current = syncKey;
+      void client.invalidateQueries({ queryKey: ["payment", orderId] });
+      void client.invalidateQueries({ queryKey: ["refunds"] });
+    }
+  }, [client, orderId, orderStatus, orderVersion]);
   const dueMs = p?.dueAt ? parseUtcMs(p.dueAt) : Number.NaN;
   const holdMs = p?.cancelAfterAt ? parseUtcMs(p.cancelAfterAt) : dueMs;
   const hasDue = p?.method === "BANK_QR" && Number.isFinite(dueMs);

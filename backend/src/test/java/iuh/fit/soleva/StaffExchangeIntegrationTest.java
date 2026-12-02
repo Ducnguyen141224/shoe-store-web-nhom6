@@ -5,18 +5,23 @@ import iuh.fit.soleva.core.dto.ExchangeDtos;
 import iuh.fit.soleva.core.repository.UserRepository;
 import iuh.fit.soleva.core.service.*;
 import iuh.fit.soleva.infrastructure.security.AccountPrincipal;
+import iuh.fit.soleva.infrastructure.storage.CatalogImageStorage;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
@@ -38,8 +43,23 @@ class StaffExchangeIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired ExchangeService exchanges;
     @Autowired UserRepository users;
+    @Autowired CatalogImageStorage storage;
     final long admin=90001,buyer=90002,other=90003;
     long item,order,original,replacement;
+    final List<String> uploadedEvidence = new ArrayList<>();
+
+    @AfterEach void cleanupEvidence() { uploadedEvidence.forEach(storage::discardNewUpload); uploadedEvidence.clear(); }
+
+    String evidenceKey() {
+        try {
+            BufferedImage img = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(img, "png", out);
+            String key = storage.storeEvidenceImage(new MockMultipartFile("file", "shoe.png", "image/png", out.toByteArray())).key();
+            uploadedEvidence.add(key);
+            return key;
+        } catch (Exception ex) { throw new RuntimeException(ex); }
+    }
 
     @BeforeEach void fixture() {
         CatalogPurchaseFixture.account(jdbc,admin,"ADMIN");
@@ -55,7 +75,7 @@ class StaffExchangeIntegrationTest {
         jdbc.update("INSERT INTO payments(order_id,method,amount,status,reference) SELECT id,'COD',total_amount,'PAID',order_code FROM orders WHERE id=?",order);
     }
     AccountPrincipal principal(long id) { return AccountPrincipal.from(users.findById(id).orElseThrow()); }
-    ExchangeDtos.Create request(int quantity) { return new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,quantity,"Size chưa vừa, sản phẩm chưa sử dụng."); }
+    ExchangeDtos.Create request(int quantity) { return new ExchangeDtos.Create(UUID.randomUUID(),item,replacement,quantity,"Size chưa vừa, sản phẩm chưa sử dụng.",null,List.of(evidenceKey())); }
     ExchangeDtos.Decision decision(String status,long version,boolean restock,boolean received) { return new ExchangeDtos.Decision(status,"Đã kiểm tra và hướng dẫn khách.",restock,received,version,"GHN","TEST-EXCHANGE"); }
     int stock(long variant) { return jdbc.queryForObject("SELECT stock_quantity FROM product_variants WHERE id=?",Integer.class,variant); }
 
@@ -84,7 +104,7 @@ class StaffExchangeIntegrationTest {
     @Test void rejectsExcessQuantityOtherProductsAndUnfinishedOrRefundedOrders() {
         assertThatThrownBy(()->exchanges.create(buyer,request(3))).hasMessageContaining("vượt số lượng");
         long another=jdbc.queryForObject("SELECT MIN(id) FROM product_variants WHERE product_id<>(SELECT product_id FROM product_variants WHERE id=?)",Long.class,original);
-        assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,another,1,"Đổi thử"))).hasMessageContaining("cùng sản phẩm");
+        assertThatThrownBy(()->exchanges.create(buyer,new ExchangeDtos.Create(UUID.randomUUID(),item,another,1,"Đổi thử",null,List.of(evidenceKey())))).hasMessageContaining("cùng sản phẩm");
         jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?",order);
         assertThatThrownBy(()->exchanges.create(buyer,request(1))).hasMessageContaining("đã hoàn thành");
         jdbc.update("UPDATE orders SET status='COMPLETED' WHERE id=?",order);
@@ -123,8 +143,12 @@ class StaffExchangeIntegrationTest {
 
     @Test void httpFlowAcceptsFrontendStringIdsAndRequiresCsrfAndReceiptConfirmation() throws Exception {
         var actor=principal(admin);
-        String input=json.writeValueAsString(Map.of("requestKey",UUID.randomUUID().toString(),"orderItemId",Long.toString(item),
+        String withoutEvidence=json.writeValueAsString(Map.of("requestKey",UUID.randomUUID().toString(),"orderItemId",Long.toString(item),
                 "replacementVariantId",Long.toString(replacement),"quantity",1,"reason","Đổi size chưa vừa"));
+        mvc.perform(post("/api/v1/me/exchanges").with(user(principal(buyer))).with(csrf()).contentType("application/json").content(withoutEvidence))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("EVIDENCE_IMAGES_REQUIRED"));
+        String input=json.writeValueAsString(Map.of("requestKey",UUID.randomUUID().toString(),"orderItemId",Long.toString(item),
+                "replacementVariantId",Long.toString(replacement),"quantity",1,"reason","Đổi size chưa vừa","evidenceImages",List.of(evidenceKey())));
         mvc.perform(post("/api/v1/me/exchanges").with(user(principal(buyer))).contentType("application/json").content(input))
                 .andExpect(status().isForbidden());
         var response=mvc.perform(post("/api/v1/me/exchanges").with(user(principal(buyer))).with(csrf()).contentType("application/json").content(input))
