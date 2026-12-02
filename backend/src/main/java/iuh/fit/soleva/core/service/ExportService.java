@@ -71,7 +71,11 @@ public class ExportService {
     }
     @Transactional(readOnly=true)
     public void exportOrdersCsv(OutputStream out,String status,String query,String date) throws IOException {
-        log.info("Xuất danh sách đơn hàng sang CSV với bộ lọc status [{}]", status);
+        exportOrdersCsv(out, status, query, date, null);
+    }
+    @Transactional(readOnly=true)
+    public void exportOrdersCsv(OutputStream out,String status,String query,String date,Long customerId) throws IOException {
+        log.info("Xuất danh sách đơn hàng sang CSV với bộ lọc status [{}], customerId [{}]", status, customerId);
 
         // Ghi UTF-8 BOM
         out.write(0xEF);
@@ -91,9 +95,13 @@ public class ExportService {
 
         try (CSVPrinter printer = new CSVPrinter(writer, format)) {
             for (Order o : orders) {
+                if (customerId != null && !customerId.equals(o.getUserId())) continue;
                 String search=query==null?"":query.trim().toLowerCase(Locale.ROOT);
-                if(!search.isEmpty() && !o.getOrderCode().toLowerCase(Locale.ROOT).contains(search)
-                    && !o.getRecipientName().toLowerCase(Locale.ROOT).contains(search)) continue;
+                if(!search.isEmpty()
+                    && !java.util.Objects.toString(o.getOrderCode(), "").toLowerCase(Locale.ROOT).contains(search)
+                    && !java.util.Objects.toString(o.getRecipientName(), "").toLowerCase(Locale.ROOT).contains(search)
+                    && !java.util.Objects.toString(o.getRecipientEmail(), "").toLowerCase(Locale.ROOT).contains(search)
+                    && !java.util.Objects.toString(o.getRecipientPhone(), "").toLowerCase(Locale.ROOT).contains(search)) continue;
                 if(date!=null && !date.isBlank() && (o.getOrderedAt()==null || !o.getOrderedAt().atZone(java.time.ZoneOffset.UTC)
                     .withZoneSameInstant(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().toString().equals(date))) continue;
                 printer.printRecord(

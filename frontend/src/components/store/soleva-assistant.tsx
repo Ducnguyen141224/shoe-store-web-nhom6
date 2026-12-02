@@ -13,6 +13,7 @@ import { formatPrice } from "@/lib/format";
 import { AssistantCartAction } from "@/components/store/assistant-cart-action";
 import { AssistantOrderAction } from "@/components/store/assistant-order-action";
 import { AssistantComparisonTable } from "@/components/store/assistant-comparison";
+import { OPEN_SUPPORT_CHAT_EVENT } from "@/services/support-chat";
 
 type MascotState = "idle" | "greeting" | "thinking" | "talking" | "happy";
 type Message = { id: string; role: "user" | "assistant"; content: string; imageUrl?: string; products?: AssistantProduct[]; retrievalStatus?: AssistantChatResponse["retrievalStatus"]; cartProposal?: AssistantChatResponse["cartProposal"]; understandingStatus?: AssistantChatResponse["understandingStatus"]; orderSelection?: AssistantChatResponse["orderSelection"]; comparison?: AssistantChatResponse["comparison"]; outfit?: AssistantChatResponse["outfit"]; outfitImageId?: string | null; localImageUrl?: string };
@@ -21,6 +22,7 @@ type ChatbotProps = {
   onSend?: (request: AssistantChatRequest) => Promise<string | AssistantChatResponse>;
   showDemoControls?: boolean;
   initialGreeting?: string;
+  onOpenChange?: (open: boolean) => void;
 };
 type MascotProps = { state?: MascotState; className?: string; label?: string };
 
@@ -275,7 +277,7 @@ function restoredMessages(conversation: AssistantConversation): Message[] {
   return messages.length ? messages : [initialMessage];
 }
 
-export default function SneakerMascotChatbot({ onSend, showDemoControls = true, initialGreeting = "Chọn sneaker cùng Sole nhé!" }: ChatbotProps) {
+export default function SneakerMascotChatbot({ onSend, showDemoControls = true, initialGreeting = "Chọn sneaker cùng Sole nhé!", onOpenChange }: ChatbotProps) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [showWelcome, setShowWelcome] = useState(() => welcomeExpiresAt === null || Date.now() < welcomeExpiresAt);
@@ -481,14 +483,21 @@ export default function SneakerMascotChatbot({ onSend, showDemoControls = true, 
     if (greetingRef.current) clearTimeout(greetingRef.current);
   }, []);
 
-  function changeOpen(value: boolean) {
+  const changeOpen = useCallback((value: boolean) => {
     setOpen(value);
+    onOpenChange?.(value);
     if (value) { dismissDocumentWelcome(); setShowWelcome(false); }
     setDemoState(null);
     setGreeting(value);
     if (greetingRef.current) clearTimeout(greetingRef.current);
     if (value) greetingRef.current = setTimeout(() => setGreeting(false), 2200);
-  }
+  }, [onOpenChange]);
+
+  useEffect(() => {
+    const closeForSupportChat = () => changeOpen(false);
+    window.addEventListener(OPEN_SUPPORT_CHAT_EVENT, closeForSupportChat);
+    return () => window.removeEventListener(OPEN_SUPPORT_CHAT_EVENT, closeForSupportChat);
+  }, [changeOpen]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

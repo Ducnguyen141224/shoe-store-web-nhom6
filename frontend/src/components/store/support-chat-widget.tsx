@@ -27,12 +27,13 @@ function appendUniqueMessage(list: SupportChatMessage[], incoming: SupportChatMe
   return [...list, incoming];
 }
 
-export default function SupportChatWidget() {
+export default function SupportChatWidget({ hidden = false }: { hidden?: boolean } = {}) {
   const { user, isLoading } = useAuth();
   const isCustomer = user?.role === "CUSTOMER";
   const isAdmin = user?.role === "ADMIN";
 
   const [open, setOpen] = useState(false);
+  const panelOpen = open && !hidden;
   const [pageVisible, setPageVisible] = useState(() => typeof document === "undefined" || !document.hidden);
   const [messages, setMessages] = useState<SupportChatMessage[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -90,7 +91,7 @@ export default function SupportChatWidget() {
 
   // Lightweight unread badge polling while panel is closed and tab is visible.
   useEffect(() => {
-    if (!user || !pageVisible || open) return;
+    if (!user || !pageVisible || panelOpen) return;
     let active = true;
 
     const refreshUnread = () => {
@@ -111,11 +112,11 @@ export default function SupportChatWidget() {
       active = false;
       window.clearInterval(interval);
     };
-  }, [user, isCustomer, isAdmin, pageVisible, open]);
+  }, [user, isCustomer, isAdmin, pageVisible, panelOpen]);
 
   // Real-time SSE stream only while the chat dialog is open and this tab is active.
   useEffect(() => {
-    if (!isCustomer || !open || !pageVisible) return;
+    if (!isCustomer || !panelOpen || !pageVisible) return;
     let active = true;
 
     const unsubscribe = subscribeSupportChatStream(
@@ -146,11 +147,11 @@ export default function SupportChatWidget() {
       active = false;
       unsubscribe();
     };
-  }, [isCustomer, open, pageVisible]);
+  }, [isCustomer, panelOpen, pageVisible]);
 
   // Sync missed messages silently if the user switched back to this tab while chat is open.
   useEffect(() => {
-    if (!isCustomer || !open || !pageVisible) return;
+    if (!isCustomer || !panelOpen || !pageVisible) return;
     let active = true;
     getCustomerSupportThread()
       .then(thread => {
@@ -165,30 +166,30 @@ export default function SupportChatWidget() {
     return () => {
       active = false;
     };
-  }, [isCustomer, open, pageVisible]);
+  }, [isCustomer, panelOpen, pageVisible]);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!panelOpen) return;
     const node = listRef.current;
     if (node) {
       node.scrollTop = node.scrollHeight;
     }
-  }, [open, messages.length, loadingThread]);
+  }, [panelOpen, messages.length, loadingThread]);
 
   useEffect(() => {
-    if (open && isCustomer) {
+    if (panelOpen && isCustomer) {
       inputRef.current?.focus({ preventScroll: true });
     }
-  }, [open, isCustomer, productDraft]);
+  }, [panelOpen, isCustomer, productDraft]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!panelOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [panelOpen]);
 
   async function submitMessage() {
     const content = draft.trim();
@@ -219,9 +220,11 @@ export default function SupportChatWidget() {
 
   const latestCustomerMsgId = [...messages].reverse().find(m => m.senderRole === "CUSTOMER")?.id;
 
+  if (hidden) return null;
+
   return (
     <>
-      {!open && (
+      {!panelOpen && (
         <div className="support-chat-launcher">
           <span className="support-chat-tooltip" aria-hidden="true">
             {isAdmin ? "Hộp thư khách hàng" : "Chat với chủ shop"}
@@ -243,7 +246,7 @@ export default function SupportChatWidget() {
         </div>
       )}
 
-      {open && (
+      {panelOpen && (
         <section
           className="support-chat-panel"
           role="dialog"

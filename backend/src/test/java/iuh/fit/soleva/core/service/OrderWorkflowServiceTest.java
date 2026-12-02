@@ -257,4 +257,38 @@ class OrderWorkflowServiceTest {
                 .isInstanceOf(OrderConflictException.class)
                 .hasMessageContaining("Đã xác nhận");
     }
+
+    @Test
+    void adminListFiltersByExactCustomerIdAndSupportsEmailPhoneSearch() {
+        when(data.one(contains("AND user_id=?"), eq(42L), eq("%nam@example.com%"), eq("%nam@example.com%"),
+                eq("%nam@example.com%"), eq("%nam@example.com%"), eq("%nam@example.com%")))
+                .thenReturn(Map.of("n", 0L));
+        when(data.query(contains("AND user_id=?"), eq(42L), eq("%nam@example.com%"), eq("%nam@example.com%"),
+                eq("%nam@example.com%"), eq("%nam@example.com%"), eq("%nam@example.com%"), eq(10), eq(0L)))
+                .thenReturn(List.of());
+
+        OrderWorkflowService.OrderPage result = service.list(1L, true, "nam@example.com", "", "", "", 42L, 0, 10);
+
+        assertThat(result.totalElements()).isZero();
+        verify(data).one(
+                argThat(sql -> sql.contains("AND user_id=?") && sql.contains("recipient_email LIKE ?")
+                        && sql.contains("recipient_phone LIKE ?") && sql.contains("u.email LIKE ?")),
+                eq(42L), eq("%nam@example.com%"), eq("%nam@example.com%"),
+                eq("%nam@example.com%"), eq("%nam@example.com%"), eq("%nam@example.com%"));
+    }
+
+    @Test
+    void adminListRejectsNonPositiveCustomerIdAndCustomerListIgnoresCustomerIdFilter() {
+        assertThatThrownBy(() -> service.list(1L, true, "", "", "", "", 0L, 0, 10))
+                .isInstanceOf(OrderConflictException.class)
+                .hasMessageContaining("Mã khách hàng không hợp lệ");
+
+        when(data.one("SELECT COUNT(*) n FROM orders WHERE 1=1 AND user_id=?", 10L)).thenReturn(Map.of("n", 0L));
+        when(data.query("SELECT id FROM orders WHERE 1=1 AND user_id=? ORDER BY ordered_at DESC,id DESC LIMIT ? OFFSET ?", 10L, 10, 0L))
+                .thenReturn(List.of());
+
+        service.list(10L, false, "", "", "", "", 99L, 0, 10);
+
+        verify(data).one("SELECT COUNT(*) n FROM orders WHERE 1=1 AND user_id=?", 10L);
+    }
 }

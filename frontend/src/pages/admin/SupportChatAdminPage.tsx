@@ -345,7 +345,7 @@ export default function SupportChatAdminPage() {
                 </div>
               </div>
               <Link
-                to={`/admin/hau-mai?tab=orders&q=${encodeURIComponent(activeConversation.customerEmail)}`}
+                to={`/admin/hau-mai?tab=orders&customerId=${encodeURIComponent(String(activeConversation.customerId))}&customerName=${encodeURIComponent(activeConversation.customerName)}&customerEmail=${encodeURIComponent(activeConversation.customerEmail)}`}
                 className="admin-chat-orders-link"
               >
                 Xem đơn hàng <ArrowUpRight size={14} aria-hidden="true" />

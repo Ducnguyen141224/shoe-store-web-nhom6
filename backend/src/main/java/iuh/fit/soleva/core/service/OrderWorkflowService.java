@@ -176,19 +176,32 @@ public class OrderWorkflowService {
     }
 
     public OrderPage list(long userId, boolean admin, String q, String filter, String date, int page, int size) {
-        return list(userId, admin, q, filter, date, "", page, size);
+        return list(userId, admin, q, filter, date, "", null, page, size);
     }
 
     public OrderPage list(long userId, boolean admin, String q, String filter, String date, String claim, int page, int size) {
+        return list(userId, admin, q, filter, date, claim, null, page, size);
+    }
+
+    public OrderPage list(long userId, boolean admin, String q, String filter, String date, String claim, Long customerId, int page, int size) {
         if (page < 0 || size < 1 || size > 50 || page > 100000)
             throw conflict("INVALID_PAGE", "Trang không hợp lệ; kích thước trang tối đa 50.");
+        if (admin && customerId != null && customerId <= 0)
+            throw conflict("INVALID_CUSTOMER", "Mã khách hàng không hợp lệ.");
         return tx.execute(s -> {
             StringBuilder where = new StringBuilder(" WHERE 1=1");
             List<Object> args = new ArrayList<>();
             if (!admin) { where.append(" AND user_id=?"); args.add(userId); }
+            else if (customerId != null) { where.append(" AND user_id=?"); args.add(customerId); }
             if (q != null && !q.isBlank()) {
-                where.append(" AND (order_code LIKE ? OR recipient_name LIKE ?)");
-                args.add("%" + q.trim() + "%"); args.add("%" + q.trim() + "%");
+                String like = "%" + q.trim() + "%";
+                if (admin) {
+                    where.append(" AND (order_code LIKE ? OR recipient_name LIKE ? OR recipient_email LIKE ? OR recipient_phone LIKE ? OR EXISTS (SELECT 1 FROM users u WHERE u.id = orders.user_id AND u.email LIKE ?))");
+                    args.add(like); args.add(like); args.add(like); args.add(like); args.add(like);
+                } else {
+                    where.append(" AND (order_code LIKE ? OR recipient_name LIKE ? OR recipient_email LIKE ? OR recipient_phone LIKE ?)");
+                    args.add(like); args.add(like); args.add(like); args.add(like);
+                }
             }
             if (filter != null && !filter.isBlank()) {
                 try { OrderStatus.valueOf(filter); } catch (IllegalArgumentException e) { throw conflict("INVALID_STATUS", "Trạng thái không hợp lệ."); }
