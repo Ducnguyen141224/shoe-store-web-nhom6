@@ -40,6 +40,36 @@ class PromotionIntegrationTest {
     @Autowired CheckoutPricingService pricing;
     @Autowired AdminProvisioningService admins;
 
+    @Test void saleListingFiltersBeforePaginationAndExcludesExpiredFutureAndDisabledCampaigns() throws Exception {
+        jdbc.update("UPDATE categories SET active=1");
+        jdbc.update("UPDATE products SET price=1000000,compare_at_price=NULL,lifecycle_status='ACTIVE'");
+        jdbc.update("UPDATE promotions SET active=0");
+        var ids = jdbc.queryForList("SELECT id FROM products ORDER BY id LIMIT 5", Long.class);
+        long referenceSale = ids.get(0), campaignSale = ids.get(1);
+        jdbc.update("UPDATE products SET price=800000,compare_at_price=1000000 WHERE id=?", referenceSale);
+        Instant now = Instant.now();
+        promotions.save(null, new PromotionDtos.Request("Đang giảm", "PERCENT", new BigDecimal("30"),
+                now.minusSeconds(3600), now.plusSeconds(3600), true, Set.of(campaignSale), 0L));
+        promotions.save(null, new PromotionDtos.Request("Đã hết hạn", "PERCENT", new BigDecimal("30"),
+                now.minusSeconds(7200), now.minusSeconds(3600), true, Set.of(ids.get(2)), 0L));
+        promotions.save(null, new PromotionDtos.Request("Chưa bắt đầu", "PERCENT", new BigDecimal("30"),
+                now.plusSeconds(3600), now.plusSeconds(7200), true, Set.of(ids.get(3)), 0L));
+        promotions.save(null, new PromotionDtos.Request("Đã tắt", "PERCENT", new BigDecimal("30"),
+                now.minusSeconds(3600), now.plusSeconds(3600), false, Set.of(ids.get(4)), 0L));
+
+        mvc.perform(get("/api/v1/products?onSale=true&size=1&sort=price-asc"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(campaignSale))
+                .andExpect(jsonPath("$.items[0].price").value("700000"));
+        mvc.perform(get("/api/v1/products?onSale=true&size=1&page=1&sort=price-asc"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(referenceSale));
+        mvc.perform(get("/api/v1/products?onSale=true&maxPrice=750000"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(campaignSale));
+    }
+
     @Test void guestCartSurvivesRealLoginAndCheckoutUsesTheSameProducts() throws Exception {
         admins.create("cart-login@example.invalid", "Cart test", "TestCart@2026");
         long variant = jdbc.queryForObject("SELECT MIN(id) FROM product_variants", Long.class);

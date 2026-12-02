@@ -37,7 +37,7 @@ public class ProductService {
     public PageResponse<ProductResponse> search(String query, Long categoryId, LifecycleStatus status,
                                                boolean admin, int page, int size) {
         return search(new ProductSearchRequest(query, categoryId, null, null, null, null,
-                null, null, null, status, "id-asc", page, size), admin);
+                null, null, null, status, "id-asc", page, size, null), admin);
     }
 
     @Transactional(readOnly = true)

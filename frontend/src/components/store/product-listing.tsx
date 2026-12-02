@@ -35,13 +35,15 @@ export function ProductListing() {
   const resolvingCategory = Boolean(requestedSlug && !params.get("categoryId") && categories.isPending);
   const unknownCategory = Boolean(requestedSlug && !params.get("categoryId") && categories.isSuccess && !categoryId);
   const sort = params.get("sort") || (params.get("sap-xep") === "moi" ? "newest" : "newest");
+  const onSale = params.get("giam-gia") === "true";
   const query = useProductCards({ q: params.get("q") || undefined, categoryId, gender: gender || undefined,
     colorIds: params.get("colorIds") || undefined, sizeIds: params.get("sizeIds") || undefined,
-    minPrice: params.get("minPrice") || undefined, maxPrice: params.get("maxPrice") || undefined, sort, page }, !resolvingCategory && !unknownCategory);
+    minPrice: params.get("minPrice") || undefined, maxPrice: params.get("maxPrice") || undefined,
+    onSale: onSale ? "true" : undefined, sort, page }, !resolvingCategory && !unknownCategory);
   const change = (key: string, value: string) => { const next = new URLSearchParams(params); if (value && !(key === "sort" && value === "newest")) next.set(key, value); else next.delete(key); if (key === "gender") next.delete("gioi-tinh"); if (key === "sort") next.delete("sap-xep"); if (key !== "page") next.delete("page"); setParams(next); };
   const activeCount = [categoryId, gender, params.get("colorIds"), params.get("sizeIds"), params.get("minPrice"), params.get("maxPrice")].filter(Boolean).length;
   const filters = <div className="filter-panel catalog-filter-panel">
-      <div className="filter-heading"><strong>Bộ lọc</strong><button type="button" onClick={() => { setSearchInput({ source: searchQuery, value: "", composing: false }); setParams({}); }}>Xóa tất cả</button></div>
+      <div className="filter-heading"><strong>Bộ lọc</strong><button type="button" onClick={() => { setSearchInput({ source: searchQuery, value: "", composing: false }); setParams(onSale ? { "giam-gia": "true" } : {}); }}>Xóa tất cả</button></div>
       <fieldset><legend>Danh mục và đối tượng</legend>
       <label className="field">Danh mục<select value={String(categoryId ?? "")} onChange={e => { const next = new URLSearchParams(params); next.delete("danh-muc"); if (e.target.value) next.set("categoryId", e.target.value); else next.delete("categoryId"); next.delete("page"); setParams(next); }}>
         <option value="">Tất cả</option>{categories.data?.items.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -95,7 +97,7 @@ export function ProductListing() {
       {(query.error || categories.error || attributes.error) && <p role="alert">{(query.error || categories.error || attributes.error)?.message} <Button variant="outline" onClick={() => void query.refetch()}>Thử lại</Button></p>}
       {unknownCategory && !categories.error && <><p className="product-count">0 sản phẩm</p><p className="empty-state">Không có sản phẩm phù hợp.</p></>}
       {query.data && !unknownCategory && <><p className="product-count">{query.data.totalElements} sản phẩm</p>
-        {!query.data.items.length && <p className="empty-state">Không có sản phẩm phù hợp.</p>}
+        {!query.data.items.length && <p className="empty-state">{onSale ? "Hiện chưa có sản phẩm giảm giá phù hợp với lựa chọn của bạn." : "Không có sản phẩm phù hợp."}</p>}
         <div className="listing-grid">{query.data.items.map(p => <ProductCard key={p.id} product={p} />)}</div>
         <nav className="store-pagination" aria-label="Phân trang sản phẩm">
           <Button disabled={page === 0} onClick={() => change("page", String(page - 1))}>Trang trước</Button>

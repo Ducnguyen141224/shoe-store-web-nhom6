@@ -11,7 +11,7 @@ import "./store-header.css";
 const filterLinks = [
   ["Nam", "/san-pham?gioi-tinh=nam", "gioi-tinh", "nam"],
   ["Nữ", "/san-pham?gioi-tinh=nu", "gioi-tinh", "nu"],
-  ["Sản phẩm mới", "/san-pham?sap-xep=moi", "sap-xep", "moi"],
+  ["Sản phẩm giảm giá", "/san-pham?giam-gia=true", "giam-gia", "true"],
 ] as const;
 
 export function Header() {
@@ -32,7 +32,7 @@ export function Header() {
   const [isProductsOpen, setIsProductsOpen] = useState(false);
   const productsTriggerRef = useRef<HTMLButtonElement>(null);
   const searchParams = new URLSearchParams(search);
-  const hasTopLevelFilter = searchParams.has("gioi-tinh") || searchParams.has("sap-xep");
+  const hasTopLevelFilter = searchParams.has("gioi-tinh") || searchParams.has("sap-xep") || searchParams.get("giam-gia") === "true";
   const isProductsActive = pathname.startsWith("/san-pham") && !hasTopLevelFilter;
 
   const closeProductsMenu = () => setIsProductsOpen(false);

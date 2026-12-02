@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import "./store-footer.css";
 
 const columns = [
-  ["Mua sắm", [["Sản phẩm", "/san-pham"], ["Giày nam", "/san-pham?gioi-tinh=nam"], ["Giày nữ", "/san-pham?gioi-tinh=nu"], ["Sản phẩm mới", "/san-pham?sap-xep=moi"]]],
+  ["Mua sắm", [["Sản phẩm", "/san-pham"], ["Giày nam", "/san-pham?gioi-tinh=nam"], ["Giày nữ", "/san-pham?gioi-tinh=nu"], ["Sản phẩm giảm giá", "/san-pham?giam-gia=true"]]],
   ["Hỗ trợ", [["Giỏ hàng", "/gio-hang"], ["Đơn hàng", "/tai-khoan/don-hang"], ["Yêu thích", "/yeu-thich"]]],
   ["Tài khoản", [["Hồ sơ", "/tai-khoan"], ["Đổi mật khẩu", "/tai-khoan/mat-khau"], ["Đổi email", "/tai-khoan/email"]]],
 ] as const;
