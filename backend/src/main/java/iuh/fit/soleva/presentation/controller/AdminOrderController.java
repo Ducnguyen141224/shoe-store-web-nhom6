@@ -16,8 +16,9 @@ public class AdminOrderController {
     public OrderWorkflowService.OrderPage list(@AuthenticationPrincipal UserIdPrincipal principal,
             @RequestParam(defaultValue="") String q, @RequestParam(defaultValue="") String status,
             @RequestParam(defaultValue="") String date, @RequestParam(defaultValue="") String claim,
+            @RequestParam(required=false) Long customerId,
             @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
-        return workflow.list(principal.getUserId(),true,q,status,date,claim,page,size);
+        return workflow.list(principal.getUserId(),true,q,status,date,claim,customerId,page,size);
     }
     @GetMapping("/{id}")
     public OrderWorkflowService.OrderView detail(@PathVariable long id, @AuthenticationPrincipal UserIdPrincipal principal) {

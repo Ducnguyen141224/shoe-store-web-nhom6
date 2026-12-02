@@ -17,9 +17,10 @@ export const reportApi = {
     return apiClient<DashboardSummary>(`/reports/dashboard?${params.toString()}`);
   },
 
-  getOrdersCsvUrl(status?: string, q = "", date = ""): string {
-    const query = "?" + new URLSearchParams({ status: status ?? "", q, date });
-    return `${getBaseUrl()}/reports/export/orders/csv${query}`;
+  getOrdersCsvUrl(status?: string, q = "", date = "", customerId = ""): string {
+    const params = new URLSearchParams({ status: status ?? "", q, date });
+    if (customerId) params.set("customerId", customerId);
+    return `${getBaseUrl()}/reports/export/orders/csv?${params.toString()}`;
   },
 
   getCustomersCsvUrl(q = "", status = ""): string {

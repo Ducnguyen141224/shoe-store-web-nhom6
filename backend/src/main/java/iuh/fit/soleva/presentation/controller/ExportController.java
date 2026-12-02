@@ -23,11 +23,12 @@ public class ExportController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String date,
+            @RequestParam(required = false) Long customerId,
             HttpServletResponse response
     ) throws IOException {
         response.setContentType("text/csv; charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"soleva-orders-report.csv\"");
-        exportService.exportOrdersCsv(response.getOutputStream(), status,q,date);
+        exportService.exportOrdersCsv(response.getOutputStream(), status, q, date, customerId);
     }
 
     @GetMapping("/customers/csv")

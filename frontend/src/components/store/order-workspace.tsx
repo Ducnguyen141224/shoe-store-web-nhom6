@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowDownToLine, ChevronDown, ChevronUp, Clock3, PackageOpen, RefreshCw, Search } from "lucide-react";
+import { ArrowDownToLine, ChevronDown, ChevronUp, Clock3, PackageOpen, RefreshCw, Search, User } from "lucide-react";
 import { ActionNotice } from "@/components/ui/action-notice";
 import { Button } from "@/components/ui/button";
 import { OrderDetail } from "@/components/store/order-detail";
@@ -10,13 +10,31 @@ import { reportApi } from "@/services/report-api";
 import { api, ApiError, statusNames, money, dateTime, type OrderPage, type OrderStatus } from "@/services/order-api";
 
 export function OrderWorkspace({ admin = false, initialStatus = "", statusCounts, claimCount = 0 }: { admin?: boolean; initialStatus?: string; statusCounts?: Record<string, number>; claimCount?: number }) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const rawCustomerId = params.get("customerId")?.trim() ?? "";
+  const initialCustomerId = admin && /^\d+$/.test(rawCustomerId) ? rawCustomerId : "";
+  const [customerId, setCustomerId] = useState(initialCustomerId);
+  const customerName = params.get("customerName")?.trim() ?? "";
+  const customerEmail = params.get("customerEmail")?.trim() ?? "";
   const [q, setQ] = useState(params.get("q") ?? "");
-  const [status, setStatus] = useState(params.get("status") ?? (params.get("q") || params.get("claim") ? "" : initialStatus));
+  const [status, setStatus] = useState(params.get("status") ?? (params.get("q") || params.get("claim") || initialCustomerId ? "" : initialStatus));
   const [claim, setClaim] = useState(params.get("claim") ?? "");
   const [date, setDate] = useState(params.get("date") ?? "");
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
+
+  const clearCustomerFilter = useCallback(() => {
+    setCustomerId("");
+    setPage(0);
+    setExpanded(null);
+    if (params.has("customerId") || params.has("customerName") || params.has("customerEmail")) {
+      const next = new URLSearchParams(params);
+      next.delete("customerId");
+      next.delete("customerName");
+      next.delete("customerEmail");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
 
   const [notice, setNotice] = useState<{ id: number; message: string; type: "success" | "error" } | null>(null);
   const noticeId = useRef(0);
@@ -39,15 +57,23 @@ export function OrderWorkspace({ admin = false, initialStatus = "", statusCounts
     setNotice({ id: ++noticeId.current, message, type: "success" });
   }, [admin, status]);
   const query = useQuery({
-    queryKey: ["orders", admin, q, status, date, claim, page],
-    queryFn: () => api<OrderPage>((admin ? "/admin/orders" : "/me/orders") + "?" + new URLSearchParams({ q, status, date, ...(admin && claim ? { claim } : {}), page: String(page), size: "10" })),
+    queryKey: ["orders", admin, q, status, date, claim, customerId, page],
+    queryFn: () => api<OrderPage>((admin ? "/admin/orders" : "/me/orders") + "?" + new URLSearchParams({
+      q,
+      status,
+      date,
+      ...(admin && claim ? { claim } : {}),
+      ...(admin && customerId ? { customerId } : {}),
+      page: String(page),
+      size: "10",
+    })),
     retry: false, placeholderData: keepPreviousData, refetchInterval: 3000, refetchIntervalInBackground: true,
   });
   const changeStatus = (value: string) => { setStatus(value); setPage(0); setExpanded(null); };
   return <section className={`order-workspace ${admin ? "admin-orders-page" : "account-content"}`}>
     {notice && <ActionNotice key={notice.id} message={notice.message} type={notice.type} onClose={closeNotice} />}
     <header className="order-workspace-heading"><div><h1>{admin ? "Theo dõi và xử lý đơn hàng" : "Đơn hàng của tôi"}</h1><p>{admin ? "Ưu tiên đơn chờ xác nhận. Mở từng đơn để kiểm tra và xử lý bước tiếp theo." : "Theo dõi giao hàng, thanh toán và các yêu cầu của bạn tại một nơi."}</p></div>
-      {admin && <a className="order-export-link" href={reportApi.getOrdersCsvUrl(status || undefined,q,date)}><ArrowDownToLine size={16} aria-hidden="true" />Xuất báo cáo</a>}
+      {admin && <a className="order-export-link" href={reportApi.getOrdersCsvUrl(status || undefined, q, date, customerId)}><ArrowDownToLine size={16} aria-hidden="true" />Xuất báo cáo</a>}
     </header>
     <div className="order-filter-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -67,11 +93,19 @@ export function OrderWorkspace({ admin = false, initialStatus = "", statusCounts
         </Button>}
       </div>
       <form className="order-filter-toolbar" onSubmit={e => e.preventDefault()}>
-        <label className="field">{admin ? "Mã đơn hoặc người nhận" : "Mã đơn hàng"}<span className="order-search-input"><Search size={18} aria-hidden="true" /><input type="search" placeholder={admin ? "Nhập mã đơn hoặc tên người nhận…" : "Nhập mã đơn cần tìm…"} value={q} onChange={e => { setQ(e.target.value); setPage(0); }} /></span></label>
+        <label className="field">{admin ? "Mã đơn, người nhận, email hoặc SĐT" : "Mã đơn hàng"}<span className="order-search-input"><Search size={18} aria-hidden="true" /><input type="search" placeholder={admin ? "Nhập mã đơn, tên, email hoặc SĐT…" : "Nhập mã đơn cần tìm…"} value={q} onChange={e => { setQ(e.target.value); setPage(0); }} /></span></label>
         <label className="field">Ngày đặt<input type="date" value={date} onChange={e => { setDate(e.target.value); setPage(0); }} /></label>
-        <Button variant="outline" disabled={!q && !date && !status && !claim} onClick={() => { setQ(""); setDate(""); setClaim(""); changeStatus(""); }}>Xóa bộ lọc</Button>
+        <Button variant="outline" disabled={!q && !date && !status && !claim && !customerId} onClick={() => { setQ(""); setDate(""); setClaim(""); changeStatus(""); clearCustomerFilter(); }}>Xóa bộ lọc</Button>
       </form>
     </div>
+    {admin && customerId && <div className="payment-status-banner" data-tone="waiting" role="status">
+      <User size={18} aria-hidden="true" />
+      <div className="flex-1">
+        <strong>Đang lọc đơn hàng của khách hàng: {customerName || `#${customerId}`}</strong>
+        <p>Mã KH #{customerId}{customerEmail ? ` · ${customerEmail}` : ""} — lọc chính xác theo tài khoản đặt hàng.</p>
+      </div>
+      <Button variant="outline" size="sm" onClick={clearCustomerFilter}>Xem tất cả đơn</Button>
+    </div>}
     {admin && claim === "REPORTED" && <div className="payment-status-banner" data-tone="waiting" role="status">
       <Clock3 size={18} aria-hidden="true" />
       <div className="flex-1"><strong>Đang lọc các đơn QR khách báo đã chuyển khoản</strong><p>Mở từng đơn để đối soát giao dịch trong ứng dụng ngân hàng hoặc từ chối khiếu nại.</p></div>

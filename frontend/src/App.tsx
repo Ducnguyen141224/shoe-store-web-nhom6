@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
 import { AdminShell } from "@/components/admin/admin-shell";
@@ -39,9 +39,16 @@ const authRoutes = new Set([
 
 function StoreLayout() {
   const pathname = useLocation().pathname;
-  const isHome = pathname === "/";
-  const isAuthRoute = authRoutes.has(pathname);
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+  const isHome = normalizedPath === "/";
+  const isAuthRoute = authRoutes.has(normalizedPath);
   const { user, isLoading } = useAuth();
+  const mascotScopeKey = `${isAuthRoute}|${user?.id ?? "guest"}`;
+  const [mascotState, setMascotState] = useState({ key: mascotScopeKey, open: false });
+  const mascotOpen = !isAuthRoute && mascotState.key === mascotScopeKey && mascotState.open;
+  const handleMascotOpenChange = useCallback((open: boolean) => {
+    setMascotState({ key: mascotScopeKey, open });
+  }, [mascotScopeKey]);
 
   async function handleAssistantSend(
     request: AssistantChatRequest,
@@ -66,14 +73,17 @@ function StoreLayout() {
         </main>
         {!isHome && <Footer />}
       </div>
-      <Suspense fallback={null}>
-        {!isAuthRoute && <SupportChatWidget key={`support-chat-${user?.id ?? "guest"}`} />}
-        <SneakerMascotChatbot
-          key={user?.id ?? "guest"}
-          onSend={handleAssistantSend}
-          showDemoControls={false}
-        />
-      </Suspense>
+      {!isAuthRoute && (
+        <Suspense fallback={null}>
+          <SupportChatWidget key={`support-chat-${user?.id ?? "guest"}`} hidden={mascotOpen} />
+          <SneakerMascotChatbot
+            key={user?.id ?? "guest"}
+            onSend={handleAssistantSend}
+            showDemoControls={false}
+            onOpenChange={handleMascotOpenChange}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
