@@ -32,8 +32,13 @@ public final class ProductSpecifications {
             if (filter.gender() != null) conditions.add(cb.equal(product.get("gender"), filter.gender()));
             Expression<java.math.BigDecimal> price = product.get("price");
             boolean priceSort = "price-asc".equals(filter.sort()) || "price-desc".equals(filter.sort());
-            if (!admin && (filter.minPrice() != null || filter.maxPrice() != null || priceSort))
+            if (!admin && (filter.minPrice() != null || filter.maxPrice() != null || priceSort || Boolean.TRUE.equals(filter.onSale())))
                 price = effectivePrice(query, cb, product);
+            if (Boolean.TRUE.equals(filter.onSale())) {
+                // Match the SALE badge: an active promotion or a higher reference price.
+                conditions.add(cb.or(cb.lessThan(price, product.<java.math.BigDecimal>get("price")),
+                        cb.greaterThan(product.<java.math.BigDecimal>get("compareAtPrice"), price)));
+            }
             if (filter.minPrice() != null) conditions.add(cb.ge(price, filter.minPrice()));
             if (filter.maxPrice() != null) conditions.add(cb.le(price, filter.maxPrice()));
             if (!admin && priceSort && query.getResultType() != Long.class && query.getResultType() != long.class)

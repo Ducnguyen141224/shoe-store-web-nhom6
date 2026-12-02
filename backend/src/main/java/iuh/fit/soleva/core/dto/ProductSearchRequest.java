@@ -20,5 +20,6 @@ public record ProductSearchRequest(
         LifecycleStatus lifecycleStatus,
         String sort,
         @Min(0) Integer page,
-        @Min(1) @Max(100) Integer size
+        @Min(1) @Max(100) Integer size,
+        Boolean onSale
 ) {}

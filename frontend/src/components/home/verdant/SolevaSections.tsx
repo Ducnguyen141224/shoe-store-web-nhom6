@@ -230,7 +230,7 @@ const faqItems = [
   { question: "Làm thế nào để đặt hàng trên SOLEVA?", answer: "Chọn sản phẩm, size và màu, sau đó thêm vào giỏ hàng. Tại giỏ hàng, kiểm tra các lựa chọn và tiếp tục đến bước thanh toán để nhập thông tin nhận hàng." },
   { question: "Tôi có thể thay đổi lựa chọn trong giỏ hàng không?", answer: "Bạn có thể điều chỉnh số lượng hoặc xóa sản phẩm trực tiếp trong giỏ hàng. Để đổi size hoặc màu, hãy xóa lựa chọn cũ rồi thêm lại đúng phiên bản bạn muốn từ trang chi tiết sản phẩm." },
   { question: "Tôi tìm thông tin chất liệu sản phẩm ở đâu?", answer: "Mỗi trang chi tiết sản phẩm có phần mô tả và chất liệu, cùng hình ảnh, màu sắc và bảng lựa chọn size. Những thông tin này giúp bạn so sánh trước khi đặt hàng." },
-  { question: "Tôi có thể tìm những mẫu mới nhất như thế nào?", answer: "Chọn “Sản phẩm mới” trên thanh điều hướng hoặc “Vừa cập bến” trong phần bộ sưu tập. Bạn cũng có thể chọn cách sắp xếp “Mới nhất” ngay trên trang sản phẩm." },
+  { question: "Tôi có thể tìm sản phẩm đang giảm giá ở đâu?", answer: "Chọn “Sản phẩm giảm giá” trên thanh điều hướng để xem các mẫu đang có giá ưu đãi. Bạn có thể lọc thêm theo danh mục, giới tính, màu, size và mức giá để tìm sản phẩm phù hợp." },
   { question: "Đây có phải cửa hàng đang bán hàng thực tế không?", answer: "SOLEVA hiện là website thương mại điện tử minh họa. Danh mục, giá và quy trình mua sắm được dùng để trình bày trải nghiệm; đơn hàng chưa được kết nối đến hệ thống bán hàng thực tế." },
 ];
 
@@ -280,7 +280,7 @@ function NewChapter() {
         <span className="text-[13px] text-white/85">© {new Date().getFullYear()} SOLEVA. Bước theo cách bạn.</span>
       </div>
       <nav className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-5 pb-8 md:gap-x-14" aria-label="Điều hướng cuối trang">
-        {[{ label: "Bộ sưu tập", to: "/san-pham" }, { label: "Giày nam", to: "/san-pham?gioi-tinh=nam" }, { label: "Giày nữ", to: "/san-pham?gioi-tinh=nu" }, { label: "Sản phẩm mới", to: "/san-pham?sap-xep=moi" }, { label: "Tài khoản", to: "/tai-khoan" }, { label: "Đơn hàng", to: "/tai-khoan/don-hang" }].map(item => <Link className="sv-footer-link" key={item.label} to={item.to} aria-label={item.label}><RollingText text={item.label} /></Link>)}
+        {[{ label: "Bộ sưu tập", to: "/san-pham" }, { label: "Giày nam", to: "/san-pham?gioi-tinh=nam" }, { label: "Giày nữ", to: "/san-pham?gioi-tinh=nu" }, { label: "Sản phẩm giảm giá", to: "/san-pham?giam-gia=true" }, { label: "Tài khoản", to: "/tai-khoan" }, { label: "Đơn hàng", to: "/tai-khoan/don-hang" }].map(item => <Link className="sv-footer-link" key={item.label} to={item.to} aria-label={item.label}><RollingText text={item.label} /></Link>)}
         <a className="sv-footer-link" href="#sv-faq">Hỏi đáp</a>
       </nav>
       <div className="flex flex-col justify-between gap-2 border-t border-white/20 pt-5 text-center text-xs leading-relaxed text-white/75 sm:flex-row sm:text-left"><span>Website và dữ liệu sản phẩm dùng cho mục đích minh họa.</span><span>Việt Nam · VND</span></div>
