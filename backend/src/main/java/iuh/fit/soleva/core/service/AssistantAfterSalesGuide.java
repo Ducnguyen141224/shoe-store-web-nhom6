@@ -58,8 +58,21 @@ public final class AssistantAfterSalesGuide {
             String warehouseName,
             String warehousePhone,
             String warehouseAddress) {
+        return prompt(windowDays, reserveDays, 2, 15, warehouseName, warehousePhone, warehouseAddress);
+    }
+
+    public static String prompt(
+            long windowDays,
+            long reserveDays,
+            int maxExchangesPerItem,
+            long vietqrExpireMinutes,
+            String warehouseName,
+            String warehousePhone,
+            String warehouseAddress) {
         long days = windowDays > 0 ? windowDays : 14;
         long reserve = reserveDays > 0 ? reserveDays : 7;
+        int maxExchanges = maxExchangesPerItem > 0 ? maxExchangesPerItem : 2;
+        long qrMinutes = vietqrExpireMinutes > 0 ? vietqrExpireMinutes : 15;
         String name = fallback(warehouseName, "Kho Hậu Mãi SOLEVA");
         String phone = fallback(warehousePhone, "0983823558");
         String address = fallback(warehouseAddress, "Số 12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh");
@@ -76,23 +89,23 @@ public final class AssistantAfterSalesGuide {
                 + "- Điều kiện: Đơn hàng đã ở trạng thái Hoàn thành và đã xác nhận thanh toán (cả COD đã thu tiền và chuyển khoản VietQR), trong vòng " + days + " ngày kể từ lúc đơn hoàn thành. Sản phẩm đã từng đổi và đã xác nhận nhận hàng đổi cũng được trả hàng hoàn tiền trong " + days + " ngày kể từ mốc nhận hàng đổi đó. Không gửi trùng số lượng đang có yêu cầu đổi chưa hoàn tất hoặc yêu cầu trả đang chờ xử lý.\n"
                 + "- Mức tiền hoàn: Hoàn theo giá thực trả của sản phẩm sau khi trừ phần giảm giá/mã khuyến mãi (nếu có); không hoàn phí vận chuyển. Hệ thống tự hiển thị số tiền dự kiến hoàn khi khách chọn sản phẩm và số lượng.\n"
                 + "- Bước 1: Mở chi tiết đơn hàng, kéo tới mục Hủy đơn / Trả hàng và hoàn tiền, bấm Trả sản phẩm / Hoàn tiền.\n"
-                + "- Bước 2: Chọn sản phẩm đang giữ (từ đơn gốc hoặc từ lần đổi đã nhận), nhập số lượng trả, ghi rõ lý do và tình trạng sản phẩm.\n"
+                + "- Bước 2: Chọn sản phẩm đang giữ (từ đơn gốc hoặc từ lần đổi đã nhận), nhập số lượng trả, ghi rõ lý do, tình trạng sản phẩm và tải lên bắt buộc 1 đến 5 ảnh minh chứng thực tế.\n"
                 + "- Bước 3: Nhập tài khoản ngân hàng nhận hoàn tiền (bắt buộc): chọn hoặc nhập Tên ngân hàng, nhập Số tài khoản (4 đến 40 ký tự chữ hoặc số, không dấu cách) và Tên chủ tài khoản đúng theo ngân hàng, rồi bấm Gửi yêu cầu. Khi yêu cầu còn Chờ duyệt, khách vẫn có thể bấm Rút yêu cầu.\n"
                 + "- Bước 4: Sau khi cửa hàng duyệt yêu cầu trả hàng, khách đóng gói nguyên hộp giày, ghi chú mã đơn hàng trên kiện và gửi về kho hậu mãi. Sau đó quay lại mục yêu cầu trả hàng trên đơn để nhập Đơn vị vận chuyển (GHN, GHTK, Viettel Post, J&T Express hoặc đơn vị khác) và Mã vận đơn gửi trả, bấm Xác nhận đã gửi hàng.\n"
                 + "- Bước 5: Kho nhận và kiểm tra hàng trả xong sẽ hoàn tất yêu cầu và lập khoản chờ hoàn tiền. Trong lúc khoản hoàn đang Chờ hoàn, khách vẫn có thể vào mục Thanh toán và hoàn tiền trong chi tiết đơn để xem hoặc bấm Thay đổi tài khoản nhận hoàn. Khi cửa hàng chuyển tiền xong và xác nhận mã chứng từ hoàn tiền, đơn cập nhật Đã hoàn tiền (hoặc Đã hoàn tiền một phần) và gửi email thông báo kèm mã chứng từ.\n\n"
                 + "3. Quy trình ĐỔI HÀNG (Đổi size hoặc đổi màu cùng sản phẩm):\n"
-                + "- Điều kiện: Đơn hàng đã Hoàn thành và đã thanh toán (chưa hoàn tiền toàn bộ), trong vòng " + days + " ngày kể từ lúc hoàn thành đơn (hoặc " + days + " ngày từ mốc nhận hàng đổi trước đó). Chỉ áp dụng đổi size hoặc đổi màu của CÙNG sản phẩm đã mua còn tồn kho khả dụng, không thu chênh lệch giá. Hỗ trợ chọn đổi 1 hoặc nhiều sản phẩm cùng lúc.\n"
+                + "- Điều kiện: Đơn hàng đã Hoàn thành và đã thanh toán (chưa hoàn tiền toàn bộ), trong vòng " + days + " ngày kể từ lúc hoàn thành đơn (hoặc " + days + " ngày từ mốc nhận hàng đổi trước đó). Chỉ áp dụng đổi size hoặc đổi màu của CÙNG sản phẩm đã mua còn tồn kho khả dụng, không thu chênh lệch giá. Hỗ trợ chọn đổi 1 hoặc nhiều sản phẩm cùng lúc, và mỗi sản phẩm được hỗ trợ đổi tối đa " + maxExchanges + " lần: sau khi nhận hàng đổi lần 1 khách còn 1 lượt đổi tiếp trong " + days + " ngày; sau khi hoàn tất lần đổi thứ " + maxExchanges + " thì hết lượt đổi tiếp (nhưng vẫn được yêu cầu trả hàng hoàn tiền trong " + days + " ngày kể từ mốc nhận hàng đổi đó).\n"
                 + "- Bước 1: Mở chi tiết đơn hàng, vào mục Đổi hàng và theo dõi giao hàng đổi.\n"
-                + "- Bước 2: Chọn sản phẩm muốn đổi, chọn size/màu thay thế còn hàng, số lượng đổi, nhập lý do và tình trạng sản phẩm rồi bấm Gửi yêu cầu đổi hàng. Khi còn Chờ duyệt, khách có thể bấm Hủy yêu cầu.\n"
+                + "- Bước 2: Chọn sản phẩm muốn đổi, chọn size/màu thay thế còn hàng, số lượng đổi, nhập lý do, tình trạng sản phẩm và tải lên bắt buộc 1 đến 5 ảnh minh chứng thực tế rồi bấm Gửi yêu cầu đổi hàng. Khi còn Chờ duyệt, khách có thể bấm Hủy yêu cầu.\n"
                 + "- Bước 3: Sau khi cửa hàng duyệt, hệ thống giữ chỗ size/màu thay thế trong " + reserve + " ngày để chờ khách gửi hàng cũ về (nếu quá hạn giữ chỗ chưa gửi, yêu cầu sẽ tự động hủy).\n"
                 + "- Bước 4: Đóng gói nguyên hộp kèm mã đơn hàng gửi về kho hậu mãi, rồi nhập Đơn vị vận chuyển và Mã vận đơn gửi trả trên đơn hàng (có thể dùng chung 1 mã vận đơn nếu đóng chung kiện nhiều sản phẩm). Khi báo đã gửi hàng, hệ thống gia hạn giữ size lên 14 ngày.\n"
-                + "- Bước 5: Sau khi kho nhận và kiểm tra hàng cũ, cửa hàng gửi hàng thay thế kèm đơn vị vận chuyển và mã vận đơn chiều gửi đi để khách theo dõi.\n"
-                + "- Bước 6: Nhận đủ và kiểm tra hàng đổi xong, khách bấm Tôi đã nhận hàng đổi để hoàn tất. Nếu khách chưa bấm, hệ thống tự động xác nhận sau 14 ngày kể từ lần gửi hàng đổi gần nhất. Từ mốc xác nhận nhận hàng đổi, khách có thêm " + days + " ngày để đổi tiếp hoặc yêu cầu trả hàng hoàn tiền nếu cần.\n\n"
+                + "- Bước 5: Sau khi kho nhận và kiểm tra hàng cũ, cửa hàng tạo vận đơn chiều đi gửi hàng thay thế để khách theo dõi.\n"
+                + "- Bước 6: Khi đơn vị vận chuyển báo giao thành công hoặc cửa hàng xác nhận đã giao hàng đổi thành công thì yêu cầu đổi hàng hoàn tất (ngoài ra khi nhận đủ hàng đổi xong, khách cũng có thể bấm Tôi đã nhận hàng đổi). Nếu khách chưa bấm, hệ thống tự động xác nhận sau 14 ngày kể từ lần gửi hàng đổi gần nhất. Sau khi hoàn tất lần đổi đầu tiên, khách có thêm " + days + " ngày để đổi tiếp 1 lần nữa hoặc yêu cầu trả hàng hoàn tiền nếu cần.\n\n"
                 + "4. HỦY ĐƠN HÀNG VÀ HOÀN TIỀN KHI HỦY:\n"
                 + "- Đơn đang Chờ xác nhận: Khách hủy ngay toàn bộ đơn trong mục Hủy đơn / Trả hàng và hoàn tiền (bấm Hủy đơn hàng). Đơn COD hoặc VietQR chưa thanh toán sẽ hủy ngay, không phát sinh hoàn tiền. Đơn VietQR đã thanh toán cần nhập tài khoản ngân hàng nhận hoàn để hệ thống tự tạo khoản chờ hoàn toàn bộ số tiền đã thanh toán.\n"
                 + "- Đơn Đã xác nhận (chưa giao vận): Khách bấm Gửi yêu cầu hủy (nhập lý do và tài khoản nhận hoàn nếu đã thanh toán) để quản trị viên duyệt trước khi giao hàng; có thể Rút yêu cầu khi còn chờ duyệt.\n"
                 + "- Đơn Đang giao: Không thể hủy trực tiếp trên web; khách cần liên hệ trực tiếp cửa hàng để được hỗ trợ. Cửa hàng chỉ hoàn kho và tạo khoản hoàn (nếu đã thanh toán) sau khi nhận lại hàng giao không thành công.\n"
-                + "- Chuyển khoản VietQR đến muộn sau khi đơn quá hạn 24 giờ và tự hủy: cửa hàng sẽ đối soát ghi nhận vào danh sách chờ hoàn cho khách.\n\n"
+                + "- Chuyển khoản VietQR đến muộn sau khi đơn quá hạn " + qrMinutes + " phút và tự hủy: cửa hàng sẽ đối soát ghi nhận vào danh sách chờ hoàn cho khách.\n\n"
                 + "5. Địa chỉ kho nhận hàng hoàn / đổi và kênh hỗ trợ trực tiếp:\n"
                 + "- Địa chỉ kho: " + name + " - SĐT: " + phone + " - Địa chỉ: " + address + ".\n"
                 + "- Khi gửi hàng về kho: đóng gói nguyên hộp giày và ghi chú mã đơn hàng trên kiện hàng.\n"

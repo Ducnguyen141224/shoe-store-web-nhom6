@@ -18,7 +18,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
-import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +36,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("dev")
 @TestPropertySource(properties = "APP_DEV_ADMIN_PASSWORD=category-test-only")
 @EnabledIfEnvironmentVariable(named = "CATEGORY_TEST_DB_URL", matches = "jdbc:mariadb:.*")
-@Sql(scripts = "/product-relations-fixture.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 @Transactional
 class ProductApiIntegrationTest {
 

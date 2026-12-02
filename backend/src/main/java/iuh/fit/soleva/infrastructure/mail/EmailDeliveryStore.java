@@ -1,9 +1,12 @@
 package iuh.fit.soleva.infrastructure.mail;
 
+import iuh.fit.soleva.core.dto.AuthDtos.PageResponse;
 import iuh.fit.soleva.core.entity.EmailOutbox;
 import iuh.fit.soleva.core.repository.EmailOutboxRepository;
 import iuh.fit.soleva.presentation.exception.ApiException;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +21,27 @@ public class EmailDeliveryStore {
     public EmailDeliveryStore(EmailOutboxRepository outbox) { this.outbox = outbox; }
 
     public record Delivery(Long id, String templateCode, String recipientEmail, String payload) { }
+
+    public record DeliveryView(String id, String templateCode, String recipientEmail,
+                               String status, int attempts, LocalDateTime nextAttemptAt,
+                               String lastError, LocalDateTime createdAt) {
+        static DeliveryView from(EmailOutbox message) {
+            return new DeliveryView(String.valueOf(message.getId()), message.getTemplateCode(),
+                    message.getRecipientEmail(), message.getStatus(), message.getAttempts(),
+                    message.getNextAttemptAt(), message.getLastError(), message.getCreatedAt());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<DeliveryView> list(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_PAGE", "Trang hoặc số bản ghi không hợp lệ.");
+        }
+        Page<EmailOutbox> result = outbox.findAll(PageRequest.of(page, size,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"))));
+        return new PageResponse<>(result.map(DeliveryView::from).getContent(), page, size,
+                result.getTotalElements(), result.getTotalPages());
+    }
 
     @Transactional
     public List<Delivery> claimDue() {

@@ -1,6 +1,14 @@
 # Copy to application-local.properties and activate the local Spring profile.
 # Only the .example file may be shared in Git. Never put real keys in this file.
 
+# MariaDB local connection (defaults match application.properties; adjust if your DB user/password differs):
+# spring.datasource.url=jdbc:mariadb://localhost:3306/soleva
+# spring.datasource.username=root
+# spring.datasource.password=sapassword
+
+# Trợ lý AI SOLEVA:
+# - Mặc định tắt RAG Vector (`false`) để chạy an toàn trên mọi phiên bản MariaDB 10.6+ mà chưa cần Gemini API key.
+# - Chỉ đổi `app.ai.rag.enabled=true` khi dùng MariaDB 11.7+ (hỗ trợ VECTOR) và đã điền `YOUR_GEMINI_API_KEY`.
 spring.ai.model.chat=openai
 spring.ai.openai.base-url=http://localhost:20128
 spring.ai.openai.api-key=YOUR_9ROUTER_API_KEY
@@ -10,7 +18,7 @@ spring.ai.openai.chat.options.model=soleva-combo
 spring.ai.openai.chat.completions-path=/v1/chat/completions
 
 spring.ai.model.embedding=none
-app.ai.rag.enabled=true
+app.ai.rag.enabled=false
 app.ai.embedding.base-url=https://generativelanguage.googleapis.com
 app.ai.embedding.path=/v1beta/openai/embeddings
 app.ai.embedding.api-key=YOUR_GEMINI_API_KEY

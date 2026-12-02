@@ -181,11 +181,6 @@ class OrderWorkflowIntegrationTest {
     @BeforeEach
     void reset() {
         // The test database must be disposable: no real customer data.
-        try {
-            String script=new org.springframework.core.io.ClassPathResource("db/migration/V7__assistant_memory_and_order_drafts.sql")
-                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-            for (String sql:script.split(";")) if (!sql.isBlank()) data.update(sql);
-        } catch (java.io.IOException error) { throw new IllegalStateException(error); }
         for (String table : List.of("after_sales_events", "after_sales_requests", "exchange_events", "exchange_requests",
                 "account_carts", "assistant_history_outbox", "assistant_chat_accounts")) {
             if (data.one("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?", table) != null)
@@ -535,16 +530,15 @@ class OrderWorkflowIntegrationTest {
         assertThat(stock()).isEqualTo(9);
     }
 
-    @Test void flywayCanBaselineImportedSchemaAndUpgradeRequestKeyCollation() {
-        var flyway=org.flywaydb.core.Flyway.configure()
-                .dataSource(System.getProperty("soleva.test.url"),System.getProperty("soleva.test.user","root"),
-                        System.getProperty("soleva.test.password",System.getenv().getOrDefault("SOLEVA_TEST_PASSWORD","")))
-                .locations("classpath:db/migration").baselineVersion("1").load();
-        if (data.one("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='flyway_schema_history'")==null)
-            flyway.baseline();
-        flyway.migrate();
+    @Test void consolidatedSchemaEnforcesCaseSensitiveRequestKeyCollationAndCleanRoles() {
+        assertThat(data.one("SELECT COUNT(*) value FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'").get("value"))
+                .isEqualTo(44L);
         assertThat(data.one("SELECT collation_name value FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='order_requests' AND column_name='idempotency_key'").get("value"))
                 .isEqualTo("ascii_bin");
+        assertThat(data.one("SELECT collation_name value FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='order_requests' AND column_name='request_fingerprint'").get("value"))
+                .isEqualTo("ascii_bin");
+        assertThat(data.one("SELECT COUNT(*) value FROM roles WHERE code='STAFF'").get("value"))
+                .isEqualTo(0L);
     }
 
     @Test void httpReorderRequiresPreviewAndRechecksStockAndCartVersion() throws Exception {

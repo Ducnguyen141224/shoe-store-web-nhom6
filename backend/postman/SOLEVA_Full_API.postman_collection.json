@@ -1,0 +1,3767 @@
+{
+  "info": {
+    "_postman_id": "a6f7f1f0-6b4d-4d8e-9b7a-202612020001",
+    "name": "SOLEVA — Full E-Commerce API & Edge-Cases",
+    "description": "Bộ Postman Collection tổng hợp toàn bộ REST API của SOLEVA (Auth Session/CSRF, Catalog, Giỏ hàng, Đặt đơn COD, Hủy đơn, Đổi hàng tối đa 2 lần + Nút thủ công, Trả hàng, Hoàn tiền, Shipper Webhook, Chat hỗ trợ Khách-Admin, Trợ lý AI và Swagger/OpenAPI) kèm các ca kiểm thử lỗi (400/401/403/404/409).\n\nLưu ý khi chạy bằng Postman Runner:\n- Bước `06.2 Upload ảnh minh chứng` cần chọn một file ảnh PNG/JPG bất kỳ (ví dụ `sample_return_evidence.png`) vào form-data field `file`.\n- Collection chạy tuần tự từ Folder 01 đến Folder 06 và tự động đưa mọi hàng đợi Admin & thông báo chưa đọc về 0 ở cuối kịch bản.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "serverUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "shippingWebhookKey",
+      "value": "soleva-shipper-dev-key-2026"
+    },
+    {
+      "key": "customerEmail",
+      "value": "minh.anh@example.com"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@soleva.test"
+    },
+    {
+      "key": "password",
+      "value": "Soleva@123"
+    },
+    {
+      "key": "csrfHeader",
+      "value": "X-CSRF-TOKEN"
+    },
+    {
+      "key": "csrfToken",
+      "value": ""
+    },
+    {
+      "key": "variantOld",
+      "value": "260"
+    },
+    {
+      "key": "variantMid",
+      "value": "262"
+    },
+    {
+      "key": "variantLast",
+      "value": "264"
+    },
+    {
+      "key": "cartVersion",
+      "value": "0"
+    },
+    {
+      "key": "quoteToken",
+      "value": ""
+    },
+    {
+      "key": "cancelOrderId",
+      "value": ""
+    },
+    {
+      "key": "cancelOrderVersion",
+      "value": "0"
+    },
+    {
+      "key": "orderId",
+      "value": ""
+    },
+    {
+      "key": "orderVersion",
+      "value": "0"
+    },
+    {
+      "key": "orderTotal",
+      "value": "0"
+    },
+    {
+      "key": "orderTrackingCode",
+      "value": ""
+    },
+    {
+      "key": "orderItemId",
+      "value": ""
+    },
+    {
+      "key": "conversationId",
+      "value": ""
+    },
+    {
+      "key": "evidenceKey",
+      "value": ""
+    },
+    {
+      "key": "ex1Id",
+      "value": ""
+    },
+    {
+      "key": "ex1Version",
+      "value": "0"
+    },
+    {
+      "key": "ex2Id",
+      "value": ""
+    },
+    {
+      "key": "ex2Version",
+      "value": "0"
+    },
+    {
+      "key": "ex2OutboundTracking",
+      "value": ""
+    },
+    {
+      "key": "retId",
+      "value": ""
+    },
+    {
+      "key": "retVersion",
+      "value": "0"
+    },
+    {
+      "key": "paymentId",
+      "value": ""
+    },
+    {
+      "key": "refundId",
+      "value": ""
+    },
+    {
+      "key": "refundVersion",
+      "value": "0"
+    },
+    {
+      "key": "requestUuid",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 — Health, Auth & Phân quyền (401 / 403)",
+      "item": [
+        {
+          "name": "01.1 Health Check (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{serverUrl}}/actuator/health",
+              "host": [
+                "{{serverUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Health UP (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('UP');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.2 Chưa đăng nhập gọi /auth/me -> Error 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn chưa đăng nhập HTTP 401 UNAUTHORIZED', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.3 Lấy CSRF Token trước khi đăng nhập",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF pre-login: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.4 Đăng nhập Khách hàng (minh.anh@example.com)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đăng nhập Khách hàng thành công (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.5 Làm mới CSRF Token sau đăng nhập Khách",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF customer: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.6 Khách hàng gọi API Admin -> Error 403 FORBIDDEN",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/after-sales/pending-counts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "after-sales",
+                "pending-counts"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Phân quyền chặt: Khách không vào được API Admin (403)', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 — Catalog, Biến thể & Kiểm thử biên (400 / 404)",
+      "item": [
+        {
+          "name": "02.1 Danh sách danh mục (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lấy danh mục HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.2 Danh sách sản phẩm phân trang (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?page=0&size=8",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "8"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Danh sách sản phẩm HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.3 Phân trang sai giới hạn size=101 -> Error 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?size=101",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "101"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn phân trang vượt giới hạn HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.4 Sản phẩm không tồn tại -> Error 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/99999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "99999999"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sản phẩm không tồn tại trả HTTP 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.5 Báo giá biến thể #260 (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/variants/{{variantOld}}/quote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "variants",
+                "{{variantOld}}",
+                "quote"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Báo giá biến thể HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 — Giỏ hàng, Checkout COD & Hủy đơn (200 / 409)",
+      "item": [
+        {
+          "name": "03.1 Lấy giỏ hàng hiện tại (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cart"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lấy giỏ hàng HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('cartVersion', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.2 Cập nhật giỏ 1 đôi #260 để test hủy đơn (200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cart"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"{{cartVersion}}\",\n  \"lines\": [\n    {\n      \"variantId\": 260,\n      \"quantity\": 1\n    }\n  ],\n  \"couponCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cập nhật giỏ HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('cartVersion', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.3 Cập nhật giỏ sai version cũ -> Error 409 STALE_CART",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cart"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 999999,\n  \"lines\": [\n    {\n      \"variantId\": 260,\n      \"quantity\": 1\n    }\n  ],\n  \"couponCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn sai version giỏ hàng HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.4 Lấy báo giá Checkout cho đơn hủy (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/checkout/quote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkout",
+                "quote"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Checkout quote HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('quoteToken', pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.5 Đặt đơn COD #1 (1 đôi) để test hủy ngay (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{requestUuid}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quoteToken\": \"{{quoteToken}}\",\n  \"cartVersion\": \"{{cartVersion}}\",\n  \"recipientName\": \"Nguyễn Minh Anh\",\n  \"recipientEmail\": \"minh.anh@example.com\",\n  \"recipientPhone\": \"0987654321\",\n  \"shippingAddress\": \"12 Nguyễn Văn Bảo, Phường 4, Gò Vấp, TP. Hồ Chí Minh\",\n  \"customerNote\": \"Đơn Postman test hủy ngay\",\n  \"paymentMethod\": \"COD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('requestUuid', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đặt đơn COD test hủy HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const o = pm.response.json().order;",
+                  "  pm.collectionVariables.set('cancelOrderId', o.id);",
+                  "  pm.collectionVariables.set('cancelOrderVersion', o.version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.6 Khách hủy ngay đơn Chờ xác nhận (200 -> CANCELLED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/orders/{{cancelOrderId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "orders",
+                "{{cancelOrderId}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Đặt nhầm size qua Postman\",\n  \"version\": \"{{cancelOrderVersion}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hủy đơn PENDING_CONFIRMATION thành công HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('COMPLETED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.7 Lấy version giỏ mới cho đơn chính (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cart"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lấy version giỏ hàng HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('cartVersion', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.8 Cập nhật giỏ 2 đôi #260 cho đơn chính (200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cart"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"{{cartVersion}}\",\n  \"lines\": [\n    {\n      \"variantId\": 260,\n      \"quantity\": 2\n    }\n  ],\n  \"couponCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chuẩn bị giỏ 2 đôi HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('cartVersion', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.9 Lấy báo giá Checkout đơn chính (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/checkout/quote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkout",
+                "quote"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Quote đơn chính HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('quoteToken', pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.10 Đặt đơn COD chính 2 đôi #260 (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{requestUuid}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quoteToken\": \"{{quoteToken}}\",\n  \"cartVersion\": \"{{cartVersion}}\",\n  \"recipientName\": \"Nguyễn Minh Anh\",\n  \"recipientEmail\": \"minh.anh@example.com\",\n  \"recipientPhone\": \"0987654321\",\n  \"shippingAddress\": \"12 Nguyễn Văn Bảo, Phường 4, Gò Vấp, TP. Hồ Chí Minh\",\n  \"customerNote\": \"Đơn Postman kiểm thử toàn luồng\",\n  \"paymentMethod\": \"COD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('requestUuid', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đặt đơn COD chính HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const o = pm.response.json().order;",
+                  "  pm.collectionVariables.set('orderId', o.id);",
+                  "  pm.collectionVariables.set('orderVersion', o.version);",
+                  "  pm.collectionVariables.set('orderTotal', o.totalAmount);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 — Chat hỗ trợ & Trợ lý Sole AI",
+      "item": [
+        {
+          "name": "04.1 Khách gửi tin nhắn Chat hỗ trợ (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/support-chat/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "support-chat",
+                "messages"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Chào shop, mình test Postman API chat hỗ trợ.\",\n  \"productId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Gửi tin nhắn hỗ trợ HTTP 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('conversationId', pm.response.json().conversationId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.2 Trạng thái hội thoại Trợ lý Sole AI (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/assistant/conversation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assistant",
+                "conversation"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lấy hội thoại Sole AI HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 — Admin Swagger/OpenAPI, Chat & Giao đơn COD qua Webhook",
+      "item": [
+        {
+          "name": "05.1 Lấy CSRF trước khi đăng nhập Admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF pre-admin: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.2 Đăng nhập Admin (admin@soleva.test)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đăng nhập Quản trị viên thành công (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.3 Làm mới CSRF Token phiên Admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF admin: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.4 Tải đặc tả OpenAPI /v3/api-docs (200 ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{serverUrl}}/v3/api-docs",
+              "host": [
+                "{{serverUrl}}"
+              ],
+              "path": [
+                "v3",
+                "api-docs"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OpenAPI /v3/api-docs HTTP 200 và có securitySchemes', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const spec = pm.response.json();",
+                  "  pm.expect(spec.info.title).to.eql('SOLEVA E-Commerce REST API');",
+                  "  pm.expect(spec.components.securitySchemes).to.have.all.keys('basicAuth', 'cookieAuth', 'shippingWebhookKey');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.5 Admin đánh dấu đã đọc Chat hỗ trợ (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/support-chat/conversations/{{conversationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "support-chat",
+                "conversations",
+                "{{conversationId}}",
+                "read"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin đọc chat HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.6 Admin phản hồi Chat cho khách (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/support-chat/conversations/{{conversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "support-chat",
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Shop đã nhận tin từ Postman test.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin phản hồi chat HTTP 201', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.7 Admin duyệt đơn chính CONFIRMED (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/orders/{{orderId}}/transitions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "orders",
+                "{{orderId}}",
+                "transitions"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CONFIRMED\",\n  \"reason\": \"Duyệt đơn COD từ Postman\",\n  \"version\": \"{{orderVersion}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Duyệt đơn CONFIRMED HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('orderVersion', pm.response.json().order.version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.8 Admin tạo vận đơn GHN chiều đi (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/orders/{{orderId}}/shipment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "orders",
+                "{{orderId}}",
+                "shipment"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shippingCarrier\": \"GHN\",\n  \"trackingCode\": \"\",\n  \"version\": \"{{orderVersion}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tạo vận đơn GHN HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const o = pm.response.json().order;",
+                  "  pm.expect(o.trackingCode).to.match(/^GHN\\d+/);",
+                  "  pm.collectionVariables.set('orderTrackingCode', o.trackingCode);",
+                  "  pm.collectionVariables.set('orderVersion', o.version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.9 Shipper Webhook PICKED_UP -> SHIPPING (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Shipping-Key",
+                "value": "{{shippingWebhookKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trackingCode\": \"{{orderTrackingCode}}\",\n  \"event\": \"PICKED_UP\",\n  \"carrier\": \"GHN\",\n  \"note\": \"Shipper lấy đơn\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook PICKED_UP -> SHIPPING HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().orderStatus).to.eql('SHIPPING');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.10 Shipper Webhook DELIVERED thiếu codCollectedAmount -> Error 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Shipping-Key",
+                "value": "{{shippingWebhookKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trackingCode\": \"{{orderTrackingCode}}\",\n  \"event\": \"DELIVERED\",\n  \"carrier\": \"GHN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn DELIVERED đơn COD thiếu số tiền thu hộ HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.11 Shipper Webhook DELIVERED thu đủ COD -> COMPLETED + PAID (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Shipping-Key",
+                "value": "{{shippingWebhookKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trackingCode\": \"{{orderTrackingCode}}\",\n  \"event\": \"DELIVERED\",\n  \"carrier\": \"GHN\",\n  \"codCollectedAmount\": \"{{orderTotal}}\",\n  \"note\": \"Thu đủ COD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook DELIVERED chốt COMPLETED + PAID HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().orderStatus).to.eql('COMPLETED');",
+                  "  pm.expect(pm.response.json().paymentStatus).to.eql('PAID');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.12 Ghi số mục đang chờ trước khi kiểm thử hậu mãi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/after-sales/pending-counts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "after-sales",
+                "pending-counts"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ghi nhận số mục đang chờ trước khi đổi và trả hàng', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const counts = pm.response.json();",
+                  "  const keys = ['orders', 'paymentClaims', 'cancel', 'exchange', 'returns', 'refunds'];",
+                  "  const baseline = {};",
+                  "  keys.forEach(function (key) {",
+                  "    pm.expect(counts[key], key).to.be.a('number').and.at.least(0);",
+                  "    baseline[key] = counts[key];",
+                  "  });",
+                  "  pm.collectionVariables.set('afterSalesBaseline', JSON.stringify(baseline));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 — Đổi hàng tối đa 2 lần, Nút thủ công, Trả hàng & Hoàn tiền",
+      "description": "Kiểm thử đầy đủ giới hạn tối đa 2 lần đổi (EXCHANGE_LIMIT_REACHED 409), bắt buộc ảnh minh chứng (400), nút xác nhận thủ công confirm-pickup / confirm-delivered, trả hàng và xác nhận hoàn tiền một phần.",
+      "item": [
+        {
+          "name": "06.1 Lấy CSRF trước đăng nhập Khách",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF pre-cust-6: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.2 Đăng nhập lại Khách hàng",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đăng nhập Khách hàng thành công (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.3 Làm mới CSRF Khách hàng",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF cust-6: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.4 Đọc nguồn đổi hàng (holdings) của đơn chính (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/exchanges/holdings?orderId={{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "exchanges",
+                "holdings"
+              ],
+              "query": [
+                {
+                  "key": "orderId",
+                  "value": "{{orderId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lấy holdings HTTP 200 & lưu orderItemId', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const list = pm.response.json();",
+                  "  pm.expect(list.length).to.be.above(0);",
+                  "  pm.collectionVariables.set('orderItemId', list[0].orderItemId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.5 Upload ảnh minh chứng (chọn file PNG/JPG ở trường file -> 201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/after-sales/evidence-images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "after-sales",
+                "evidence-images"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Chọn ảnh minh chứng .png hoặc .jpg (< 8MB) trước khi gửi trên Postman desktop."
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Upload ảnh minh chứng HTTP 201 & lưu evidenceKey', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('evidenceKey', pm.response.json().key);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.6 Gửi đổi hàng thiếu ảnh minh chứng -> Error 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/exchanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "exchanges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestKey\": \"{{requestUuid}}\",\n  \"orderItemId\": \"{{orderItemId}}\",\n  \"replacementVariantId\": 262,\n  \"quantity\": 1,\n  \"reason\": \"Thiếu ảnh\",\n  \"evidenceImages\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('requestUuid', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn đổi hàng không có ảnh minh chứng HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.7 Tạo yêu cầu Đổi hàng Lần 1 sang #262 (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/exchanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "exchanges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestKey\": \"{{requestUuid}}\",\n  \"orderItemId\": \"{{orderItemId}}\",\n  \"replacementVariantId\": 262,\n  \"quantity\": 1,\n  \"reason\": \"Đổi size lần 1 qua Postman\",\n  \"evidenceImages\": [\n    \"{{evidenceKey}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('requestUuid', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tạo Exchange Lần 1 HTTP 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('ex1Id', pm.response.json().id);",
+                  "  pm.collectionVariables.set('ex1Version', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.8 Lấy CSRF trước đăng nhập Admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF pre-admin-6a: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.9 Đăng nhập Admin xử lý Lần 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đăng nhập Admin thành công (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.10 Làm mới CSRF Admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF admin-6a: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.11 Admin duyệt Đổi hàng Lần 1 APPROVED (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex1Id}}/process",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex1Id}}",
+                "process"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"note\": \"\",\n  \"restockReturned\": false,\n  \"receivedReturned\": false,\n  \"version\": \"{{ex1Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Duyệt Exchange Lần 1 HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('ex1Version', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.12 Admin xác nhận nhận & kiểm hàng cũ (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex1Id}}/confirm-return",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex1Id}}",
+                "confirm-return"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receivedReturned\": true,\n  \"restockReturned\": true,\n  \"note\": \"\",\n  \"version\": \"{{ex1Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Confirm-return Lần 1 HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('ex1Version', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.13 Admin tạo vận đơn chiều đi Lần 1 (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex1Id}}/process",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex1Id}}",
+                "process"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SHIPPING\",\n  \"note\": \"\",\n  \"restockReturned\": false,\n  \"receivedReturned\": false,\n  \"outboundCarrier\": \"GHN\",\n  \"outboundTrackingCode\": \"\",\n  \"version\": \"{{ex1Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tạo vận đơn chiều đi Lần 1 HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('ex1Version', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.14 Bấm confirm-delivered trước khi lấy hàng -> Error 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex1Id}}/confirm-delivered",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex1Id}}",
+                "confirm-delivered"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"\",\n  \"version\": \"{{ex1Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn xác nhận đã giao trước khi lấy hàng HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.15 Nút thủ công: Xác nhận shipper đã lấy hàng đổi (200 -> IN_TRANSIT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex1Id}}/confirm-pickup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex1Id}}",
+                "confirm-pickup"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"\",\n  \"version\": \"{{ex1Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Confirm-pickup thủ công HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().outboundDeliveryStatus).to.eql('IN_TRANSIT');",
+                  "  pm.collectionVariables.set('ex1Version', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.16 Nút thủ công: Xác nhận khách đã nhận hàng đổi Lần 1 (200 -> COMPLETED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex1Id}}/confirm-delivered",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex1Id}}",
+                "confirm-delivered"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"\",\n  \"version\": \"{{ex1Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Confirm-delivered thủ công HTTP 200 -> COMPLETED', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('COMPLETED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.17 Lấy CSRF trước đăng nhập Khách Lần 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF pre-cust-6b: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.18 Đăng nhập Khách tạo Đổi hàng Lần 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đăng nhập Khách hàng thành công (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.19 Làm mới CSRF Khách Lần 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF cust-6b: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.20 Tạo yêu cầu Đổi hàng Lần 2 từ #ex1Id sang #264 (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/exchanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "exchanges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestKey\": \"{{requestUuid}}\",\n  \"orderItemId\": \"{{orderItemId}}\",\n  \"sourceExchangeId\": \"{{ex1Id}}\",\n  \"replacementVariantId\": 264,\n  \"quantity\": 1,\n  \"reason\": \"Đổi lần 2 chạm giới hạn\",\n  \"evidenceImages\": [\n    \"{{evidenceKey}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('requestUuid', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tạo Exchange Lần 2 HTTP 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('ex2Id', pm.response.json().id);",
+                  "  pm.collectionVariables.set('ex2Version', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.21 Lấy CSRF trước đăng nhập Admin xử lý Lần 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF pre-admin-6b: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.22 Đăng nhập Admin xử lý Lần 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đăng nhập Admin thành công (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.23 Làm mới CSRF Admin Lần 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF admin-6b: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.24 Admin duyệt Lần 2 APPROVED (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex2Id}}/process",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex2Id}}",
+                "process"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"note\": \"\",\n  \"restockReturned\": false,\n  \"receivedReturned\": false,\n  \"version\": \"{{ex2Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Duyệt Lần 2 HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('ex2Version', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.25 Admin xác nhận nhận hàng cũ Lần 2 (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex2Id}}/confirm-return",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex2Id}}",
+                "confirm-return"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receivedReturned\": true,\n  \"restockReturned\": true,\n  \"note\": \"\",\n  \"version\": \"{{ex2Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Confirm-return Lần 2 HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('ex2Version', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.26 Admin tạo vận đơn chiều đi Lần 2 (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/exchanges/{{ex2Id}}/process",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "exchanges",
+                "{{ex2Id}}",
+                "process"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SHIPPING\",\n  \"note\": \"\",\n  \"restockReturned\": false,\n  \"receivedReturned\": false,\n  \"outboundCarrier\": \"GHN\",\n  \"outboundTrackingCode\": \"\",\n  \"version\": \"{{ex2Version}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('SHIPPING Lần 2 HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('ex2OutboundTracking', pm.response.json().outboundTrackingCode);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.27 Shipper Webhook PICKED_UP Lần 2 (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Shipping-Key",
+                "value": "{{shippingWebhookKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trackingCode\": \"{{ex2OutboundTracking}}\",\n  \"event\": \"PICKED_UP\",\n  \"carrier\": \"GHN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook PICKED_UP Lần 2 HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.28 Shipper Webhook DELIVERED Lần 2 -> COMPLETED (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Shipping-Key",
+                "value": "{{shippingWebhookKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/shipping",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "shipping"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trackingCode\": \"{{ex2OutboundTracking}}\",\n  \"event\": \"DELIVERED\",\n  \"carrier\": \"GHN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook DELIVERED Lần 2 HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().orderStatus).to.eql('COMPLETED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.29 Lấy CSRF trước đăng nhập Khách kiểm tra Lần 3 & Trả hàng",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF pre-cust-6c: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.30 Đăng nhập Khách kiểm tra chặn Lần 3 & tạo Trả hàng",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đăng nhập Khách hàng thành công (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.31 Làm mới CSRF Khách",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF cust-6c: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.32 Thử đổi Lần 3 từ #ex2Id -> Error 409 EXCHANGE_LIMIT_REACHED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/exchanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "exchanges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestKey\": \"{{requestUuid}}\",\n  \"orderItemId\": \"{{orderItemId}}\",\n  \"sourceExchangeId\": \"{{ex2Id}}\",\n  \"replacementVariantId\": 260,\n  \"quantity\": 1,\n  \"reason\": \"Thử đổi lần 3\",\n  \"evidenceImages\": [\n    \"{{evidenceKey}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('requestUuid', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chặn đổi lần 3 vượt giới hạn HTTP 409 EXCHANGE_LIMIT_REACHED', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.text()).to.include('EXCHANGE_LIMIT_REACHED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.33 Khách tạo yêu cầu Trả hàng 1 đôi còn lại (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/after-sales",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "after-sales"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestKey\": \"{{requestUuid}}\",\n  \"type\": \"RETURN\",\n  \"orderId\": \"{{orderId}}\",\n  \"orderItemId\": \"{{orderItemId}}\",\n  \"quantity\": 1,\n  \"reason\": \"Trả 1 đôi còn lại qua Postman\",\n  \"bankName\": \"MB Bank\",\n  \"accountNumber\": \"0983823558\",\n  \"accountHolder\": \"NGUYEN MINH ANH\",\n  \"evidenceImages\": [\n    \"{{evidenceKey}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('requestUuid', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tạo RETURN HTTP 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('retId', pm.response.json().id);",
+                  "  pm.collectionVariables.set('retVersion', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.34 Khách đọc Chat hỗ trợ để reset unread về 0 (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/support-chat/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "support-chat",
+                "read"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reset unread khách HTTP 200', function () { pm.expect([200, 204]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.35 Lấy CSRF trước đăng nhập Admin hoàn tất Trả & Hoàn tiền",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF pre-admin-6c: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.36 Đăng nhập Admin hoàn tất Trả & Hoàn tiền",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Đăng nhập Admin thành công (HTTP 200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.37 Làm mới CSRF Admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF admin-6c: HTTP 200 & lưu CSRF token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('csrfHeader', data.headerName || 'X-CSRF-TOKEN');",
+                  "  pm.collectionVariables.set('csrfToken', data.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.38 Admin duyệt Trả hàng APPROVED (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/after-sales/{{retId}}/process",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "after-sales",
+                "{{retId}}",
+                "process"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"note\": \"Duyệt trả hàng\",\n  \"receivedReturned\": false,\n  \"restockReturned\": false,\n  \"version\": \"{{retVersion}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Duyệt trả hàng HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('retVersion', pm.response.json().version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.39 Admin nhận & kiểm hàng trả -> COMPLETED & tạo Refund (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/after-sales/{{retId}}/process",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "after-sales",
+                "{{retId}}",
+                "process"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\",\n  \"note\": \"Đã nhận hàng trả kiểm đạt\",\n  \"receivedReturned\": true,\n  \"restockReturned\": true,\n  \"version\": \"{{retVersion}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hoàn tất trả hàng HTTP 200 & tạo refundId', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('refundId', pm.response.json().refundId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.40 Admin lấy paymentId của đơn chính (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payments/order/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "order",
+                "{{orderId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lấy paymentId HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('paymentId', pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.41 Admin lấy version khoản hoàn (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payments/{{paymentId}}/refunds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "{{paymentId}}",
+                "refunds"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lấy version refund HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const list = pm.response.json();",
+                  "  const target = list.find(r => String(r.id) === String(pm.collectionVariables.get('refundId')));",
+                  "  pm.expect(target).to.not.be.undefined;",
+                  "  pm.collectionVariables.set('refundVersion', target.version);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.42 Admin xác nhận chuyển hoàn tiền -> COMPLETED (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/refund/{{refundId}}/confirm?reference=RF-POSTMAN-{{retId}}&version={{refundVersion}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "refund",
+                "{{refundId}}",
+                "confirm"
+              ],
+              "query": [
+                {
+                  "key": "reference",
+                  "value": "RF-POSTMAN-{{retId}}"
+                },
+                {
+                  "key": "version",
+                  "value": "{{refundVersion}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Xác nhận hoàn tiền HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('COMPLETED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.43 Kiểm tra lượt chạy không làm tăng số mục chờ hậu mãi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/after-sales/pending-counts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "after-sales",
+                "pending-counts"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Số mục đang chờ trở về mức trước khi đổi và trả hàng', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const baseline = JSON.parse(pm.collectionVariables.get('afterSalesBaseline') || 'null');",
+                  "  pm.expect(baseline, 'Cần chạy bước 05.12 trước').to.be.an('object');",
+                  "  const current = pm.response.json();",
+                  "  Object.keys(baseline).forEach(function (key) {",
+                  "    pm.expect(current[key], key).to.eql(baseline[key]);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.44 Kiểm tra sạch thông báo Chat chưa đọc Admin (= 0)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/support-chat/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "support-chat",
+                "unread-count"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chat chưa đọc Admin bằng 0', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().unreadCount).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

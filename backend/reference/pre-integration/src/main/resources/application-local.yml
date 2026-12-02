@@ -1,9 +1,0 @@
-spring:
-  datasource:
-    url: jdbc:h2:file:./target/local-db/soleva;MODE=MSSQLServer
-    username: sa
-    password: ""
-  flyway:
-    locations: classpath:db/migration,classpath:db/vendor/h2,classpath:db/local
-server:
-  address: 127.0.0.1

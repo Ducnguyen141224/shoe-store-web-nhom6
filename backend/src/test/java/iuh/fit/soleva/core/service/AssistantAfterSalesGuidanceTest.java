@@ -128,11 +128,15 @@ class AssistantAfterSalesGuidanceTest {
                 .contains("/tai-khoan/don-hang")
                 .contains("14 ngày")
                 .contains("7 ngày")
+                .contains("1 đến 5 ảnh minh chứng")
+                .contains("tối đa 2 lần")
+                .contains("15 phút")
                 .contains("không hoàn phí vận chuyển")
                 .contains("Kho Hậu Mãi SOLEVA")
                 .contains("0983823558")
                 .contains("Số 12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh")
-                .contains("0949 276 795");
+                .contains("0949 276 795")
+                .doesNotContain("24 giờ");
     }
 
     @Test

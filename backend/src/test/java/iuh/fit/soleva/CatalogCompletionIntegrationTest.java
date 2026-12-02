@@ -19,7 +19,6 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.test.context.*;
-import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,7 +36,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("dev")
 @TestPropertySource(properties = {"APP_DEV_ADMIN_PASSWORD=category-test-only", "APP_DEV_CUSTOMER_PASSWORD=customer-test-only", "APP_DEV_CUSTOMER_ID=501"})
 @EnabledIfEnvironmentVariable(named = "CATEGORY_TEST_DB_URL", matches = "jdbc:mariadb:.*")
-@Sql(scripts = "/product-relations-fixture.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 @Transactional
 class CatalogCompletionIntegrationTest {
     @DynamicPropertySource static void database(DynamicPropertyRegistry p) { CategoryApiIntegrationTest.database(p); }

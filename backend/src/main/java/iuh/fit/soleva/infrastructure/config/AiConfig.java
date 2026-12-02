@@ -19,6 +19,10 @@ public class AiConfig {
     private long afterSalesWindowDays = 14;
     @Value("${soleva.after-sales.exchange-reserve-days:7}")
     private long exchangeReserveDays = 7;
+    @Value("${soleva.after-sales.max-exchanges-per-item:2}")
+    private int maxExchangesPerItem = 2;
+    @Value("${soleva.payment.vietqr.expire-minutes:15}")
+    private long vietqrExpireMinutes = 15;
     @Value("${soleva.after-sales.return-warehouse-name:Kho Hậu Mãi SOLEVA}")
     private String returnWarehouseName = "Kho Hậu Mãi SOLEVA";
     @Value("${soleva.after-sales.return-warehouse-phone:0983823558}")
@@ -47,6 +51,7 @@ public class AiConfig {
     public ChatClient assistantChatClient(ChatModel chatModel) {
         String afterSalesGuide = AssistantAfterSalesGuide.prompt(
                 afterSalesWindowDays, exchangeReserveDays,
+                maxExchangesPerItem, vietqrExpireMinutes,
                 returnWarehouseName, returnWarehousePhone, returnWarehouseAddress);
         return ChatClient.builder(chatModel)
                 .defaultSystem("""

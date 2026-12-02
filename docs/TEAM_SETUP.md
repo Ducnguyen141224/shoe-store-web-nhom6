@@ -19,7 +19,7 @@ Nếu `mvn` không được nhận diện, dùng `.\mvnw.cmd` trong `backend/` t
 
 ## 2. Database MariaDB
 
-**Máy đã có dữ liệu:** giữ database hiện tại. Nếu thiếu bảng khuyến mãi thì chạy V9; chạy thêm [V12__account_carts.sql](../backend/src/main/resources/db/migration/V12__account_carts.sql) để bổ sung lưu giỏ theo tài khoản. Không nhập lại schema hoặc dữ liệu mẫu cho việc cập nhật này. Đăng nhập gộp giỏ Guest vào giỏ tài khoản: cùng màu/size cộng số lượng, biến thể khác được giữ lại, đăng nhập lại không cộng lặp. Nếu vượt tồn hoặc giới hạn giỏ thì cần điều chỉnh trước khi thanh toán. Guest và báo giá thanh toán vẫn nằm trong Session.
+**Máy đã có dữ liệu:** sao lưu và đối chiếu schema trước khi cập nhật. Hai file SQL hợp nhất dùng để khởi tạo database trống. Đăng nhập gộp giỏ Guest vào giỏ tài khoản: cùng màu/size cộng số lượng, biến thể khác được giữ lại, đăng nhập lại không cộng lặp. Nếu vượt tồn hoặc giới hạn giỏ thì cần điều chỉnh trước khi thanh toán. Guest và báo giá thanh toán vẫn nằm trong Session.
 
 **Máy mới, database trống:** đăng nhập MariaDB bằng tài khoản có quyền tạo database, mở và chạy **một lần** `backend/database/01_soleva_schema.sql` trong HeidiSQL (hoặc CLI `mariadb`) để tạo database `soleva` cùng toàn bộ 41 bảng (gồm `registration_challenges`, các bảng đơn hàng, kho, thanh toán và Sole AI). Sau đó chạy tiếp `backend/database/02_soleva_data.sql` để nạp vai trò, 18 tài khoản mẫu (mật khẩu `Soleva@123`), 60 đơn hàng, 32 sản phẩm nền và toàn bộ 200 mẫu Biti's (393 ảnh màu, 2.261 biến thể, tồn kho demo). Không import lại file schema vào database đã có dữ liệu.
 
@@ -48,7 +48,7 @@ CREATE USER 'soleva'@'localhost' IDENTIFIED BY 'THAY_BANG_MAT_KHAU_LOCAL';
 GRANT SELECT, INSERT, UPDATE, DELETE ON soleva.* TO 'soleva'@'localhost';
 ```
 
-Nếu tài khoản `soleva` đã tồn tại thì không chạy lại `CREATE USER`; dùng mật khẩu hiện có và kiểm tra quyền. Backend dùng `ddl-auto=validate`, không tự tạo/sửa bảng. Flyway đang tắt.
+Nếu tài khoản `soleva` đã tồn tại thì không chạy lại `CREATE USER`; dùng mật khẩu hiện có và kiểm tra quyền. Backend dùng `ddl-auto=validate`, không tự tạo/sửa bảng.
 
 ## 3. PowerShell thứ nhất: cấu hình database cho backend
 
@@ -171,4 +171,4 @@ Trước khi commit, chạy `git status --short` và kiểm tra không có file 
 
 ## Lịch sử chatbot MongoDB
 
-Lịch sử đầy đủ được lưu riêng trong MongoDB; MariaDB tiếp tục giữ dữ liệu bán hàng, tracking, vector và bộ nhớ làm việc 20 tin. Xem hướng dẫn tại [AI_CHAT_HISTORY.md](AI_CHAT_HISTORY.md). Máy đã có dữ liệu chỉ chạy migration V11 một lần nếu Flyway tắt; không import lại schema. Máy mới dùng SQL schema đã hợp nhất và cấu hình MONGODB_URI.
+Lịch sử đầy đủ được lưu riêng trong MongoDB; MariaDB tiếp tục giữ dữ liệu bán hàng, tracking, vector và bộ nhớ làm việc 20 tin. Xem hướng dẫn tại [AI_CHAT_HISTORY.md](AI_CHAT_HISTORY.md). Máy mới dùng SQL schema hợp nhất và cấu hình MONGODB_URI. Với máy đã có dữ liệu, đối chiếu các bảng lịch sử trợ lý trong schema trước khi cập nhật.
